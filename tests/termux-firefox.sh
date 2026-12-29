@@ -40,6 +40,12 @@ status=0
 probe >"$src/before.log" || status=$?
 cat "$src/before.log"
 echo "Stock status $status"
+if [[ $status == 1 ]] && [[ $(grep -c '  FONT$' "$src/before.log") == 2 ]]; then
+    echo 'Reproduced the two Fold font failures'
+elif (( status != 0 )); then
+    echo 'Unexpected error in stock PRoot'
+    exit "$status"
+fi
 git -C "$src" apply /src/compat/termux-proot.patch
 build
 echo 'Termux PRoot v5.1.107.80, deliver tagged traps'
@@ -48,3 +54,14 @@ probe
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
     TEST_PROOT="$src/src/proot" timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
     dbus-run-session -- bash /src/tests/firefox-arm64.sh
+
+# Verify the official Play loader's symbol table against the APK packaging
+# recipe. Read metadata only. Never launch an Android binary on this runner.
+source /src/compat/play-loader.sh
+die() { echo "$*" >&2; exit 1; }
+reference="$src/play.so"
+curl -qfsSL --retry 2 --proto '=https' --proto-redir '=https' --max-time 45 \
+    --max-filesize 1048576 -o "$reference" \
+    https://github.com/termux-play-store/termux-packages/releases/download/proot-2026.06.21-r1/libproot-loader-aarch64-5.1.107.80-0.so
+prepare_play_loader "$reference" "$src"
+echo 'Play loader symbols verified'

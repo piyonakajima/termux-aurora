@@ -5,7 +5,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 echo aurora-termux-v1 >/etc/aurora-termux-v1
 apt-get -qq update
-apt-get -y -qq --no-install-recommends install ca-certificates git openssh-client tmux ripgrep \
+apt-get -y -qq --no-install-recommends install ca-certificates curl git openssh-client tmux ripgrep \
     python3 gcc make binutils libc6-dev libtalloc-dev pkg-config gawk uthash-dev
 
 # Pin upstream PRoot v5.5.0 for the Linux/glibc runner. Debian's older
@@ -31,6 +31,8 @@ run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0
 apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
     dbus-daemon firefox-esr fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
     python3-gi gir1.2-gdkpixbuf-2.0
+bash /src/tests/firefox.sh
+bash /src/tests/play-loader.sh
 bash /src/tests/termux-firefox.sh
 bash /src/desktop/dev-deps.sh
 run_guest 220s /usr/local/bin/aurora-dev install
