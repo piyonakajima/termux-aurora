@@ -12,19 +12,35 @@ git -C "$src" fetch --depth=1 https://github.com/termux/proot.git "$revision"
 git -C "$src" checkout --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = "$revision"
 
-# Android uses lld. GNU ld on the Linux runner lacks this layout flag.
-sed -i "s/,--rosegment,/,/" "$src/src/GNUmakefile"
+# Build a Linux-only regression harness from the upstream PRoot tests.
+# It adds restrictions to disposable test processes, never to the phone.
+test_revision=a6d79ec24a5392307eff0bb9898bd6a8e313211d
+git -C "$src" fetch -q --depth=1 https://github.com/termux/proot.git "$test_revision"
+git -C "$src" show "$test_revision:tests/blocked_statx.c" >"$src/blocked_statx.c"
+gcc "$src/blocked_statx.c" -o "$src/blocked_statx"
+# Model the additional SIGSYS on the unused syscall number on ARM64
+# reported in termux/proot#377. This is a separate, narrower test.
+sed 's/^#define MY_SYS_statx 291$/#define MY_SYS_statx 0xffffffffU/' \
+    "$src/blocked_statx.c" >"$src/blocked_void.c"
+grep -q '^#define MY_SYS_statx 0xffffffffU$' "$src/blocked_void.c"
+gcc "$src/blocked_void.c" -o "$src/blocked_void"
 
-# The Linux runner lacks Android's two ashmem ioctl definitions. Neither
-# build uses /dev/ashmem. See bionic libc/kernel/uapi/linux/ashmem.h.
-mkdir -p "$src/src/linux"
-cat >"$src/src/linux/ashmem.h" <<'EOF'
+prepare_build() {
+    # Android uses lld. GNU ld on the Linux runner lacks this layout flag.
+    sed -i "s/,--rosegment,/,/" "$src/src/GNUmakefile"
+
+    # The Linux runner lacks Android's two ashmem ioctl definitions. Neither
+    # build uses /dev/ashmem. See bionic libc/kernel/uapi/linux/ashmem.h.
+    mkdir -p "$src/src/linux"
+    cat >"$src/src/linux/ashmem.h" <<'EOF'
 #include <linux/ioctl.h>
 #define ASHMEM_SET_SIZE _IOW(0x77, 3, size_t)
 #define ASHMEM_GET_SIZE _IO(0x77, 4)
 EOF
-sed -i '1a #include <string.h>' "$src/src/extension/ashmem_memfd/ashmem_memfd.c"
+    sed -i '1a #include <string.h>' "$src/src/extension/ashmem_memfd/ashmem_memfd.c"
 
+}
+prepare_build
 build() {
     make -s -C "$src/src" -j2 HAS_LOADER_32BIT= PROOT_UNBUNDLE_LOADER="$src/src/loader" proot
 }
@@ -55,18 +71,42 @@ probe
 # used by proot-distro. Do not enable --sysvipc for the private launcher.
 echo 'Private desktop and YouTube rendering with proot-distro login flags'
 install -d -m 700 -o aurora -g aurora "$src/links" "$src/shm"
-runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
-    PROOT_L2S_DIR="$src/links" timeout -k 4s 95s "$src/src/proot" \
-    --kill-on-exit --link2symlink -L --change-id="$(id -u aurora):$(id -g aurora)" \
-    -r / -w /home/aurora --bind="$src/shm:/dev/shm" \
-    /usr/bin/python3 -I /src/desktop/firefox_probe.py --check
+login_probe() {
+    local flags=()
+    if [[ $1 == full ]]; then flags+=(PROOT_NO_SECCOMP=1); fi
+    shift
+    runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
+        "${flags[@]}" PROOT_L2S_DIR="$src/links" timeout -k 4s 95s "$src/src/proot" \
+        --kill-on-exit --link2symlink -L --change-id="$(id -u aurora):$(id -g aurora)" \
+        -r / -w /home/aurora --bind="$src/shm:/dev/shm" "$@"
+}
+restricted_probes() {
+    local trace status
+    for trace in fast full; do
+        echo "Restricted rendering $1 $trace"
+        status=0
+        login_probe "$trace" "$src/blocked_void" --trap "$src/blocked_statx" --trap \
+            /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube || status=$?
+        echo "Restricted rendering $1 $trace status $status"
+    done
+}
+restricted_probes 5.1.107.80
+
+# Keep the installed Play loader ABI. v5.1.107.96 includes the Android
+# syscall accounting fix 6b2b7ccc and still uses .80's ARM64 loader.
+private=a179d3e8a4e045aaa1fb8cc3284f23509d96d353
+git -C "$src" fetch -q --depth=1 https://github.com/termux/proot.git "$private"
+git -C "$src" diff --exit-code "$revision" "$private" -- src/loader src/arch.h src/execve/exit.c
+git -C "$src" checkout -q -f --detach "$private"
+git -C "$src" clean -qfdx -- src/
+prepare_build
+git -C "$src" apply /src/compat/termux-proot.patch
+build
+restricted_probes 5.1.107.96
+login_probe fast /usr/bin/python3 -I /src/desktop/firefox_probe.py --check
 
 echo 'Check the SIGSYS retry with full PRoot tracing'
-runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
-    PROOT_NO_SECCOMP=1 PROOT_L2S_DIR="$src/links" timeout -k 4s 95s "$src/src/proot" \
-    --kill-on-exit --link2symlink -L --change-id="$(id -u aurora):$(id -g aurora)" \
-    -r / -w /home/aurora --bind="$src/shm:/dev/shm" \
-    /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube
+login_probe full /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube
 
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
     TEST_PROOT="$src/src/proot" timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \

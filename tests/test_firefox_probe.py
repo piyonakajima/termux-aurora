@@ -1,4 +1,5 @@
 """Probe only the generated page. No display, browser, or external host needed."""
+import errno
 import io
 from pathlib import Path
 import signal
@@ -129,6 +130,87 @@ class RenderingTests(unittest.TestCase):
             self.assertEqual(probe.main("--youtube"), 0)
         self.assertEqual(self.spawn.call_count, 1)
         self.assertFalse(self.spawn.call_args.kwargs["cwd"].exists())
+
+    def test_os_errors_label_stage_and_never_print_exception_or_path(self):
+        self.firefox.communicate.return_value = (b"", None)
+        for stage, target in (("temp", "tempfile.TemporaryDirectory"),
+                              ("profile", "pathlib.Path.mkdir"),
+                              ("prefs", "pathlib.Path.write_text"),
+                              ("launch", "subprocess.Popen"),
+                              ("wait", None),
+                              ("image", "pathlib.Path.is_file")):
+            exc = OSError(errno.ENOSYS, "private message", "/private/path")
+            injection = (patch(target, side_effect=exc) if target else
+                         patch.object(self.firefox, "communicate", side_effect=exc))
+            with self.subTest(stage=stage), injection:
+                self.out.truncate(0)
+                self.out.seek(0)
+                self.assertEqual(probe.main("--youtube"), 1)
+                output = self.out.getvalue()
+                self.assertIn(f"errno=38 stage={stage}", output)
+                self.assertIn("Firefox 描画（YouTube 互換）  ERROR", output)
+                self.assertNotIn("private", output)
+
+    def test_cleanup_reports_both_errors_and_preserves_sigsys_exit(self):
+        self.firefox.communicate.return_value = (b"process 123 exited on signal 31", None)
+        self.spawn.return_value.__exit__.side_effect = OSError(38, "private")
+        original = tempfile.TemporaryDirectory.cleanup
+
+        def cleanup(tmp):
+            original(tmp)
+            raise OSError(38, "private", "/private/path")
+
+        with patch.object(tempfile.TemporaryDirectory, "cleanup", cleanup):
+            self.assertEqual(probe.main("--youtube"), 76)
+            output = self.out.getvalue()
+            for detail in ("child-signal=31", "stage=close", "stage=cleanup", "SIGSYS"):
+                self.assertIn(detail, output)
+            self.assertNotIn("private", output)
+            with patch.object(probe, "attempt", return_value="OK"):
+                self.assertEqual(probe.main("--desktop"), 1)
+
+    def test_retry_only_chdir_enosys_in_login_directory_keeps_fresh_home(self):
+        def start(cmd, **options):
+            if "cwd" in options:
+                raise OSError(errno.ENOSYS, "private", options["cwd"])
+            return self.spawn.return_value
+
+        self.spawn.side_effect = start
+        self.firefox.communicate.return_value = (b"", None)
+        with patch.object(Path, "cwd", return_value=Path("/home/aurora")), \
+                patch.object(Path, "home", return_value=Path("/home/aurora")), \
+                patch.object(Path, "is_file", return_value=True), \
+                patch.object(probe, "painted", return_value=True):
+            self.assertEqual(probe.main("--youtube"), 0)
+        first, retry = self.spawn.call_args_list
+        self.assertNotIn("cwd", retry.kwargs)
+        self.assertEqual(first.args, retry.args)
+        self.assertEqual(first.kwargs, dict(retry.kwargs, cwd=first.kwargs["cwd"]))
+        home = first.kwargs["cwd"]
+        self.assertEqual(retry.kwargs["env"]["HOME"], str(home))
+        self.assertTrue(home.is_absolute())
+        self.assertFalse(home.exists())
+        self.assertIn(str(home / "profile"), retry.args[0])
+        self.assertIn(str(home / "page.png"), retry.args[0])
+        self.assertIn("stage=launch-cwd", self.out.getvalue())
+        self.assertNotIn("private", self.out.getvalue())
+        self.assertNotIn(str(home), self.out.getvalue())
+
+    def test_no_retry_for_exec_errors_other_errno_or_project_directory(self):
+        home = Path("/home/aurora")
+        for cwd, number, executable in ((home, errno.ENOSYS, True),
+                                        (home, errno.EACCES, False),
+                                        (home / "project", errno.ENOSYS, False)):
+            def start(cmd, **options):
+                raise OSError(number, "private", cmd[0] if executable else options["cwd"])
+
+            with self.subTest(cwd=cwd, number=number), patch.object(Path, "cwd", return_value=cwd), \
+                    patch.object(Path, "home", return_value=home):
+                self.spawn.reset_mock()
+                self.spawn.side_effect = start
+                self.assertEqual(probe.main("--youtube"), 1)
+                self.spawn.assert_called_once()
+        self.assertNotIn("private", self.out.getvalue())
 
     def test_timeout_kills_only_diagnostic_group(self):
         self.firefox.pid = 12345

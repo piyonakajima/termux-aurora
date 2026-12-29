@@ -1,4 +1,5 @@
 """Draw a fixed data: page in disposable Firefox profiles, without an X server."""
+import errno
 import os
 from pathlib import Path
 import re
@@ -34,17 +35,27 @@ YOUTUBE_PREFS = NO_SHARED_LIST + "".join(
           'user_pref("dom.ipc.processCount.webIsolated", 1);\n')
 
 
+def os_failure(stage, exc, result="ERROR"):
+    """Report only internal stage names and numbers, never paths or exception text."""
+    number = exc.errno if type(exc.errno) is int else "unknown"
+    print(f"Firefox 診断  errno={number} stage={stage}", flush=True)
+    # Cleanup failures must not hide the original failure or permit startup.
+    return "ERROR" if result == "OK" else result
+
+
 def check_system_fonts(suggest_build=True):
     """Distinguish a guest font installation issue from a Firefox-only failure."""
-    if not all(Path(path).is_file() for path in FONTS):
-        print("Debian の標準フォントが不足しています。ログアウト後に bash install.sh を再実行してください。")
-        return
     try:
+        if not all(Path(path).is_file() for path in FONTS):
+            print("Debian の標準フォントが不足しています。ログアウト後に bash install.sh を再実行してください。")
+            return
         result = subprocess.run(
             ["/usr/bin/fc-query", "--index", "0", "--format", "%{family[0]}\\n", *FONTS],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=5, check=True)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        if isinstance(exc, OSError):
+            os_failure("fonts", exc)
         print("Debian 側でフォントの読み込みを確認できませんでした。")
         return
     if len([name for name in result.stdout.splitlines() if name.strip()]) == len(FONTS):
@@ -122,57 +133,92 @@ def failure_details(log, status, image):
     return " ".join(parts)
 
 
+def render_result(log, status, image):
+    if status is None:
+        print("Firefox 診断 ", failure_details(log, None, "あり" if image.is_file() else "なし"), flush=True)
+        return "FONT" if b"no fonts - init:" in log else "TIMEOUT"
+    if b"no fonts - init:" in log:
+        return "FONT"
+    present = image.is_file()
+    valid = present and painted(image)
+    if status or not valid:
+        state = ("描画済み" if valid else "文字未確認") if present else "なし"
+        print("Firefox 診断 ", failure_details(log, status, state), flush=True)
+        if status == -signal.SIGSYS or (status == 0 and signal.SIGSYS in child_signals(log)):
+            return "SIGSYS"
+        if status:
+            return "EXIT"
+        return "BLANK" if present else "NO_IMAGE"
+    return "OK"
+
+
 def attempt(home, shared, *, youtube=False, timeout=38):
-    profile = home / "profile"
-    profile.mkdir(mode=0o700)
-    prefs = ('user_pref("browser.shell.checkDefaultBrowser", false);\n'
-             'user_pref("browser.aboutwelcome.enabled", false);\n'
-             'user_pref("dom.ipc.processPrelaunch.enabled", false);\n')
-    if youtube:
-        prefs += YOUTUBE_PREFS
-    elif not shared:
-        prefs += NO_SHARED_LIST
-    (profile / "user.js").write_text(prefs)
-    image = home / "page.png"
-    env = dict(HOME=str(home), PATH="/usr/bin:/bin", LANG="C.UTF-8",
-               MOZ_CRASHREPORTER_DISABLE="1", MOZ_SHM_NO_SEALS="1",
-               LIBGL_ALWAYS_SOFTWARE="1", GIO_USE_VFS="local")
-    if youtube:
-        env["GDK_GL"] = "disable"
-    runtime = home / "runtime"
-    runtime.mkdir(mode=0o700)
-    env["XDG_RUNTIME_DIR"] = str(runtime)
-    cmd = ["/usr/bin/firefox-esr", "--headless", "--no-remote", "--profile", str(profile),
-           "--window-size", "360,100", "--screenshot", str(image), PAGE]
-    with subprocess.Popen(cmd, cwd=home, env=env, stdin=subprocess.DEVNULL,
-                          start_new_session=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT) as proc:
+    stage = "profile"
+    result = "ERROR"
+    try:
+        profile = home / "profile"
+        profile.mkdir(mode=0o700)
+        prefs = ('user_pref("browser.shell.checkDefaultBrowser", false);\n'
+                 'user_pref("browser.aboutwelcome.enabled", false);\n'
+                 'user_pref("dom.ipc.processPrelaunch.enabled", false);\n')
+        if youtube:
+            prefs += YOUTUBE_PREFS
+        elif not shared:
+            prefs += NO_SHARED_LIST
+        stage = "prefs"
+        (profile / "user.js").write_text(prefs)
+        image = home / "page.png"
+        env = dict(HOME=str(home), PATH="/usr/bin:/bin", LANG="C.UTF-8",
+                   MOZ_CRASHREPORTER_DISABLE="1", MOZ_SHM_NO_SEALS="1",
+                   LIBGL_ALWAYS_SOFTWARE="1", GIO_USE_VFS="local")
+        if youtube:
+            env["GDK_GL"] = "disable"
+        stage = "runtime"
+        runtime = home / "runtime"
+        runtime.mkdir(mode=0o700)
+        env["XDG_RUNTIME_DIR"] = str(runtime)
+        cmd = ["/usr/bin/firefox-esr", "--headless", "--no-remote", "--profile", str(profile),
+               "--window-size", "360,100", "--screenshot", str(image), PAGE]
+        options = dict(env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        stage = "launch"
         try:
-            log, _ = proc.communicate(timeout=timeout)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
-            # Kill only the diagnostic process group, never an open desktop.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            if isinstance(exc, KeyboardInterrupt):
+            process = subprocess.Popen(cmd, cwd=home, **options)
+        except OSError as exc:
+            # Popen identifies a failed pre-exec chdir by naming cwd. Never
+            # retry an exec failure, start in a project, or reuse a profile.
+            if exc.filename not in (home, str(home)):
                 raise
-            log = exc.output or b""
-            print("Firefox 診断 ", failure_details(log, None, "あり" if image.is_file() else "なし"), flush=True)
-            return "FONT" if b"no fonts - init:" in log else "TIMEOUT"
-        if b"no fonts - init:" in log:
-            return "FONT"
-        present = image.is_file()
-        valid = present and painted(image)
-        if proc.returncode or not valid:
-            state = ("描画済み" if valid else "文字未確認") if present else "なし"
-            print("Firefox 診断 ", failure_details(log, proc.returncode, state), flush=True)
-            if proc.returncode == -signal.SIGSYS or (proc.returncode == 0 and signal.SIGSYS in child_signals(log)):
-                return "SIGSYS"
-            if proc.returncode:
-                return "EXIT"
-            return "BLANK" if present else "NO_IMAGE"
-        return "OK"
+            stage = "launch-cwd"
+            if exc.errno != errno.ENOSYS or not home.is_absolute() or Path.cwd() != Path.home():
+                raise
+            print(f"Firefox 診断  errno={errno.ENOSYS} stage=launch-cwd  "
+                  "一時設定を保ち、作業フォルダを変更せずに再試行します。", flush=True)
+            stage = "launch-retry"
+            process = subprocess.Popen(cmd, **options)
+        with process as proc:
+            stage = "wait"
+            try:
+                log, _ = proc.communicate(timeout=timeout)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+                # Kill only the diagnostic process group, never an open desktop.
+                stage = "kill"
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                if isinstance(exc, KeyboardInterrupt):
+                    raise
+                log = exc.output or b""
+                status = None
+            else:
+                status = proc.returncode
+            stage = "image"
+            result = render_result(log, status, image)
+            stage = "close"
+    except OSError as exc:
+        return os_failure(stage, exc, result)
+    return result
 
 
 def main(mode=None):
@@ -188,13 +234,16 @@ def main(mode=None):
     }
     results = []
     for label, shared, recovery in targets[mode]:
+        stage = "temp"
+        result = "ERROR"
         try:
             with tempfile.TemporaryDirectory(prefix="aurora-ff-") as tmp:
+                stage = "profile"
                 result = attempt(Path(tmp), shared, youtube=recovery,
                                  timeout=70 if len(targets[mode]) == 1 else 38)
+                stage = "cleanup"
         except OSError as exc:
-            print(f"Firefox 診断  errno={exc.errno}", flush=True)
-            result = "ERROR"
+            result = os_failure(stage, exc, result)
         except (ImportError, ValueError):
             result = "ERROR"
         print(f"Firefox 描画（{label}）  {result}", flush=True)
