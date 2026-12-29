@@ -61,6 +61,13 @@ runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
     -r / -w /home/aurora --bind="$src/shm:/dev/shm" \
     /usr/bin/python3 -I /src/desktop/firefox_probe.py --check
 
+echo 'Check the SIGSYS retry with full PRoot tracing'
+runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
+    PROOT_NO_SECCOMP=1 PROOT_L2S_DIR="$src/links" timeout -k 4s 95s "$src/src/proot" \
+    --kill-on-exit --link2symlink -L --change-id="$(id -u aurora):$(id -g aurora)" \
+    -r / -w /home/aurora --bind="$src/shm:/dev/shm" \
+    /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube
+
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
     TEST_PROOT="$src/src/proot" timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
     dbus-run-session -- bash /src/tests/firefox-arm64.sh

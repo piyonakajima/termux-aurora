@@ -98,7 +98,21 @@ export PATH="$dest:$PATH" PD_PROOT_BIN="$dest/proot"
 echo '専用の PRoot で文字描画を確認します。'
 # Use the same IPC settings as the session. On Play builds the linker
 # may reject PRoot's --shm-helper before Firefox has rendered anything.
-if ! bash "$src/bin/aurora" net --firefox --no-sysvipc "--$mode"; then
+probe=(bash "$src/bin/aurora" net --firefox --no-sysvipc "--$mode")
+status=0
+"${probe[@]}" || status=$?
+# 76 is firefox_probe.SIGSYS_EXIT. Switch only PRoot's syscall tracking
+# optimization, never the Firefox sandbox, Android policy or system PRoot.
+if [[ $status == 76 && -z ${PROOT_NO_SECCOMP:-} ]]; then
+    echo 'PRoot の高速化を使わずにもう一度検査します。少し時間がかかります。'
+    export PROOT_NO_SECCOMP=1
+    status=0
+    "${probe[@]}" || status=$?
+    if (( status == 0 )); then
+        echo '通常の追跡方式で描画できました。この起動に限って同じ設定を使います。'
+    fi
+fi
+if (( status != 0 )); then
     echo '描画検査に失敗しました。YouTube は開いていません。' >&2
     die '通常のデスクトップだけ使う場合は aurora --safe --dpi 144 を実行してください。'
 fi

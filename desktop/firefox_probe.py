@@ -77,6 +77,15 @@ def painted(path):
     return green > 1000 and ink > 60
 
 
+# Reserved for an unsuccessful render involving SIGSYS. Never decide
+# whether to retry by parsing arbitrary browser log text in the shell.
+SIGSYS_EXIT = 76
+
+
+def child_signals(log):
+    return sorted({int(code) for code in re.findall(rb"exited on signal (\d{1,2})\b", log)})
+
+
 def failure_details(log, status, image):
     """Return only fixed labels and numeric status. Firefox logs may include URLs."""
     if status is None:
@@ -91,6 +100,10 @@ def failure_details(log, status, image):
         (b"Shared memory PlatformHandle", "SHM"),
         (b"IPDL protocol error", "IPC"),
         (b"seccomp sandbox violation", "SECCOMP"),
+        (b"Unexpected SIGSYS received", "UNEXPECTED_SIGSYS"),
+        (b"Sanity checks are failing after receiving SIGSYS", "SIGSYS_CHECK"),
+        (b"thread-synchronized seccomp failed", "SECCOMP_SYNC"),
+        (b"Failed to configure SIGSYS handler", "SIGSYS_SETUP"),
         (b"Failure taking screenshot:", "SCREENSHOT"),
         (b"Permission denied", "PERMISSION"),
         (b"No space left on device", "STORAGE"),
@@ -101,13 +114,15 @@ def failure_details(log, status, image):
         (b"Failed to launch tab subprocess", "CHILD"),
     )
     parts.extend(label for marker, label in markers if marker in log)
-    sig = re.search(rb"exited on signal (\d{1,2})\b", log)
-    if sig:
-        parts.append(f"child-signal={int(sig[1])}")
+    parts.extend(f"child-signal={sig}" for sig in child_signals(log))
+    # Never include arguments, file paths or the raw sandbox message.
+    call = re.search(rb"seccomp sandbox violation:[^\n]{0,100}?syscall (\d{1,4})\b", log)
+    if call:
+        parts.append(f"syscall={int(call[1])}")
     return " ".join(parts)
 
 
-def attempt(home, shared, *, youtube=False):
+def attempt(home, shared, *, youtube=False, timeout=38):
     profile = home / "profile"
     profile.mkdir(mode=0o700)
     prefs = ('user_pref("browser.shell.checkDefaultBrowser", false);\n'
@@ -133,7 +148,7 @@ def attempt(home, shared, *, youtube=False):
                           start_new_session=True, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT) as proc:
         try:
-            log, _ = proc.communicate(timeout=38)
+            log, _ = proc.communicate(timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
             # Kill only the diagnostic process group, never an open desktop.
             try:
@@ -152,6 +167,8 @@ def attempt(home, shared, *, youtube=False):
         if proc.returncode or not valid:
             state = ("描画済み" if valid else "文字未確認") if present else "なし"
             print("Firefox 診断 ", failure_details(log, proc.returncode, state), flush=True)
+            if proc.returncode == -signal.SIGSYS or (proc.returncode == 0 and signal.SIGSYS in child_signals(log)):
+                return "SIGSYS"
             if proc.returncode:
                 return "EXIT"
             return "BLANK" if present else "NO_IMAGE"
@@ -173,7 +190,8 @@ def main(mode=None):
     for label, shared, recovery in targets[mode]:
         try:
             with tempfile.TemporaryDirectory(prefix="aurora-ff-") as tmp:
-                result = attempt(Path(tmp), shared, youtube=recovery)
+                result = attempt(Path(tmp), shared, youtube=recovery,
+                                 timeout=70 if len(targets[mode]) == 1 else 38)
         except OSError as exc:
             print(f"Firefox 診断  errno={exc.errno}", flush=True)
             result = "ERROR"
@@ -187,6 +205,9 @@ def main(mode=None):
         print("名前解決が不要なページでも Firefox がフォントを使えない設定がありました。")
     if mode is None and results[0] != "OK" and results[1] == "OK":
         print("更新版の aurora youtube --compat でフォント一覧の共有を止めて試せます。")
+    if "SIGSYS" in results:
+        print("Firefox のプロセスが SIGSYS で終了しました。描画を確認できません。")
+        return SIGSYS_EXIT
     if any(value not in ("OK", "FONT") for value in results):
         print("描画を確認できない設定があります。DNS の失敗を示す結果ではありません。")
     print("X11 での表示や動画再生は未確認です。")

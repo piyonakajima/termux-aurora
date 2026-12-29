@@ -5,6 +5,7 @@ src=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 t=$(mktemp -d)
 trap 'rm -rf -- "$t"' EXIT
 repo="$t/checkout with spaces"
+unset PROOT_NO_SECCOMP
 export PREFIX="$t/usr" HOME="$t/home" TEST_LOG="$t/log"
 export PATH="$PREFIX/bin:$PATH"
 mkdir -p "$HOME" "$PREFIX/tmp" "$PREFIX/bin" "$repo/bin" "$repo/compat" "$repo/desktop"
@@ -48,7 +49,12 @@ cat >"$repo/bin/aurora" <<'MOCK'
 set -eu
 [[ $(command -v proot) == "$PD_PROOT_BIN" && $PD_PROOT_BIN == "$PREFIX"/libexec/aurora-firefox-*/proot ]]
 [[ -x ${PD_PROOT_BIN%/*}/loader ]]
-echo "$*" >> "$TEST_LOG"
+if [[ -n ${PROOT_NO_SECCOMP:-} ]]; then
+    echo "slow $*" >> "$TEST_LOG"
+    [[ $1 != net ]] || exit "${SLOW_TEST:-0}"
+else
+    echo "$*" >> "$TEST_LOG"
+fi
 if [[ $1 == net ]]; then exit "${FAIL_TEST:-0}"; fi
 [[ $* == 'youtube --compat --no-sysvipc' || $* == '--safe --dpi 144 --no-sysvipc' ]]
 MOCK
@@ -87,6 +93,16 @@ bash firefox.sh
 echo '# unrelated menu copy update' >>firefox.sh
 bash firefox.sh --desktop
 [[ $(cat "$TEST_LOG") == $'net --firefox --no-sysvipc --desktop\n--safe --dpi 144 --no-sysvipc' ]]
+: >"$TEST_LOG"
+FAIL_TEST=76 bash firefox.sh
+[[ $(cat "$TEST_LOG") == $'net --firefox --no-sysvipc --youtube\nslow net --firefox --no-sysvipc --youtube\nslow youtube --compat --no-sysvipc' ]]
+: >"$TEST_LOG"
+FAIL_TEST=76 SLOW_TEST=76 expect_error --desktop
+[[ $(cat "$TEST_LOG") == $'net --firefox --no-sysvipc --desktop\nslow net --firefox --no-sysvipc --desktop' ]]
+: >"$TEST_LOG"
+PROOT_NO_SECCOMP=1 SLOW_TEST=76 expect_error --check
+[[ $(cat "$TEST_LOG") == 'slow net --firefox --no-sysvipc --check' ]]
+[[ -z ${PROOT_NO_SECCOMP:-} ]]
 [[ $(command -v proot) == "$PREFIX/bin/proot" ]]
 grep -q 'exit 121' "$PREFIX/bin/proot"
 echo "Private PRoot launcher tests passed."

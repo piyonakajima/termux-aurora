@@ -64,6 +64,27 @@ class RenderingTests(unittest.TestCase):
             self.assertIn(value, output)
         self.assertNotIn("private", output)
 
+    def test_fold_parent_succeeded_but_child_sigsys_left_no_image(self):
+        self.firefox.communicate.return_value = (b"process 112 exited on signal 11\n"
+                                                b"process 123 exited on signal 31: private", None)
+        self.assertEqual(probe.main("--youtube"), 76)
+        output = self.out.getvalue()
+        self.assertIn("code=0 PNG=なし child-signal=11 child-signal=31", output)
+        self.assertIn("Firefox 描画（YouTube 互換）  SIGSYS", output)
+        self.assertNotIn("private", output)
+        # A stale warning must never force a retry after successful rendering.
+        with patch("pathlib.Path.is_file", return_value=True), patch.object(probe, "painted", return_value=True):
+            self.assertEqual(probe.main("--youtube"), 0)
+
+    def test_main_sigsys_reports_no_arguments(self):
+        self.firefox.returncode = -signal.SIGSYS
+        self.firefox.communicate.return_value = (
+            b"Sandbox: seccomp sandbox violation: pid 1234, tid 1234, syscall 291, args private", None)
+        self.assertEqual(probe.main("--desktop"), 76)
+        self.assertIn("SECCOMP syscall=291", self.out.getvalue())
+        self.assertNotIn("private", self.out.getvalue())
+        self.assertNotIn("1234", self.out.getvalue())
+
     def test_missing_image_and_failure_after_rendering_are_distinct(self):
         self.firefox.communicate.return_value = (b"Failure taking screenshot: private", None)
         self.assertEqual(probe.main("--desktop"), 1)
