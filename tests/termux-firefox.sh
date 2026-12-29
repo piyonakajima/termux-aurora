@@ -138,6 +138,42 @@ for call in set_robust_list rseq; do
     done
 done
 
+# The tracee struct changes. Rebuild every object against the new header.
+git -C "$src" checkout -q -f --detach "$private"
+git -C "$src" clean -qfdx -- src/
+prepare_build
+git -C "$src" apply /src/compat/termux-proot.patch
+git -C "$src" apply /src/compat/thread-registration.patch
+build
+echo 'Thread startup regression with full tracing'
+restricted=("$src/blocked_set_robust_list" --trap "$src/blocked_rseq" --trap
+            "$src/blocked_void" --trap "$src/blocked_statx" --trap)
+# A registration of length zero must fail. Check that the guest still
+# receives ENOSYS after the first denial and a normal EINVAL without it.
+cat >"$src/registration.c" <<'EOF'
+#include <errno.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+    int expected = argc == 2 ? ENOSYS : EINVAL;
+    for (int i = 0; i < 3; i++) {
+        if (syscall(SYS_set_robust_list, NULL, 0) != -1 || errno != expected)
+            return 1;
+    }
+    return 0;
+}
+EOF
+gcc "$src/registration.c" -o "$src/registration"
+login_probe full "$src/registration"
+login_probe full "${restricted[@]}" "$src/registration" restricted
+echo 'Verified ENOSYS in restricted guest and native error otherwise'
+echo 'Repeat the isolated set_robust_list test with the fix'
+login_probe full "$src/blocked_set_robust_list" --trap /usr/bin/python3 -I - --youtube \
+    </src/desktop/firefox_probe.py
+echo 'Combine all four restrictions for Firefox'
+login_probe full "${restricted[@]}" /usr/bin/python3 -I - --youtube \
+    </src/desktop/firefox_probe.py
+
 echo 'Check the SIGSYS retry with full PRoot tracing'
 login_probe full /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube
 

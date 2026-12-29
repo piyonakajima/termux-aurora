@@ -1,0 +1,65 @@
+diff --git a/src/syscall/syscall.c b/src/syscall/syscall.c
+index f4c2f50..0c7e442 100644
+--- a/src/syscall/syscall.c
++++ b/src/syscall/syscall.c
+@@ -189,5 +189,20 @@ void translate_syscall(Tracee *tracee)
+ 		 * avoid the actual syscall if an error was reported
+ 		 * by the translation/extension. */
+-		if (status < 0) {
++		if (tracee->robust_list_unavailable && !is_32on64_mode(tracee) &&
++		    tracee->seccomp == DISABLED &&
++		    tracee->chain.syscalls == NULL && status == 0 &&
++		    get_sysnum(tracee, ORIGINAL) == PR_set_robust_list &&
++		    get_sysnum(tracee, CURRENT) == PR_set_robust_list) {
++			/* glibc starts threads with SIGSYS blocked. Another
++			 * synchronous trap can reset the process-wide handler
++			 * before delivery, breaking Firefox's next broker call.
++			 * Preserve the earlier denial. Even the usual negative
++			 * placeholder can trap on Android, so use a read-only
++			 * placeholder and discard its result at syscall exit. */
++			set_sysnum(tracee, PR_getpid);
++			tracee->status = -ENOSYS;
++			tracee->restart_how = PTRACE_SYSCALL;
++		}
++		else if (status < 0) {
+ 			set_sysnum(tracee, PR_void);
+ 			poke_reg(tracee, SYSARG_RESULT, (word_t) status);
+diff --git a/src/tracee/event.c b/src/tracee/event.c
+index 502e9a1..aed48bd 100644
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -876,4 +876,12 @@ int handle_tracee_event(Tracee *tracee, int tracee_status)
+ 				} else {
+ 					signal = handle_seccomp_event(tracee);
++#ifdef ARCH_ARM64
++					/* Only remember an actual untagged host trap on the
++					 * native ABI. PRoot already reports ENOSYS here. */
++					if (signal == 0 && siginfo.si_errno == 0 &&
++					    !is_32on64_mode(tracee) &&
++					    siginfo.si_syscall == (int) detranslate_sysnum(ABI_DEFAULT, PR_set_robust_list))
++						tracee->robust_list_unavailable = true;
++#endif
+ 				}
+ 			} else {
+diff --git a/src/tracee/tracee.c b/src/tracee/tracee.c
+index dcc9bbe..3388eaf 100644
+--- a/src/tracee/tracee.c
++++ b/src/tracee/tracee.c
+@@ -838,4 +838,5 @@ static int attach_child(Tracee *parent, word_t clone_flags, pid_t pid)
+
+ 	child->tool_name = parent->tool_name;
++	child->robust_list_unavailable = parent->robust_list_unavailable;
+
+ 	inherit_extensions(child, parent, clone_flags);
+diff --git a/src/tracee/tracee.h b/src/tracee/tracee.h
+index eaf8625..064891a 100644
+--- a/src/tracee/tracee.h
++++ b/src/tracee/tracee.h
+@@ -244,4 +244,7 @@ typedef struct tracee {
+ 	bool restore_sysarg1_after_sigsys;
+
++	/* Inherited denial, local to the affected tracee tree. */
++	bool robust_list_unavailable;
++
+ 	/* Context used to collect all the temporary dynamic memory
+ 	 * allocations.  */

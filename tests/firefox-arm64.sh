@@ -33,6 +33,10 @@ if [[ -n ${TEST_RESTRICTED:-} ]]; then
     args+=(--kill-on-exit --link2symlink -L --change-id="$(id -u):$(id -g)"
            --bind="$TEST_RESTRICTED/shm:/dev/shm"
            "$TEST_RESTRICTED/blocked_void" --trap "$TEST_RESTRICTED/blocked_statx" --trap)
+    if [[ $TEST_TRACE == full ]]; then
+        args+=("$TEST_RESTRICTED/blocked_set_robust_list" --trap
+               "$TEST_RESTRICTED/blocked_rseq" --trap)
+    fi
 fi
 "${TEST_PROOT:-/usr/local/bin/proot}" "${args[@]}" python3 -u launch.py &
 player=$!
