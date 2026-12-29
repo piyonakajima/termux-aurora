@@ -1,4 +1,5 @@
 """Exercise Firefox navigation, JavaScript and VP9 over loopback HTTP."""
+from base64 import b64decode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
 import threading
@@ -23,24 +24,40 @@ RED_WEBM = (
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"""<!doctype html><title>Test page</title>
-            <p>Local page</p><script>
-              const video = document.createElement("video");
-              video.muted = true;
-              document.body.appendChild(video);
-              video.onerror = () => document.title = "VP9 MediaError";
-              video.onplaying = () => {
-                const ctx = document.createElement("canvas").getContext("2d");
-                ctx.drawImage(video, 0, 0);
-                const [r,g,b] = ctx.getImageData(8, 8, 1, 1).data;
-                if (r > 230 && g < 24 && b < 24)
-                  document.title = "Aurora HTTP and VP9 OK";
-              };
-              video.src = 'data:video/webm;base64,""" + RED_WEBM + b"""';
+        if self.path == "/red.webm":
+            self.reply("video/webm", b64decode(RED_WEBM))
+            return
+        if self.path != "/":
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.reply("text/html", b"""<!doctype html><title>Test page</title>
+            <p>Local page</p><video src="/red.webm" muted controls></video>
+            <script>
+              const video = document.querySelector("video");
+              const ctx = document.createElement("canvas").getContext("2d");
+              video.onerror = () => document.title = "VP9 error " + video.error.code;
               video.play().catch(e => document.title = e.name);
-            </script>"""
+              // The playing event can precede presentation of the first frame.
+              const sample = setInterval(() => {
+                if (video.error || video.readyState < 2 || video.currentTime <= 0) return;
+                try {
+                  ctx.drawImage(video, 0, 0);
+                  const [r, g, b] = ctx.getImageData(8, 8, 1, 1).data;
+                  document.title = "VP9 RGB " + [r,g,b];
+                  if (r > 230 && g < 24 && b < 24) {
+                    clearInterval(sample);
+                    document.title = "Aurora HTTP and VP9 OK";
+                  }
+                } catch (e) {
+                  document.title = e.name;
+                }
+              }, 80);
+            </script>""")
+
+    def reply(self, mime, body):
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -60,5 +77,9 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
         send("key", "Return")
         send("search", "--sync", "--onlyvisible", "--name", "Aurora HTTP and VP9 OK")
         print("Firefox navigation, HTTP, JavaScript, VP9 playback and 2D canvas passed.")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        subprocess.run(["xdotool", "getactivewindow", "getwindowname"], timeout=5)
+        subprocess.run(["scrot", "-o", ".screens/video-failure.png"], timeout=5)
+        raise
     finally:
         server.shutdown()
