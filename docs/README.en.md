@@ -126,7 +126,13 @@ Tap the red play button next to the compass. It opens the official YouTube site 
 
 To launch straight from Termux, run `aurora youtube` with Aurora stopped. This starts safe mode at 144 DPI. Switch to Termux:X11 after `[4/4]`. Update older installations with `git pull --ff-only && bash install.sh` first. Older versions of the command opened Chrome.
 
-If YouTube responds with HTTP 200 but its tab crashes, log out and try `aurora youtube --compat`. This uses a separate Firefox profile in `~/.config/aurora/firefox-youtube-compat` and reduces JavaScript optimizations and shared memory use without changing the sandbox or site isolation settings. Pages may load more slowly. Test a short video while signed out. If a tab still crashes, share only the lines starting with `Firefox 診断` in Termux. Run `aurora youtube` after logout to return to your original profile.
+To check Firefox's own resolver, open `about:networking#dnslookuptool`, enter `www.youtube.com` and click Resolve. Check the IPs column. Compare with `aurora net --dns`, which checks Debian's resolver for YouTube, its image host and Wikipedia. Neither covers all streaming hosts.
+
+`aurora net --firefox` renders a fixed `data:` page in two temporary headless profiles, first with the default font list and then with sharing off. It tests pixels in the generated page, without capturing your screen or using your browsing history. A `FONT` failure means Firefox could not use a font even on a page that needs no DNS lookup. A pass does not test X11 or streaming.
+
+If YouTube responds with HTTP 200 but its tab crashes, log out and try `aurora youtube --compat`. This uses a separate Firefox profile in `~/.config/aurora/firefox-youtube-compat`, turns off font list sharing and reduces JavaScript optimizations and shared memory use without changing the sandbox or site isolation settings. Pages may load more slowly. Test a short video while signed out. If a tab still crashes, share only the lines starting with `Firefox 診断` in Termux. Run `aurora youtube` after logout to return to your original profile.
+
+For the specific error `expected absolute path: "--shm-helper"`, try `aurora youtube --compat --no-sysvipc` after logout. This skips PRoot's System V IPC emulation for the entire session. Some apps need it. Log out and omit the extra flag to restore it.
 
 The installer adds audio and video codecs and Termux PulseAudio. Playback uses a session-specific Unix socket and an Android output module. Run `pactl list short sinks` in Aurora's terminal to check for the `aurora` output. Automated tests use a generated VP9/Opus video and a virtual audio sink. They do not test the live site or phone speakers.
 

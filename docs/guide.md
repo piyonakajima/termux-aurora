@@ -119,7 +119,7 @@ Termux の別タブで `aurora net` を実行します。Debian から YouTube �
 | 応答あり HTTP 403 / 429 | サイトに到達しています。検査用のリクエストをサイト側が拒否または制限しました。ブラウザでの表示結果は異なる場合があります |
 | DNS エラー、証明書エラー | Android でも同じページを開き、端末の日時や回線を確認します |
 
-YouTube が `HTTP 200` 、Wikipedia が `HTTP 403` の組み合わせでも、両サイトへの HTTPS 接続には成功しています。YouTube でタブが落ちる場合は [専用の互換モード](#youtube-のタブが落ちるとき) を試してください。
+YouTube が `HTTP 200` 、Wikipedia が `HTTP 403` の組み合わせでも、検査時点で Debian は両サイトの名前を解決し、HTTPS で応答を受け取っています。次に [Firefox で名前解決と文字描画を別々に試します](#名前解決と文字描画を別々に試す)。
 
 「Gah. Your tab just crashed.」と出ても、Firefox のウインドウが残っていれば Aurora は別のブラウザを自動で開きません。記事を読む場合はセーフモードの左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。通常モードではコンパスを右クリックして「軽量ブラウザで開く」を選んでください。Firefox のタブを閉じる必要はありません。
 
@@ -156,6 +156,38 @@ aurora youtube
 
 音が出ない場合は Android のメディア音量とプレーヤーのミュートを確認してください。Aurora の Dock からターミナルを開いて `pactl list short sinks` を実行すると、接続できていれば `aurora` という出力先が表示されます。接続できなければ Termux 側の起動ログを確認してください。
 
+### 名前解決と文字描画を別々に試す
+
+YouTube を開いた Firefox で新しいタブを作り、アドレス欄に `about:networking#dnslookuptool` と入力します。[DNS Lookup](https://github.com/mozilla-firefox/firefox/blob/esr153/toolkit/content/aboutNetworking.js#L388-L420) の入力欄に `www.youtube.com` を入れて「Resolve」を押します。上の「IPs」欄にアドレスが出たら、その時点では Firefox もその名前を解決できています。下の HTTPS レコードの欄とは別です。この画面も落ちる場合、名前解決の成否は分かりません。
+
+Termux の別タブで次の 2 つを実行すると、Debian の名前解決と Firefox の描画を比べられます。
+
+```bash
+aurora net --dns
+aurora net --firefox
+```
+
+`--dns` は Debian で `www.youtube.com` 、画像用の `i.ytimg.com` 、`www.wikipedia.org` を各 5 秒まで調べます。ページを取得せず、IP アドレスは表示しません。動画ごとに変わる配信先は検査対象外です。Debian だけ成功する場合は Firefox の「設定」で DNS over HTTPS の状態を確認してください。検査で端末の DNS 設定は変わりません。
+
+`--firefox` は一時プロファイルを 2 つ作り、フォント一覧の共有設定を変えて試します。Firefox が `data:` 形式のテストページに描いた「Aurora 日本語」の画像を調べ、検査後に画像と一時プロファイルを削除します。端末の画面や閲覧履歴は使いません。ページ自体は名前解決不要ですが、Firefox 独自のバックグラウンド通信はあり得ます。
+
+| 描画結果 | 次に確認すること |
+| --- | --- |
+| 両方 `OK` | テスト文字を描けています。Termux:X11 での表示や動画再生は別途確認してください |
+| 標準で `FONT` 、共有なしで `OK` | [YouTube の互換モード](#youtube-のタブが落ちるとき) でフォント一覧の共有を止めて試します |
+| 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。フォント未導入とは限りません。両方の結果を控えます |
+| `TIMEOUT` または `EXIT` | 時間内に処理が終わらなかったか、Firefox が正常に画像を出力できませんでした |
+| `ERROR` または `BLANK` | 検査自体に失敗したか、画像にテスト文字を確認できませんでした |
+
+インストール済みの Aurora で、最新版の診断だけ先に試す場合は次の手順を使います。更新で止まった場合は、先に Git のメッセージを確認します。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && {
+    bash bin/aurora net --dns
+    bash bin/aurora net --firefox
+}
+```
+
 ### YouTube のタブが落ちるとき
 
 作業を保存して Aurora からログアウトし、Termux で実行します。
@@ -168,7 +200,11 @@ aurora youtube --compat
 
 このモードでは [Firefox ESR 153 のトラブルシューティング時の設定](https://github.com/mozilla-firefox/firefox/blob/esr153/js/xpconnect/src/XPCJSContext.cpp#L863-L922) を参考に、JavaScript を高速化する一部の処理と、JavaScript エンジン内部での共有メモリの利用を抑えます。サンドボックスやサイト分離の設定は変えません。ページの表示や動画の操作が遅くなることがあります。
 
-再び落ちたら、起動した Termux に戻って「Firefox 診断」で始まる行を確認します。`SHM` は共有メモリ、`IPC` はプロセス間通信、`SECCOMP` はシステム呼び出しの拒否、`SIGNAL` はプロセスの終了信号です。Firefox が該当するメッセージを出さない場合は起動時の案内だけが残ります。問い合わせには診断行と再生前後のどちらで落ちたかだけを添えてください。
+更新版の互換モードでは Firefox のフォント一覧の共有も止めます。以前の互換モードで Aurora が作った `user.js` に手を加えている場合、そのファイルは変更しません。
+
+Termux に `expected absolute path: "--shm-helper"` が出る場合に限り、ログアウトして `aurora youtube --compat --no-sysvipc` を試せます。[PRoot が起動する補助プロセス](https://github.com/termux/proot/blob/v5.1.107.80/src/extension/sysvipc/sysvipc_shm.c#L148-L158) を使わず、このセッション全体で System V 方式のプロセス間通信のエミュレーションを止めます。必要とするアプリが起動しない場合は、ログアウトしてオプションを外してください。フォントのエラーとの因果関係は未確認です。
+
+再び落ちたら、起動した Termux に戻って「Firefox 診断」で始まる行を確認します。`FONT` はフォントの利用失敗、`SHM` は共有メモリ、`IPC` はプロセス間通信、`SECCOMP` はシステム呼び出しの拒否、`SIGNAL` はプロセスの終了信号です。問い合わせには診断行と再生前後のどちらで落ちたかだけを添えてください。
 
 ### Android 版 Chrome で YouTube を開く
 
