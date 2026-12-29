@@ -74,10 +74,11 @@ def reserve(win, width, top=0, bottom=0):
     win.get_display().sync()
     xid = str(win.get_window().get_xid())
     args = ["xprop", "-id", xid]
-    for key, data in [("_NET_WM_STRUT", base), ("_NET_WM_STRUT_PARTIAL", values)]:
-        args.extend(["-f", key, "32c", "-set", key, ", ".join(map(str, data))])
     try:
-        subprocess.run(args, check=True, timeout=3)
+        # xprop accepts a single -set per invocation.
+        for key, data in [("_NET_WM_STRUT", base), ("_NET_WM_STRUT_PARTIAL", values)]:
+            subprocess.run(args + ["-f", key, "32c", "-set", key, ", ".join(map(str, data))],
+                           check=True, timeout=3)
     except (OSError, subprocess.SubprocessError):
         print(f"{win.get_title()} の表示領域を確保できません。最大化時に重なる場合があります。",
               file=sys.stderr)

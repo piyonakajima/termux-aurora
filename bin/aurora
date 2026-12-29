@@ -77,14 +77,14 @@ case $mode in
         result=0
         printf 'Termux  %s\n' "$(uname -m)"
         command -v termux-x11 || { printf 'termux-x11 コマンドがありません。\n'; result=1; }
-        if ! pm path com.termux.x11 2>/dev/null | grep -q '^package:'; then
-            printf 'Termux:X11 アプリを確認できません。Android でインストール状態を確認してください。\n'
-        fi
         if [[ -S $socket ]]; then
             printf 'X11 の :1 にソケットがあります。\n'
             check_display=(--shared-x11 -- /usr/bin/env DISPLAY=:1)
         else
             printf 'X11 の :1 は停止中です。\n'
+            if ! pm path com.termux.x11 2>/dev/null | grep -q '^package:'; then
+                printf 'Android のアプリ一覧で Termux:X11 を確認してください。Termux からはインストール済みでも検出できないことがあります。\n'
+            fi
             check_display=(--)
         fi
         "${login[@]}" "${check_display[@]}" /bin/bash /opt/aurora/doctor.sh 9>&- || result=1
