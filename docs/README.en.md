@@ -23,7 +23,7 @@
 
 Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
 
-The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
+The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
 
 ## Quick start
 
@@ -92,7 +92,17 @@ If a tab crashes, open **軽量ブラウザ（Links2）** from the mountain menu
 
 For sites that need JavaScript, select **Firefox（互換）** from the same menu or right-click the compass on the regular desktop. The separate compatibility profile skips EGL, DMA-BUF and idle web process prelaunch, and uses software video decoding. Aurora updates the original compatibility defaults only if you have left them unchanged. Your regular profile and its tabs stay intact.
 
-To switch to Android Chrome, start Aurora with `aurora --safe --hidpi --android`. The compass and the Chrome shortcut now open Android Chrome. Choose **YouTube（Android）** in the mountain menu to go straight to YouTube. If nothing opens, run `aurora youtube` or `aurora chrome` in a new Termux session. Choose **Firefox** in the mountain menu to keep browsing in Debian.
+### Watch YouTube inside Aurora
+
+Tap the red play button next to the compass. It opens the official YouTube site in a separate Firefox ESR window on the same X11 desktop. Tap again to return to that window. Its profile in `~/.config/aurora/firefox-youtube` has its own sign-in and history.
+
+To launch straight from Termux, run `aurora youtube` with Aurora stopped. This starts safe mode at 144 DPI. Switch to Termux:X11 after `[4/4]`. Update older installations with `git pull --ff-only && bash install.sh` first. Older versions of the command opened Chrome.
+
+The installer adds audio and video codecs and Termux PulseAudio. Playback uses a session-specific Unix socket and an Android output module. Run `pactl list short sinks` in Aurora's terminal to check for the `aurora` output. Automated tests use a generated VP9/Opus video and a virtual audio sink. They do not test the live site or phone speakers.
+
+### Optional Android shortcuts
+
+To switch to Android Chrome, start Aurora with `aurora --safe --hidpi --android`. The compass and the Chrome shortcut open Android Chrome. Choose **YouTube（Android）** or run `aurora youtube-android` for the external site. The red Dock button always stays inside Aurora.
 
 While `--android` is active, guest processes can ask Termux to open Google or YouTube. The launcher accepts only those two fixed destinations. It does not forward URLs or clipboard contents from Debian.
 

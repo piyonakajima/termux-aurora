@@ -23,7 +23,7 @@
 
 Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。右上のスイッチから「ステージ」をオンにすると、画面の左端に開いているウインドウが並びます。Galaxy Fold を閉じて縦長の画面に切り替えると、ステージが隠れて作業スペースが広がります。
 
-[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969) は Debian の仮想ディスプレイで撮影しました。Android 実機での動作は検証中です。
+[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) は Debian の仮想ディスプレイで撮影しました。Android 実機での動作は検証中です。
 
 ## インストール
 
@@ -65,6 +65,7 @@ aurora
 | :---: | --- | --- |
 | <img src="desktop/icons/search.svg" width="30" alt="検索"> | Dock の格子でアプリを検索 | <kbd>Super</kbd> + <kbd>Space</kbd> |
 | <img src="desktop/icons/files.svg" width="30" alt="ファイル"> | 青い顔をタップしてファイルを開く | <kbd>Super</kbd> + <kbd>E</kbd> |
+| <img src="desktop/icons/youtube.svg" width="30" alt="YouTube"> | 赤い再生ボタンで [Aurora 内に YouTube を開く](docs/guide.md#aurora-内で-youtube-を見る) | アプリ検索で `youtube` |
 | <img src="desktop/icons/terminal.svg" width="30" alt="ターミナル"> | 黒いアイコンでターミナルを開く | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 
 Android が Super キーを受け取る場合は、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> でも検索できます。画面キーボードは Termux:X11 で Android の「戻る」を使って呼び出します。
@@ -105,7 +106,9 @@ Dock の左から3番目のコンパスは、標準で Debian の Firefox ESR �
 
 セーフモードで記事を読みたいときは、左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。Firefox を閉じずに開けます。ウィキペディアは起動ページから直接選べます。
 
-Android 版 Chrome を使うには、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」から Android 版 Chrome が開きます。YouTube は左上の山のアイコンから「YouTube（Android）」を選んでください。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
+YouTube はコンパスの右隣の赤い再生ボタンから開きます。普段の Firefox とは別のウインドウと設定で、YouTube 公式サイトを表示します。Termux から直接起動するには、Aurora を終了して `aurora youtube` を実行し、`[4/4]` が出たら Termux:X11 を開いてください。旧版からの [更新](#更新) には音声出力用のパッケージの追加も含まれます。
+
+Android 版 Chrome を使う場合は、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」が Android 版 Chrome を開くようになります。赤い再生ボタンは引き続き Aurora 内で開きます。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
 
 </details>
 

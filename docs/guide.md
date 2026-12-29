@@ -50,7 +50,7 @@ Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます�
 
 ![セーフモードのメニュー。Firefox と軽量ブラウザを選べる](safe.png)
 
-[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969) です。画面の幅によってアイコンの大きさが変わります。
+[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) です。画面の幅によってアイコンの大きさが変わります。
 
 セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。右上のコントロールセンターと、起動中のアプリを示す Dock の点も使えます。ステージとウインドウの二分割は通常モード専用です。通常版に戻すには、左上からログアウトして `aurora` を実行します。
 
@@ -111,9 +111,30 @@ Aurora の画面内で試すなら「Firefox（互換）」を選びます。セ
 
 専用の設定ファイルは Debian の `~/.config/aurora/firefox-compat/user.js` です。旧版の初期設定のままなら、次に「Firefox（互換）」を起動するときに追加設定を書き込みます。自分で編集した設定は変更しません。通常版と互換版のどちらも [PRoot-Distro の共有メモリ対策](https://github.com/termux/proot-distro/releases/tag/v5.10.3) を使い、Firefox のサンドボックスとサイト分離を維持します。
 
+### Aurora 内で YouTube を見る
+
+通常モードでもセーフモードでも、Dock の左から 4 番目の赤い再生ボタンを押します。YouTube 公式サイトが開いたら、検索欄で動画を探して再生してください。もう一度ボタンを押すと、最小化したウインドウを手前に戻せます。アプリ検索に `youtube` と入力しても開けます。
+
+旧版から更新する場合は、作業を保存して Aurora からログアウトし、Debian のシェルも終了してから Termux で実行します。
+
+```bash
+cd "$HOME/termux-aurora" &&
+git pull --ff-only &&
+bash install.sh &&
+aurora youtube
+```
+
+次回からは `aurora youtube` だけで 144 DPI のセーフモードと YouTube を一緒に起動します。`[4/4]` が出たら手動で Termux:X11 を開いてください。旧版の同名コマンドは Android 版 Chrome を開くため、先に更新してください。
+
+専用ウインドウには Debian の Firefox ESR を使います。履歴やログイン状態は `~/.config/aurora/firefox-youtube` に保存し、通常版や互換版の Firefox とは共有しません。ソフトウェアで動画を再生するため、映像が途切れるときは YouTube の画質を 360p か 480p に下げてみてください。
+
+音声は Termux の PulseAudio から端末に出力します。起動ログに `音声出力  PulseAudio (aaudio)` または `(sles)` が出るか確認してください。専用の Unix ソケットを使い、ネットワークへの音声公開やマイク入力は有効にしません。Aurora を終了すると専用の音声サーバーも終了します。
+
+音が出ない場合は Android のメディア音量とプレーヤーのミュートを確認してください。Aurora の Dock からターミナルを開いて `pactl list short sinks` を実行すると、接続できていれば `aurora` という出力先が表示されます。接続できなければ Termux 側の起動ログを確認してください。
+
 ### Android 版 Chrome で YouTube を開く
 
-Aurora の起動中でも、Termux の「New session」で `aurora youtube` を実行すると Android 版 Chrome に切り替えて YouTube を開けます。次回からデスクトップのボタンで開きたい場合は、ログアウト後に次のコマンドを使ってください。
+外部アプリを使いたい場合だけ、Termux の「New session」で `aurora youtube-android` を実行します。デスクトップのメニューにも追加したい場合は、ログアウト後に次のコマンドを使ってください。
 
 ```bash
 aurora --safe --hidpi --android
@@ -121,10 +142,10 @@ aurora --safe --hidpi --android
 
 <p align="center">
   <a href="hidpi.png"><img src="hidpi.png" width="76%" alt="高精細表示の Aurora メニューで YouTube（Android）を選択"></a><br>
-  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
+  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
 </p>
 
-Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。開かない場合は Termux の左端からスワイプし、「New session」で `aurora youtube` または `aurora chrome` を実行してください。
+Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。「YouTube（Aurora 内）」と Dock の赤い再生ボタンはこの設定でも Aurora 内で開きます。
 
 `--android` はセーフモード専用です。このセッション中は Debian 内のプログラムからも Chrome の起動を要求できます。Termux が受け取るのは Google か YouTube を選ぶ1文字だけです。閲覧中の URL やクリップボードの内容は渡しません。
 
@@ -188,7 +209,7 @@ exit
 
 [仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。
 
-Docker がある Linux マシンでは、Debian の仮想ディスプレイで画面サイズの切り替えや 2048 × 1800 のメニュー操作をテストできます。[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーから新しいタブにページを読み込み、通常版と互換モードの両方で短い VP9 動画を再生し、JavaScript で映像のピクセルの色を確認します。Android 版 Chrome の起動と YouTube の動画再生は実機で確認してください。
+[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーからページを読み込み、通常版と互換版で短い VP9 動画を再生します。[YouTube 専用ウインドウのテスト](../tests/av.py) では起動先の URL を確認した後、テスト用に生成した動画に切り替え、映像の色と PulseAudio の仮想出力に届いた 997 Hz の音を調べます。実際の YouTube への接続や端末のスピーカー出力は検証範囲に含みません。
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh
