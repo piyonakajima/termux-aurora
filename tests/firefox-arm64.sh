@@ -1,6 +1,10 @@
 #!/bin/bash
 # Runs inside the disposable ARM64 smoke container as the unprivileged user.
 set -euo pipefail
+# Each trace mode needs its own browser lock, cache and session history.
+# The disposable test container owns these directories until it exits.
+HOME=$(mktemp -d)
+export HOME
 cd "$HOME"
 mkdir -p .screens
 openbox --sm-disable &
@@ -57,4 +61,19 @@ fi
 xdotool key ctrl+w
 timeout 15s xdotool search --sync --onlyvisible --name 'Aurora Start.*Firefox|Firefox.*Aurora Start' >/dev/null
 xdotool key ctrl+w
-wait "$player"
+# A PRoot tree may retain background processes after the window closes.
+# Bound teardown separately from the checks above. The EXIT trap reaps
+# this session's test wrapper without involving another Firefox session.
+for ((attempt=0; attempt<30; attempt++)); do
+    if ! kill -0 "$player" 2>/dev/null; then
+        wait "$player"
+        echo "Firefox exited normally."
+        exit 0
+    fi
+    sleep 0.2
+done
+if xdotool getwindowname "$win" >/dev/null 2>&1; then
+    echo 'Test Firefox window was still open at cleanup.'
+else
+    echo 'Test Firefox window closed. Stopping the remaining PRoot test session.'
+fi

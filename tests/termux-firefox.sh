@@ -120,7 +120,7 @@ for trace in fast full; do
     echo "Restricted X11 with private PRoot 5.1.107.96 $trace"
     runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
         TEST_PROOT="$src/src/proot" TEST_RESTRICTED="$src" TEST_TRACE="$trace" \
-        TEST_YOUTUBE="${TEST_YOUTUBE:-0}" \
+        TEST_YOUTUBE=1 \
         timeout -k 5s 125s xvfb-run -a -s '-screen 0 1080x1400x24' \
         dbus-run-session -- bash /src/tests/firefox-arm64.sh
 done
