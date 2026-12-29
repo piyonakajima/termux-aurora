@@ -51,7 +51,7 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 
 ## Startup and troubleshooting
 
-Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
+Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `cast`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
 
 ## Desktop controls
 
@@ -112,7 +112,9 @@ You can combine flags, for example `aurora --lite --dpi 120`. If you only see a 
 
 Both desktops follow the live X11 screen size. If only the left half fills after unfolding, click the mountain icon and select **画面に合わせる** (Fit to screen). If the X11 width is still small, check **Preferences → Output → Display resolution mode → native** in Termux:X11.
 
-By default, the compass opens Firefox ESR. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
+By default, the compass opens Firefox ESR. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Firefox's local start page searches Google. Links2 uses [DuckDuckGo Lite](https://lite.duckduckgo.com/lite/), which works without JavaScript. If Google asks you to update Links2, press G and enter `https://lite.duckduckgo.com/lite/`. Links2 cannot play YouTube videos.
+
+Run `aurora net` in another Termux session to check DNS and HTTPS from Debian. It requests only the response headers from YouTube and Wikipedia without using browser cookies or following redirects. A 403 or 429 indicates that the site responded but declined the check. Even a successful response does not test rendering or video playback.
 
 If a tab crashes, open **軽量ブラウザ（Links2）** from the mountain menu in safe mode to read articles without closing Firefox. Select **ウィキペディア** on the start page for Wikipedia, or press G to enter a URL. Aurora does not transfer the contents of the crashed tab.
 
@@ -126,11 +128,19 @@ To launch straight from Termux, run `aurora youtube` with Aurora stopped. This s
 
 The installer adds audio and video codecs and Termux PulseAudio. Playback uses a session-specific Unix socket and an Android output module. Run `pactl list short sinks` in Aurora's terminal to check for the `aurora` output. Automated tests use a generated VP9/Opus video and a virtual audio sink. They do not test the live site or phone speakers.
 
+### Mirror the entire screen
+
+Connect the phone and TV to the same Wi-Fi and hide sensitive notifications. In the mountain menu choose **テレビに映す…** or search for `cast`. You can also open Android's cast settings with `aurora cast`. On Galaxy, try Settings → Connected devices → Smart View if the TV doesn't appear. For Google Cast receivers, `aurora cast home` opens Google Home. Touch and hold the TV tile, then select Cast screen.
+
+Choose your TV on Android, select the entire screen if prompted and return to Termux:X11. Disconnect in Smart View or stop mirroring in Google Home when done, even if you have already logged out of Aurora. Receiver support varies.
+
+During both desktop modes, guest processes can request either of those two Android settings or app screens through a fixed one-byte message. Aurora cannot select a receiver or start streaming through this interface. Use the Android controls directly if the OS blocks the launch.
+
 ### Optional Android shortcuts
 
 To switch to Android Chrome, start Aurora with `aurora --safe --hidpi --android`. The compass and the Chrome shortcut open Android Chrome. Choose **YouTube（Android）** or run `aurora youtube-android` for the external site. The red Dock button always stays inside Aurora.
 
-While `--android` is active, guest processes can ask Termux to open Google or YouTube. The launcher accepts only those two fixed destinations. It does not forward URLs or clipboard contents from Debian.
+While `--android` is active, guest processes can ask Termux to open Google or YouTube. The launcher does not forward URLs or clipboard contents from Debian.
 
 Safe mode uses the same Debian home and includes `--manual` and `--legacy`. The Dock opens xterm for a terminal. Search covers the built-in apps. The regular desktop adds Stage, window tiling and a global search shortcut. To switch back, log out from the mountain menu and run `aurora`.
 

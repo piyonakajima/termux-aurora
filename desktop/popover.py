@@ -187,9 +187,11 @@ class Menu:
             c.bind("<Button-1>", self.choose)
         win.bind("<KeyPress>", self.key)
         win.bind("<FocusOut>", lambda _: self.close())
+        # An override-redirect menu cannot take keyboard focus until X11
+        # has actually mapped it. The first idle callback can run too early.
+        win.bind("<Map>", lambda event: win.focus_force() if event.widget is win else None)
         win.deiconify()
         win.lift()
-        win.after_idle(win.focus_force)
 
     def switch(self, right, y, r, enabled):
         c = self.canvas

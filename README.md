@@ -88,6 +88,8 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 5 | 画面を使わない Debian シェル | `aurora shell` |
 | 6 | インストールと動作状況の診断 | `aurora doctor` |
 | 7 | [症状別の対処手順](#困ったとき) | `aurora help` |
+| 8 | [テレビに画面全体を映す](docs/guide.md#テレビに画面全体を映す) | `aurora cast` |
+| 9 | Debian から YouTube と Wikipedia への接続を検査 | `aurora net` |
 
 2、3、4 はセーフモードで起動します。Termux に `[4/4]` と出たら自分で Termux:X11 を開いてください。メニューを閉じるには 0 を入力します。
 
@@ -105,6 +107,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | <img src="desktop/icons/search.svg" width="30" alt="検索"> | Dock の格子でアプリを検索 | <kbd>Super</kbd> + <kbd>Space</kbd> |
 | <img src="desktop/icons/files.svg" width="30" alt="ファイル"> | 青い顔をタップしてファイルを開く | <kbd>Super</kbd> + <kbd>E</kbd> |
 | <img src="desktop/icons/youtube.svg" width="30" alt="YouTube"> | 赤い再生ボタンで [Aurora 内に YouTube を開く](docs/guide.md#aurora-内で-youtube-を見る) | アプリ検索で `youtube` |
+| <img src="desktop/icons/cast.svg" width="30" alt="テレビ"> | 左上の山から [テレビに映す…](docs/guide.md#テレビに画面全体を映す) を選ぶ | アプリ検索で `cast` |
 | <img src="desktop/icons/terminal.svg" width="30" alt="ターミナル"> | 黒いアイコンでターミナルを開く | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 
 表の Super キーを使うショートカットは通常モード用です。Android が Super キーを受け取る場合は、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> でも検索できます。画面キーボードは Termux:X11 で Android の「戻る」を使って呼び出します。
@@ -143,7 +146,7 @@ Termux:X11 の「Preferences → Output → Display resolution mode」で `nativ
 
 Dock の左から3番目のコンパスは、標準で Debian の Firefox ESR を開きます。タブが落ちる場合は、セーフモードなら左上の山のアイコン、通常モードならコンパスの右クリックから「Firefox（互換）」を試せます。
 
-セーフモードで記事を読みたいときは、左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。Firefox を閉じずに開けます。ウィキペディアは起動ページから直接選べます。
+セーフモードで記事を読みたいときは、左上の山から「軽量ブラウザ（Links2）」を選びます。検索欄には JavaScript が不要な DuckDuckGo Lite を使います。Google で更新を求められたら、<kbd>G</kbd> キーで `https://lite.duckduckgo.com/lite/` を開いてください。Links2 では YouTube の動画を再生できません。
 
 YouTube はコンパスの右隣の赤い再生ボタンから開きます。普段の Firefox とは別のウインドウと設定で、YouTube 公式サイトを表示します。Termux から直接起動するには、Aurora を終了して `aurora youtube` を実行し、`[4/4]` が出たら Termux:X11 を開いてください。旧版からの [更新](#更新) には音声出力用のパッケージの追加も含まれます。
 
@@ -201,7 +204,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$demo"
 | `aurora: command not found` | clone 先で `bash start.sh doctor` 。未導入なら `bash install.sh` | `bash start.sh help install` |
 | 黒い画面に × だけ | Termux に戻り `[4/4]` を確認。次回はメニューの 2 を選択 | `aurora help black` |
 | Fold を開いても画面が半分 | 左上の山から「画面に合わせる」を選択 | `aurora help fold` |
-| Firefox が落ちる、動画が無音 | 「Firefox（互換）」を試す。音声は再生中に別タブで診断 | `aurora help browser` ・ `aurora help audio` |
+| Firefox のタブが落ちる | 別タブで `aurora net` を実行し、[回線とブラウザの問題を切り分ける](docs/guide.md#firefox-のタブが落ちるとき) | `aurora help browser` |
+| テレビが見つからない | Galaxy の Smart View を開く。Google Cast 対応機なら `aurora cast home` も試す | `aurora help cast` |
+| 動画が無音 | 動画の再生中に別タブで `aurora doctor` を実行 | `aurora help audio` |
 | 開発ツールが見つからない | `aurora dev doctor` で起動できるツールを確認 | `aurora help dev` |
 
 `aurora` コマンドが使えないときは、clone 先で `bash start.sh help black` のように実行できます。診断やヘルプは再インストールや設定の初期化を行いません。[起動ログの読み方と詳しい手順](docs/guide.md#黒い画面にカーソルだけ出る)

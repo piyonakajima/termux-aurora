@@ -2,7 +2,7 @@
 
 ## どこから調べるか
 
-Termux で `cd "$HOME/termux-aurora" && bash start.sh` を実行すると、[起動メニュー](../README.md#起動メニュー) が表示されます。別の場所に clone した場合はそのフォルダーを指定してください。診断には 6、対処手順の一覧には 7 を選びます。
+Termux で `cd "$HOME/termux-aurora" && bash start.sh` を実行すると、[起動メニュー](../README.md#起動メニュー) が表示されます。別の場所に clone した場合はそのフォルダーを指定してください。環境診断は 6、対処手順は 7、テレビへの画面共有は 8、ネット接続の検査は 9 です。
 
 `bash start.sh` はインストール済みの起動コマンドが手元の版と一致するか調べます。デスクトップ側だけの変更は検出できないため、`git pull --ff-only` の後は `bash install.sh` を実行してください。未導入でも `bash start.sh help` を読めます。
 
@@ -105,15 +105,27 @@ aurora --safe --hidpi
 
 ![Firefox で開いた Aurora Start と検索欄](browser.png)
 
-どちらも最初にローカルの「Aurora Start」を表示します。検索ボタンを押すと入力した語句を Google に送ります。Links2 で URL を指定するには G キーを押してください。JavaScript を必要とするサイトには Firefox を使ってください。
+どちらも起動ページは端末内にあります。検索すると、Firefox は Google に、Links2 は [DuckDuckGo Lite](https://lite.duckduckgo.com/lite/) に検索語を送ります。Lite は [JavaScript がなくても使える検索ページ](https://duckduckgo.com/duckduckgo-help-pages/features/non-javascript) です。検索結果から開くサイトでは JavaScript が必要な場合があります。
+
+Links2 で Google に「ブラウザを更新してください」と表示されたら、少なくとも Google からは応答が届いています。入力欄の外で <kbd>G</kbd> を押し、`https://lite.duckduckgo.com/lite/` を入力して <kbd>Enter</kbd> を押してください。古い検索欄が残っていたら、更新後に Links2 を閉じて開き直します。DuckDuckGo で画像認証が出ることがあります。通信の確認だけなら、起動ページの「ウィキペディア」を選ぶと検索を経由せずに済みます。
 
 ### Firefox のタブが落ちるとき
 
+Termux の別タブで `aurora net` を実行します。Debian から YouTube と Wikipedia に直接接続し、DNS と HTTPS の結果、Firefox ESR のバージョン、共有メモリの書き込み権限を表示します。ブラウザの履歴や Cookie は使いません。
+
+| 表示 | 分かること |
+| --- | --- |
+| 両方とも `OK` | 両サイトから成功または転送の応答があります。転送先の表示や動画再生は検査していません |
+| HTTP 403 / 429 | サイトに到達しています。検査用のリクエストをサイト側が拒否または制限しました |
+| DNS エラー、証明書エラー | Android でも同じページを開き、端末の日時や回線を確認します |
+
 「Gah. Your tab just crashed.」と出ても、Firefox のウインドウが残っていれば Aurora は別のブラウザを自動で開きません。記事を読む場合はセーフモードの左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。通常モードではコンパスを右クリックして「軽量ブラウザで開く」を選んでください。Firefox のタブを閉じる必要はありません。
 
-Links2 の起動ページから「ウィキペディア」を開けます。閲覧中の URL は自動転送しません。別の記事を開くときは G キーで URL を入力します。JavaScript が必要なサイトや動画には Firefox か Android 版 Chrome を使ってください。
+閲覧中の URL は自動転送しません。別の記事を開くときは G キーで URL を入力します。Links2 は YouTube の動画再生には対応していません。
 
 Aurora の画面内で試すなら「Firefox（互換）」を選びます。セーフモードでは左上の山のアイコン、通常モードではコンパスの右クリックから開けます。通常の Firefox とは別のプロファイルを使うため、履歴やログイン情報は引き継ぎません。普段のプロファイルや開いているタブはそのまま残ります。
+
+「Firefox（互換）」や YouTube 専用ウインドウでも落ちる場合は、Firefox 内の ≡ → ヘルプ → [トラブルシューティングモード](https://support.mozilla.org/ja/kb/diagnose-firefox-issues-using-troubleshoot-mode) → 再起動 →「開く」で同じページを試します。「Firefox をリフレッシュ」は設定を初期化するので、ここでは選びません。
 
 互換モードではソフトウェア描画と動画のソフトウェアデコードを使い、サイトごとのプロセス数を抑えます。EGL と DMA-BUF による描画や画面データの共有、待機用のコンテンツプロセスの先行起動も止めます。動画の動きが重くなる場合があります。
 
@@ -157,7 +169,19 @@ aurora --safe --hidpi --android
 
 Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。「YouTube（Aurora 内）」と Dock の赤い再生ボタンはこの設定でも Aurora 内で開きます。
 
-`--android` はセーフモード専用です。このセッション中は Debian 内のプログラムからも Chrome の起動を要求できます。Termux が受け取るのは Google か YouTube を選ぶ1文字だけです。閲覧中の URL やクリップボードの内容は渡しません。
+`--android` はセーフモード専用です。このときだけ Debian 内のプログラムが Chrome に Google か YouTube を開くよう Termux に要求できます。閲覧中の URL やクリップボードの内容は渡しません。
+
+### テレビに画面全体を映す
+
+テレビとスマホを同じ Wi-Fi につなぎ、通知や認証コードなど見せたくない内容を隠してください。左上の山から「テレビに映す…」を選ぶか、アプリ検索に `cast` と入力します。Termux の別タブからも開けます。
+
+1. Galaxy なら `aurora cast` でキャスト設定を開きます。テレビが出なければ、端末の「設定 → 接続デバイス → [Smart View](https://www.samsung.com/jp/support/mobile-devices/how-do-i-use-screen-sharing-for-galaxy/)」で自分のテレビを選び「開始」を押してください。
+2. Google Cast 対応のテレビなら `aurora cast home` で [Google Home](https://support.google.com/chromecast/answer/6059461?hl=ja) を開き、テレビのタイルを長押しして「画面をキャスト」を選びます。
+3. 共有範囲を聞かれたら「画面全体」を選んで Termux:X11 に戻ります。終了は Smart View の「接続を解除」か Google Home の「ミラーリングを停止」です。Aurora を終了しても共有が続く場合があります。
+
+Android 側で画面が開かないときは、端末から直接操作してください。テレビ側でミラーリング用の入力を選ぶ機種もあります。どちらにも表示されなければテレビの対応方式を確認してください。
+
+Aurora の起動中、Debian 内のプログラムはキャスト設定または Google Home を開くよう Termux に要求できます。要求は決められた宛先を選ぶ 1 文字だけです。Aurora はテレビを選択せず、画面の取得や送信も行いません。接続と停止は Android 側で操作します。
 
 ## 起動で困ったら
 
@@ -317,7 +341,7 @@ exit
 
 [更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。
 
-[仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。
+[仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。テレビ共有は操作画面からボタンを押し、対応する起動要求が届くところまでを検査します。Android 実機の画面とテレビの映像はテスト対象に含みません。
 
 [Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーからページを読み込み、通常版と互換版で短い VP9 動画を再生します。[YouTube 専用ウインドウのテスト](../tests/av.py) では起動先の URL を確認した後、テスト用に生成した動画に切り替え、映像の色と PulseAudio の仮想出力に届いた 997 Hz の音を調べます。実際の YouTube への接続や端末のスピーカー出力は検証範囲に含みません。
 

@@ -183,6 +183,18 @@ class TestRecovery(unittest.TestCase):
         self.assertIsNone(d.picker)
         query.trace_remove.assert_called_once_with("write", query.trace_add.return_value)
 
+    def test_last_control_opens_cast_with_keyboard(self):
+        d = self.desktop
+        d.dimensions = (1280, 800)
+        d.layout()
+        d.launch = Mock()
+        d.menu = menu = Menu(d, Mock(), controls=True)
+        menu.key(Mock(keysym="End"))
+        d.launch.assert_not_called()
+        menu.key(Mock(keysym="Return"))
+        d.launch.assert_called_once()
+        self.assertEqual(d.launch.call_args.args[0].command, ("python3", "/opt/aurora/cast.py"))
+
     def test_menu_scroll_and_fold_do_not_select_an_action(self):
         d = self.desktop
         d.dimensions = (640, 180)

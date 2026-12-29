@@ -281,8 +281,14 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     wait_window '^Aurora Control Center$'
     sleep .4
     scrot -o .screens/safe-controls.png
-    xdotool key End Return
-    cast_win=$(wait_window '^Aurora Cast$')
+    # Use the same touch target as on the phone. Check both actions without
+    # reaching an Android device. Keep evidence if the client never maps.
+    xdotool mousemove 1110 350 click 1
+    if ! cast_win=$(wait_window '^Aurora Cast$'); then
+        xwininfo -root -tree
+        scrot -o .screens/cast-failure.png
+        exit 1
+    fi
     xdotool windowactivate --sync "$cast_win"
     sleep .5
     scrot -o .screens/cast.png
