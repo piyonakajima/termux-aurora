@@ -195,6 +195,19 @@ class RenderingTests(unittest.TestCase):
             self.assertEqual(probe.attempt(Path(tmp), True), "TIMEOUT")
             kill.assert_called_once_with(12345, signal.SIGKILL)
 
+    def test_fold_timeout_retains_child_sigsys_without_copying_log(self):
+        self.firefox.pid = 12345
+        for number, expected in ((31, 77), (11, 1)):
+            self.firefox.communicate.side_effect = subprocess.TimeoutExpired(
+                "private", 70, output=f"process 201 exited on signal {number}: private".encode())
+            with patch("firefox_probe.os.killpg") as kill:
+                self.assertEqual(probe.main("--youtube"), expected)
+                kill.assert_called_once_with(12345, signal.SIGKILL)
+        output = self.out.getvalue()
+        self.assertIn("TIMEOUT PNG=なし child-signal=31", output)
+        self.assertIn("Firefox 描画（YouTube 互換）  TIMEOUT_SIGSYS", output)
+        self.assertNotIn("private", output)
+
     def test_double_font_failure_checks_real_files_before_suggesting_private_build(self):
         with patch.object(probe, "attempt", return_value="FONT"), \
                 patch("pathlib.Path.is_file", return_value=True), \

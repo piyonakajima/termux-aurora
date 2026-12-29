@@ -15,7 +15,9 @@ esac
 [[ $(uname -m) == aarch64 ]] || die 'この検査は ARM64 端末用です。'
 src=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 patch=$src/compat/termux-proot.patch
-[[ -f $patch && -r $src/compat/play-loader.sh && -r $src/bin/aurora && -r $src/desktop/firefox_probe.py ]] ||
+threads=$src/compat/thread-registration.patch
+[[ -f $patch && -f $threads && -r $src/compat/retry-firefox.sh &&
+   -r $src/compat/play-loader.sh && -r $src/bin/aurora && -r $src/desktop/firefox_probe.py ]] ||
     die 'termux-aurora のフォルダー全体を更新してください。'
 if [[ $mode != check ]]; then
     [[ ! -L $PREFIX/tmp/.aurora-display.lock ]] || die '画面のロックファイルを確認してください。'
@@ -40,6 +42,7 @@ build() (
     git -C "$tmp" checkout -q --detach FETCH_HEAD
     [[ $(git -C "$tmp" rev-parse HEAD) == "$revision" ]] || die 'PRoot のソースを確認できません。'
     git -C "$tmp" apply "$patch"
+    git -C "$tmp" apply "$threads"
     echo 'Firefox 専用の PRoot を端末上でビルドします。標準の proot は変更しません。'
     # Match the Termux package's include-string.patch for modern clang.
     sed -i '1a #include <string.h>' "$tmp/src/extension/ashmem_memfd/ashmem_memfd.c"
@@ -68,7 +71,7 @@ build() (
 # Menu changes must not trigger another toolchain download or compilation.
 digest=$({
     declare -f build
-    cat "$patch" "$src/compat/play-loader.sh"
+    cat "$patch" "$threads" "$src/compat/play-loader.sh"
     if [[ -f $play ]]; then sha256sum <"$play"; fi
 } | sha256sum)
 dest=$PREFIX/libexec/aurora-firefox-${revision:0:12}-${digest:0:12}
@@ -93,26 +96,54 @@ if [[ ! -e $dest && ! -L $dest ]]; then
 fi
 [[ ! -L $dest && -d $dest && -O $dest && -x $dest/proot && ( -f $play || -x $dest/loader ) &&
    ! -L $dest/proot && ! -L $dest/loader ]] || die '専用の PRoot を確認できません。'
+original_path=$PATH
 export PATH="$dest:$PATH" PD_PROOT_BIN="$dest/proot"
 echo '専用の PRoot 5.1.107.96 で文字描画を確認します。'
 # Use the same IPC settings as the session. On Play builds the linker
 # may reject PRoot's --shm-helper before Firefox has rendered anything.
-probe=(bash "$src/bin/aurora" net --firefox --no-sysvipc "--$mode")
-status=0
-"${probe[@]}" || status=$?
-# 76 is firefox_probe.SIGSYS_EXIT. Switch only PRoot's syscall tracking
-# optimization, never the Firefox sandbox, Android policy or system PRoot.
-if [[ $status == 76 && -z ${PROOT_NO_SECCOMP:-} ]]; then
-    echo 'PRoot の高速化を使わずにもう一度検査します。少し時間がかかります。'
+report=FF2
+automatic_retry=0
+# Start with the verified path on the Play distribution. Avoid a known
+# failed tab and a potential 70-second timeout before the real test.
+if [[ -f $play && -z ${PROOT_NO_SECCOMP:-} ]]; then
     export PROOT_NO_SECCOMP=1
+    automatic_retry=1
+    echo 'Google Play 版用の設定でスレッドの作成と描画を確認します。'
+fi
+probe() {
+    local label=fast result
+    if [[ -n ${PROOT_NO_SECCOMP:-} ]]; then label=full; fi
     status=0
-    "${probe[@]}" || status=$?
-    if (( status == 0 )); then
-        echo '通常の追跡方式で描画できました。この起動に限って同じ設定を使います。'
-    fi
+    bash "$src/bin/aurora" net --firefox --no-sysvipc "--$mode" || status=$?
+    # Never parse browser text or include a URL or path in the short report.
+    case $status in
+        0) result=OK ;;
+        76) result=SIGSYS ;;
+        77) result=TIMEOUT31 ;;
+        124|137) result=LIMIT ;;
+        *) result=E$status ;;
+    esac
+    report+=" $label=$result"
+}
+probe
+# A timed-out parent can have the same child failure. Retry just once.
+if [[ ( $status == 76 || $status == 77 ) && -z ${PROOT_NO_SECCOMP:-} ]]; then
+    echo 'スレッド作成時のエラーに対応した設定で再検査します。Termux のままお待ちください。'
+    export PROOT_NO_SECCOMP=1
+    automatic_retry=1
+    probe
+    if (( status == 0 )); then echo '再検査に成功しました。この起動にも同じ設定を使います。'; fi
 fi
 if (( status != 0 )); then
     echo '描画検査に失敗しました。YouTube は開いていません。' >&2
+    printf '診断結果  %s\n' "$report" >&2
+    if [[ $mode == youtube && -t 0 && -t 1 && -d $src/.git ]]; then
+        # Do not propagate the old private build or automatic retry into a new run.
+        export PATH="$original_path"
+        unset PD_PROOT_BIN
+        if (( automatic_retry )); then unset PROOT_NO_SECCOMP; fi
+        exec bash "$src/compat/retry-firefox.sh"
+    fi
     die '通常のデスクトップだけ使う場合は aurora --safe --dpi 144 を実行してください。'
 fi
 [[ $mode != check ]] || exit 0

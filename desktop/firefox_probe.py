@@ -90,6 +90,7 @@ def painted(path):
 # Reserved for an unsuccessful render involving SIGSYS. Never decide
 # whether to retry by parsing arbitrary browser log text in the shell.
 SIGSYS_EXIT = 76
+TIMEOUT_SIGSYS_EXIT = 77
 
 
 def child_signals(log):
@@ -135,7 +136,11 @@ def failure_details(log, status, image):
 def render_result(log, status, image):
     if status is None:
         print("Firefox 診断 ", failure_details(log, None, "あり" if image.is_file() else "なし"), flush=True)
-        return "FONT" if b"no fonts - init:" in log else "TIMEOUT"
+        if b"no fonts - init:" in log:
+            return "FONT"
+        if signal.SIGSYS in child_signals(log):
+            return "TIMEOUT_SIGSYS"
+        return "TIMEOUT"
     if b"no fonts - init:" in log:
         return "FONT"
     present = image.is_file()
@@ -246,6 +251,9 @@ def main(mode=None):
         print("名前解決が不要なページでも Firefox がフォントを使えない設定がありました。")
     if mode is None and results[0] != "OK" and results[1] == "OK":
         print("更新版の aurora youtube --compat でフォント一覧の共有を止めて試せます。")
+    if "TIMEOUT_SIGSYS" in results:
+        print("Firefox の子プロセスが SIGSYS で終了し、描画の確認も時間切れになりました。")
+        return TIMEOUT_SIGSYS_EXIT
     if "SIGSYS" in results:
         print("Firefox のプロセスが SIGSYS で終了しました。描画を確認できません。")
         return SIGSYS_EXIT
