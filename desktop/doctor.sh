@@ -1,12 +1,14 @@
 #!/bin/bash
 set -euo pipefail
-for cmd in dbus-run-session xprop xdpyinfo xfsettingsd xfwm4 xfconf-query xfce4-terminal \
+for cmd in dbus-run-session xprop xdpyinfo xwininfo xfsettingsd xfwm4 xfconf-query xfce4-terminal openbox xterm \
     thunar mousepad firefox-esr ristretto xfce4-settings-manager; do
     command -v "$cmd" >/dev/null || { echo "$cmd が見つかりません。"; exit 1; }
 done
 locale -a | grep -ix 'ja_JP.utf8' >/dev/null
 cd /opt/aurora
 env -u DISPLAY python3 - <<'PY'
+import tkinter
+import xml.etree.ElementTree as ET
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Wnck", "3.0")
@@ -14,6 +16,7 @@ from gi.repository import Gtk, Wnck
 from model import APPS
 from ui import tile
 from pathlib import Path
+ET.parse("openbox.xml")
 for item in APPS:
     tile(item.icon, 48)
 for style in ("shell.css", "/usr/share/themes/Aurora/gtk-3.0/gtk.css"):
@@ -30,10 +33,15 @@ if [[ -n ${DISPLAY:-} ]]; then
         echo 'X11 に接続できません。起動中の Termux:X11 を確認してください。' >&2
         exit 1
     fi
+    if timeout -k 1s 3s xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q '0x'; then
+        echo 'X11 にウインドウマネージャーが登録されています。'
+    else
+        echo 'X11 にウインドウマネージャーの登録を確認できません。'
+    fi
     if [[ $windows == *'"Aurora bar"'* && $windows == *'"Aurora dock"'* ]]; then
         echo 'X11 にメニューバーと Dock があります。黒い画面ならログアウト後に aurora --legacy --lite を試してください。'
     else
-        echo 'X11 に接続できましたが、メニューバーと Dock は揃っていません。起動ログの [1/4]〜[4/4] を確認してください。' >&2
+        echo 'X11 に接続できましたが、メニューバーと Dock は揃っていません。Termux を手前に出しても [3/4] で止まるなら、終了後に aurora --safe を試してください。' >&2
         exit 1
     fi
 fi

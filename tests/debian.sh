@@ -10,3 +10,4 @@ cd /src
 /usr/bin/python3 tests/check.py
 runuser -u aurora -- bash /src/tests/x11.sh
 runuser -u aurora -- bash /src/tests/x11.sh small
+runuser -u aurora -- bash /src/tests/x11.sh safe

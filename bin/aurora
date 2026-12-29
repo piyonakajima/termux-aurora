@@ -5,9 +5,11 @@ set -euo pipefail
 die() { printf 'Aurora  %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'HELP'
-aurora [--lite] [--legacy] [--bgra] [--dpi 90〜192]
+aurora [--lite] [--legacy] [--manual] [--safe] [--bgra] [--dpi 90〜192]
   --lite     描画の負荷を軽減
   --legacy   カーソルしか表示されない場合の互換描画
+  --manual   Termux を手前に残し、起動後に手動で Termux:X11 を開く
+  --safe     Openbox と Tk で起動（--manual と --legacy を含む）
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora shell    Debian の一般ユーザーでシェルを開く
@@ -19,6 +21,10 @@ HELP
 mode=desktop
 dpi=110
 lite=0
+manual=0
+safe=0
+legacy=0
+guest_options=()
 xargs_extra=()
 case ${1:-} in
     -h|--help) usage; exit 0 ;;
@@ -31,7 +37,9 @@ esac
 while (( $# )); do
     case $1 in
         --lite) lite=1 ;;
-        --legacy) xargs_extra+=(-legacy-drawing) ;;
+        --legacy) legacy=1 ;;
+        --manual) manual=1 ;;
+        --safe) safe=1; manual=1; legacy=1 ;;
         --bgra) xargs_extra+=(-force-bgra) ;;
         --dpi)
             [[ ${2:-} =~ ^[1-9][0-9]{1,2}$ ]] && (( $2 >= 90 && $2 <= 192 )) ||
@@ -43,6 +51,8 @@ while (( $# )); do
     esac
     shift
 done
+(( ! legacy )) || xargs_extra=(-legacy-drawing "${xargs_extra[@]}")
+(( ! safe )) || guest_options+=(AURORA_SAFE=1)
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
 command -v proot-distro >/dev/null || die 'proot-distro がありません。bash install.sh を再実行してください。'
@@ -148,10 +158,15 @@ for ((i=0; i<150; i++)); do
     sleep 0.1
 done
 (( i < 150 )) || die 'X11 の準備が 15 秒以内に完了しませんでした。aurora doctor を実行してください。'
-printf 'Termux:X11 に切り替えます。デスクトップの使用中はこのタブにプロンプトが戻りません。\n'
-am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity 8>&- 9>&- ||
-    printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
+printf 'デスクトップの使用中はこのタブにプロンプトが戻りません。\n'
+if (( manual )); then
+    printf 'Termux を表示したまま [4/4] まで待ち、その後に Termux:X11 を開いてください。\n'
+else
+    printf 'Termux:X11 に切り替えます。\n'
+    am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity 8>&- 9>&- ||
+        printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
+fi
 "${login[@]}" --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE="$lite" AURORA_DPI="$dpi" \
-    /bin/bash /opt/aurora/start.sh <&0 8>&- 9>&- &
+    "${guest_options[@]}" /bin/bash /opt/aurora/start.sh <&0 8>&- 9>&- &
 guest_pid=$!
 wait "$guest_pid"

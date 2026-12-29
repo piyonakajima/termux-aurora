@@ -160,6 +160,13 @@ logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DI
 MOCK_SESSION=42 expect_failure aurora
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=110 /bin/bash /opt/aurora/start.sh'
 [[ ! -e $socket ]]
+opens=$(grep -c '^am start' "$PREFIX/log")
+aurora --manual --lite --dpi 130
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=1 AURORA_DPI=130 /bin/bash /opt/aurora/start.sh'
+aurora --legacy --safe --safe --dpi 120
+logged 'x11 :1 -nolisten tcp -dpi 120 -legacy-drawing'
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=120 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
+[[ $(grep -c '^am start' "$PREFIX/log") == "$opens" && ! -e $socket ]]
 MOCK_STAY=1 aurora --dpi 90 &
 host_pid=$!
 for ((i=0;i<100;i++)); do [[ -s $PREFIX/session ]] && break; sleep 0.05; done

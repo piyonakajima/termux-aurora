@@ -16,4 +16,11 @@ XDG_RUNTIME_DIR=$(mktemp -d /tmp/aurora-session.XXXXXXXX)
 export XDG_RUNTIME_DIR
 trap 'rm -rf -- "$XDG_RUNTIME_DIR"' EXIT
 python3 /opt/aurora/defaults.py
-dbus-run-session -- /bin/bash /opt/aurora/session.sh
+if [[ ${AURORA_SAFE:-0} == 1 ]]; then
+    # A bare Openbox process and the Tk shell can start without an Xfce
+    # settings service, session bus, GTK initialization or a compositor.
+    export XDG_CURRENT_DESKTOP=Openbox GTK_THEME=Aurora
+    /bin/bash /opt/aurora/session.sh
+else
+    dbus-run-session -- /bin/bash /opt/aurora/session.sh
+fi

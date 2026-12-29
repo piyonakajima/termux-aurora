@@ -2,6 +2,7 @@
 import datetime
 from functools import lru_cache, partial
 import subprocess
+import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -70,11 +71,16 @@ def reserve(win, width, top=0, bottom=0):
     # above the dock and below the menu bar.
     base = [0, 0, top, bottom]
     values = base + [0, 0, 0, 0, 0, width - 1, 0, width - 1]
+    win.get_display().sync()
     xid = str(win.get_window().get_xid())
     args = ["xprop", "-id", xid]
     for key, data in [("_NET_WM_STRUT", base), ("_NET_WM_STRUT_PARTIAL", values)]:
-        subprocess.run(args + ["-f", key, "32c", "-set", key, ", ".join(map(str, data))],
-                       check=True)
+        args.extend(["-f", key, "32c", "-set", key, ", ".join(map(str, data))])
+    try:
+        subprocess.run(args, check=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        print(f"{win.get_title()} の表示領域を確保できません。最大化時に重なる場合があります。",
+              file=sys.stderr)
 
 
 def select_menu(anchor, entries, above=False):

@@ -1,10 +1,15 @@
 #!/usr/bin/python3
 """Aurora's X11 desktop. A second activation opens the application picker."""
 import datetime
+import faulthandler
 from functools import partial
 import os
 import sys
 import time
+
+if __name__ == "__main__":
+    # Print the Python call site of a stalled boot, without dumping app data.
+    faulthandler.dump_traceback_later(25)
 
 from model import APPS, BASE, BY_ICON, CONFIG, FOLDERS, HOME, WALLS
 from model import app_for, dock_metrics, wallpaper
@@ -51,8 +56,10 @@ class Desktop:
         self.compact = (CONFIG / 'compact').exists()
         self.pending = 0
         self.screen = Gdk.Screen.get_default()
+        print("  ウインドウの一覧を取得します。")
         self.wm = Wnck.Screen.get_default()
         self.wm.force_update()
+        print("  壁紙、メニューバー、Dock を作成します。")
         self.desktop = panel("desktop", desktop=True)
         self.picture = Gtk.Image()
         self.desktop.add(self.picture)
@@ -333,10 +340,18 @@ def activate(app):
                                               Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     app.desktop = Desktop(app)
     app.hold()
+    GLib.idle_add(ready)
+
+
+def ready():
+    Gdk.Display.get_default().sync()
+    faulthandler.cancel_dump_traceback_later()
     print("[4/4] デスクトップを作成しました。Termux:X11 を開いてください。", flush=True)
+    return False
 
 
 if __name__ == "__main__":
+    print("  GTK を読み込みました。Aurora を起動します。")
     GLib.set_application_name("Aurora")
     GLib.set_prgname("Aurora")
     app = Gtk.Application(application_id="io.github.piyonakajima.TermuxAurora")
