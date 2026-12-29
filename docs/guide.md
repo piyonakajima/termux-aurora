@@ -48,13 +48,25 @@ Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます�
 
 [Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52448857271) です。画面の幅によってアイコンの大きさが変わります。
 
-セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。起動中のアプリの印や通常版のキーボード操作の一部は使えません。通常版に戻すには、左上からログアウトして `aurora` を実行します。
+セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。通常版に戻すには、左上からログアウトして `aurora` を実行します。
 
 ### Fold を開くと右側が黒い
 
 セーフモードでは X11 に現在の画面サイズを問い合わせます。サイズが変わると、壁紙とメニューバーを描き直し、Dock を中央に移します。
 
-左上の山のアイコンから「画面に合わせる」を押すと、X11 が認識している幅と高さが表示されます。狭い幅のままなら、Termux:X11 の「Preferences → Output → Display resolution mode」を [`native` に設定](https://github.com/termux/termux-x11/blob/master/lorie/src/main/res/xml/preferences.xml) します。実機の設定は Aurora から変更しません。
+左上の山のアイコンから「画面に合わせる」を押すと、X11 が認識している幅と高さが表示されます。狭い幅のままなら、Termux:X11 の「Preferences → Output → Display resolution mode」を [`native` に設定](https://github.com/termux/termux-x11/blob/master/lorie/src/main/res/xml/preferences.xml) します。通常の起動では Termux:X11 の解像度設定を変更しません。
+
+### 文字やアイコンがぼやける
+
+Fold を開いた状態で、左上の山のアイコンからログアウトします。セーフモードで画面をくっきり表示したい場合は Termux で次を実行してください。
+
+```bash
+aurora --safe --hidpi
+```
+
+`--hidpi` は [Termux:X11 の設定コマンド](https://github.com/termux/termux-x11#changing-dumping-and-restoring-preferences-from-commandline) で、解像度を `native` に、拡大縮小時のフィルターを `nearest` に変更します。設定はほかの X11 セッションでも有効です。元に戻すには Termux:X11 の「Preferences → Output」で以前の値を選び直してください。設定を確認できないと表示されたら、同じ画面で「Display resolution mode」を `native` にしてください。
+
+アプリの文字が小さければ、次の起動時に `aurora --safe --hidpi --dpi 168` と指定します。 `--dpi` は文字の大きさを変えます。解像度を変えずに文字を大きくするには `aurora --safe --dpi 144` を使います。
 
 ### ブラウザの起動
 
@@ -65,6 +77,25 @@ Firefox の画面が出る前にコンパスをもう一度押すか、右クリ
 ![Firefox で開いた Aurora Start と検索欄](browser.png)
 
 どちらも最初にローカルの「Aurora Start」を表示します。検索ボタンを押すと入力した語句を Google に送ります。Links2 で URL を指定するには G キーを押してください。JavaScript を必要とするサイトには Firefox を使ってください。
+
+### Firefox のタブが落ちるとき
+
+「Gah. Your tab just crashed.」は Firefox のタブが異常終了したときの表示です。Aurora は [PRoot-Distro 5.10.3 の共有メモリ対策](https://github.com/termux/proot-distro/releases/tag/v5.10.3) を古い環境でも使えるよう、起動時に `MOZ_SHM_NO_SEALS=1` を設定します。タブだけが落ちた場合は Links2 へ自動で切り替わりません。Links2 は YouTube の動画再生には向きません。
+
+Android 版 Chrome が入っていれば、次の起動時に専用のメニューを追加できます。
+
+```bash
+aurora --safe --hidpi --android
+```
+
+<p align="center">
+  <a href="hidpi.png"><img src="hidpi.png" width="76%" alt="高精細表示の Aurora メニューで YouTube（Android）を選択"></a><br>
+  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
+</p>
+
+Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。開かない場合は Termux の左端からスワイプし、「New session」で `aurora youtube` または `aurora chrome` を実行してください。
+
+`--android` はセーフモード専用です。このセッション中は Debian 内のプログラムからも Chrome の起動を要求できます。Termux が受け取るのは Google か YouTube を選ぶ1文字だけです。閲覧中の URL やクリップボードの内容は渡しません。
 
 ## 起動で困ったら
 
@@ -122,7 +153,7 @@ exit
 
 `bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
 
-Docker がある Linux マシンでは、使い捨ての Debian でパッケージの導入から仮想 X サーバー上の起動と操作までテストできます。Android 上の PRoot や端末の描画ドライバーのテストは別に必要です。
+Docker がある Linux マシンでは、Debian の仮想ディスプレイで画面サイズの切り替えや 2048 × 1800 のメニュー操作をテストできます。[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーから新しいタブにページを読み込み、JavaScript で描いたピクセルの色を確認します。Android 版 Chrome の起動と YouTube の動画再生は実機で確認してください。
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh

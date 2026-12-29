@@ -95,7 +95,9 @@ Termux:X11 の「Preferences → Output → Display resolution mode」で `nativ
   <a href="docs/browser.png"><img src="docs/browser.png" alt="Firefox の起動画面" width="48%"></a>
 </p>
 
-Dock の左から3番目のコンパスで Firefox を開きます。起動に時間がかかる場合は、もう一度押すと軽量ブラウザの Links2 に切り替わります。詳しくは [ブラウザの起動](docs/guide.md#ブラウザの起動) を参照してください。
+Dock の左から3番目のコンパスは Firefox ESR です。起動中にもう一度押すと軽量ブラウザの Links2 に切り替わります。
+
+YouTube を Android 版 Chrome で開くには、ログアウト後に Termux で `aurora --safe --android` を実行します。左上の山のアイコンから「YouTube（Android）」を選ぶと、Android の Chrome に切り替わります。[Firefox のタブが落ちるとき](docs/guide.md#firefox-のタブが落ちるとき) も参照してください。
 
 </details>
 
@@ -106,13 +108,14 @@ Dock の左から3番目のコンパスで Firefox を開きます。起動に�
 | こんなとき | 起動コマンド |
 | --- | --- |
 | アイコンの拡大や半透明の描画が重い | `aurora --lite` |
+| 文字やアイコンがぼやける | [高精細表示](docs/guide.md#文字やアイコンがぼやける) を使う `aurora --hidpi` |
 | 文字を大きくしたい | `aurora --dpi 144` |
 | X11 に切り替えた途端に起動が遅くなる | `aurora --manual` で待ち、 `[4/4]` が出たら自分で切り替える |
 | `[3/4]` から先に進まない | `aurora --safe` で簡易版の Dock とターミナルを使う |
 | `[4/4]` まで進んだのにカーソルしか見えない | `aurora --legacy --lite` |
 | 赤と青が入れ替わっている | `aurora --bgra` |
 
-DPI の標準は 110、指定範囲は 90〜192 です。起動できないときは `aurora doctor` で確認できます。
+`--hidpi` を付けると Termux:X11 に `native` と `nearest` を保存します。この設定は終了後も残ります。DPI の標準は通常 110、高精細表示では 144 です。 `--dpi` で 90〜192 を指定できます。起動できないときは `aurora doctor` で確認できます。
 
 [日本語入力の設定](docs/guide.md#日本語入力) · [トラブル対処](docs/guide.md#起動で困ったら) · [バックアップと削除](docs/guide.md#バックアップと削除)
 

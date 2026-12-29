@@ -65,12 +65,12 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
   <a href="browser.png"><img src="browser.png" alt="Aurora Start in Firefox" width="48%"></a>
 </p>
 
-For a foldable's inner display, try an X11 width of 1280 to 1440 pixels. Aurora follows the X11 screen size, so choose a Termux:X11 resolution mode that resizes with the device.
+If the desktop looks blurry after unfolding, log out and try `aurora --safe --hidpi`. This saves native resolution and nearest filtering in Termux:X11, including for future sessions. Restore your previous values in Preferences → Output. The default DPI is 144 with `--hidpi` and 110 otherwise. Use `--dpi` to override it.
 
 | Symptom | Restart from Termux with |
 | --- | --- |
 | Slow rendering | `aurora --lite` to disable transparency and Dock magnification |
-| Small text | `aurora --dpi 144` to raise the default of 110. Valid values range from 90 to 192 |
+| Small text | `aurora --dpi 144` to enlarge text without changing resolution. Valid values range from 90 to 192 |
 | Startup slows down when Android switches apps | `aurora --manual` keeps Termux visible. Open Termux:X11 when you see `[4/4]` |
 | Startup stalls at `[3/4]` | `aurora --safe` starts a smaller desktop using Tk and Openbox. Wait for `[4/4]` in Termux |
 | Black screen with a cursor after `[4/4]` | `aurora --legacy` |
@@ -81,6 +81,10 @@ You can combine flags, for example `aurora --lite --dpi 120`. If you only see a 
 In safe mode the menu bar and Dock follow the live X11 screen size. If only the left half fills after unfolding, click the mountain icon and select **画面に合わせる** (Fit to screen). If the X11 width is still small, check **Preferences → Output → Display resolution mode → native** in Termux:X11.
 
 The compass opens Firefox ESR in safe mode. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
+
+Aurora applies the [PRoot-Distro shared memory workaround](https://github.com/termux/proot-distro/releases/tag/v5.10.3) for Firefox. If a tab still crashes, try `aurora --safe --hidpi --android`. Open the mountain menu and choose **YouTube（Android）** or **Chrome（Android）**. These switch to Chrome on Android. If nothing opens, run `aurora youtube` or `aurora chrome` in a new Termux session.
+
+While `--android` is active, guest processes can ask Termux to open Google or YouTube. The launcher accepts only those two fixed destinations. It does not forward URLs or clipboard contents from Debian.
 
 Safe mode uses the same Debian home and includes `--manual` and `--legacy`. The Dock opens xterm for a terminal. Search covers the built-in apps. Window tracking and the global search shortcut are available in the regular desktop. To switch back, log out from the mountain menu and run `aurora`.
 
