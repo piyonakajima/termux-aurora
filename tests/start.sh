@@ -7,7 +7,7 @@ trap 'rm -rf -- "$t"' EXIT
 repo="$t/checkout with spaces"
 export PREFIX=$t/usr PATH=$t/usr/bin:$PATH
 export TEST_LOG=$PREFIX/log
-mkdir -p "$repo/bin" "$PREFIX/bin"
+mkdir -p "$repo/bin" "$PREFIX/bin" "$PREFIX/tmp"
 cp "$src/start.sh" "$repo/"
 cd "$t"
 entry=$repo/start.sh
@@ -93,4 +93,14 @@ refused --lite
 bash "$entry" doctor 2>"$t/output"
 expect_args "$repo/bin/aurora" doctor
 [[ ! -e $PREFIX/forbidden ]]
+# A stale launcher must never be the recommended route to recovery.
+cp "$src/bin/aurora" "$repo/bin/aurora"
+bash "$entry" help black >"$t/help"
+grep -Fq 'bash start.sh --safe --dpi 144' "$t/help"
+grep -Fq 'bash start.sh doctor' "$t/help"
+bash "$entry" help browser | grep -F 'bash start.sh youtube' >/dev/null
+printf '#!/bin/bash\nexit 1\n' >"$PREFIX/bin/proot-distro"
+chmod +x "$PREFIX/bin/proot-distro"
+if bash "$entry" doctor >"$t/help" 2>&1; then exit 1; fi
+grep -Fq 'bash start.sh help install' "$t/help"
 echo 'Checkout menu and launcher checks OK'

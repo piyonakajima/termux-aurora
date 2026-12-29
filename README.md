@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Android で動く、Mac 風の Linux デスクトップ</strong>
+  <strong>Galaxy Fold で作ったものを、家にある Android で動かす。</strong>
 </p>
 
 <p align="center">
@@ -14,22 +14,41 @@
 
 <p align="center">
   <a href="#インストール">インストール</a> &nbsp;·&nbsp;
-  <a href="#操作">操作</a> &nbsp;·&nbsp;
+  <a href="#起動メニュー">起動メニュー</a> &nbsp;·&nbsp;
+  <a href="#ai-開発">AI 開発</a> &nbsp;·&nbsp;
+  <a href="#自宅サーバー">自宅サーバー</a> &nbsp;·&nbsp;
+  <a href="#困ったとき">困ったとき</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">ガイド</a> &nbsp;·&nbsp;
   <a href="docs/README.en.md">English</a>
 </p>
 
 [![Aurora のデスクトップ。左側のステージ、上部の日本語メニュー、左上に赤・黄・緑のボタンが並ぶ Thunar と半透明の Dock](docs/desktop.png)](docs/desktop.png)
 
-Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。右上のスイッチから「ステージ」をオンにすると、画面の左端に開いているウインドウが並びます。Galaxy Fold を閉じて縦長の画面に切り替えると、ステージが隠れて作業スペースが広がります。
+Aurora（オーロラ）は、Android の Termux 上で動く Debian 13 の開発環境です。Mac 風のデスクトップと、画面を開かずに使えるシェルで、同じファイルと開発ツールを使えます。
 
-[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) は Debian の仮想ディスプレイで撮影しました。Android 実機での動作は検証中です。
+たとえば、Galaxy Fold を開いて片側にエディター、もう片側に AI エージェントを並べ、家族用の予定表を作る。帰宅したら、機種変更で余った Android にその予定表を置いて、家の中から見られるようにする。Aurora が目指しているのは、こういう使い方です。
+
+| 使い方 | 今できること | これから取り組むこと |
+| --- | --- | --- |
+| Galaxy Fold で開発 | 開閉に応じて Dock を調整。通常モードではステージと分割したウインドウも再配置。タッチ操作でプロジェクトと開発ツールを選択 | 開閉中のタッチ操作やソフトキーボード表示時の作業領域を実機で調整 |
+| ほかの Android を自宅サーバーに | X11 を起動せずに Debian シェルや tmux を使い、端末内で Web アプリを試す | GUI を省いた軽量インストール、家庭内からの認証付き接続、起動・停止・復旧とバックアップの管理 |
+
+デスクトップの操作性は Galaxy Fold を基準にします。X11 の画面サイズと縦横比からレイアウトを決めます。スマートフォンやタブレットで共通のコマンドを使えるよう、開発ツールは画面の有無にかかわらず Debian 側に置きます。
+
+<details>
+<summary>名前の由来</summary>
+
+最初に公開用の仮名として付けた `termux-aurora` がそのままリポジトリ名になり、プロジェクト名は Termux Aurora、起動コマンドは `aurora` になりました。なぜ Aurora という単語を選んだかは、当時の記録には残っていません。
+
+</details>
+
+[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52468865454) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52468865454) は Debian の仮想ディスプレイで撮影しました。Galaxy Fold 実機での一連の動作は未確認です。
 
 ## インストール
 
-Android に [Termux](https://github.com/termux/termux-app#installation) と [Termux:X11](https://github.com/termux/termux-x11/releases/tag/nightly) を入れます。Termux:X11 の配布ページで選ぶファイルは `termux-x11-default-release.apk` です。
+デスクトップを使うには、Android に [Termux](https://github.com/termux/termux-app#installation) と [Termux:X11](https://github.com/termux/termux-x11/releases/tag/nightly) を入れます。Termux:X11 の配布ページで選ぶファイルは `termux-x11-default-release.apk` です。
 
-初回は Wi-Fi と数 GB の空き容量を用意して、**Termux** で実行してください。
+初回は Wi-Fi と数 GB の空き容量を用意して、Termux で実行してください。すでにインストールした人は [更新](#更新) に進めます。
 
 ```bash
 pkg update && pkg install -y git &&
@@ -52,6 +71,26 @@ aurora
 
 終了するときはファイルを保存して、左上の山のマークから「ログアウト」を選びます。
 
+## 起動メニュー
+
+Termux で次を実行すると、番号で起動方法を選べます。
+
+```bash
+cd "$HOME/termux-aurora" && bash start.sh
+```
+
+| 番号 | 開くもの | 直接実行する場合 |
+| --- | --- | --- |
+| 1 | 通常のデスクトップ | `aurora` |
+| 2 | セーフモード。黒い画面で止まるときに使います | `aurora --safe --dpi 144` |
+| 3 | [AI 開発](#ai-開発) | `aurora dev` |
+| 4 | Aurora 内の YouTube | `aurora youtube` |
+| 5 | 画面を使わない Debian シェル | `aurora shell` |
+| 6 | インストールと動作状況の診断 | `aurora doctor` |
+| 7 | [症状別の対処手順](#困ったとき) | `aurora help` |
+
+2、3、4 はセーフモードで起動します。Termux に `[4/4]` と出たら自分で Termux:X11 を開いてください。メニューを閉じるには 0 を入力します。
+
 ## 操作
 
 <p align="center">
@@ -59,7 +98,7 @@ aurora
   <a href="docs/compact.png"><img src="docs/compact.png" width="23.44%" alt="横幅 420 ピクセルの軽量モード"></a>
 </p>
 
-虫眼鏡をタップして `terminal` と入力し、<kbd>Enter</kbd> を押すとターミナルが開きます。ファイルを開きたいときは `finder` でも検索できます。
+虫眼鏡をタップして `terminal` と入力し、<kbd>Enter</kbd> を押すとターミナルが開きます。ファイルを開きたいときは `finder` でも検索できます。結果はスクロールできます。通常モードでは Page Up と Page Down にも対応しています。
 
 | | タッチ操作 | キーボード |
 | :---: | --- | --- |
@@ -68,7 +107,7 @@ aurora
 | <img src="desktop/icons/youtube.svg" width="30" alt="YouTube"> | 赤い再生ボタンで [Aurora 内に YouTube を開く](docs/guide.md#aurora-内で-youtube-を見る) | アプリ検索で `youtube` |
 | <img src="desktop/icons/terminal.svg" width="30" alt="ターミナル"> | 黒いアイコンでターミナルを開く | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 
-Android が Super キーを受け取る場合は、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> でも検索できます。画面キーボードは Termux:X11 で Android の「戻る」を使って呼び出します。
+表の Super キーを使うショートカットは通常モード用です。Android が Super キーを受け取る場合は、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> でも検索できます。画面キーボードは Termux:X11 で Android の「戻る」を使って呼び出します。
 
 <details>
 <summary><strong>Dock、壁紙、ウインドウの使い方</strong></summary>
@@ -79,7 +118,7 @@ Dock の下の点は起動中の印です。通常モードでは、ポインタ
 
 右上のコントロールセンターで、夜の壁紙や小さい Dock に切り替えられます。通常モードの「ステージ」は初期設定ではオフです。オンにすると、アプリのアイコンとウインドウ名を左側に表示します。青い点は作業中、黄色い線は最小化中の印です。
 
-アプリを2つ並べるには、左上のアプリ名を押し、片方を「左半分に配置」、もう片方を「右半分に配置」にします。作業スペースが縦長のときは上下に分けられます。
+通常モードでアプリを2つ並べるには、左上のアプリ名を押し、片方を「左半分に配置」、もう片方を「右半分に配置」にします。作業スペースが縦長のときは上下に分けられます。
 
 上の「ファイル」「移動」などは Aurora 共通のメニューです。Thunar 独自のメニューは、ウインドウ左上の三本線から開きます。
 
@@ -90,7 +129,7 @@ Dock の下の点は起動中の印です。通常モードでは、ポインタ
 
 Termux:X11 の「Preferences → Output → Display resolution mode」で `native` を選ぶと、X11 の解像度が画面に追従します。Aurora は X11 の幅と高さを見て、メニューバーや Dock を調整します。画面が欠けたままなら、右上のコントロールセンターで「画面に合わせる」を選んでください。
 
-横幅が狭くなると Aurora は上部のメニューを減らし、9 個の Dock アイコンが入るように縮めます。[検索途中の文字は開閉後も残ります](docs/cover-search.png)。上の縦長の画像は 420 × 860 の軽量モードです。
+横幅が狭くなると Aurora は上部のメニューを減らし、Dock のアイコンがすべて入るように縮めます。[検索途中の文字は開閉後も残ります](docs/cover-search.png)。上の縦長の画像は 420 × 860 の軽量モードです。
 
 </details>
 
@@ -111,6 +150,55 @@ YouTube はコンパスの右隣の赤い再生ボタンから開きます。普
 Android 版 Chrome を使う場合は、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」が Android 版 Chrome を開くようになります。赤い再生ボタンは引き続き Aurora 内で開きます。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
 
 </details>
+
+## AI 開発
+
+<p align="center">
+  <a href="docs/dev.png"><img src="docs/dev.png" width="43%" alt="Aurora Dev で作業フォルダとツールを選ぶ画面。AI ツールの追加前"></a>
+  <a href="docs/dev-tmux.png"><img src="docs/dev-tmux.png" width="43%" alt="同じデスクトップで tmux の端末を左右に分割"></a>
+</p>
+
+左上の山から「AI 開発」を選ぶと、プロジェクトごとにターミナルを開けます。アプリ検索で `codex` や `claude` と入力しても同じ画面を開きます。Git、SSH クライアント、ripgrep、tmux は標準で入ります。
+
+Claude Code、Codex CLI、cmux TUI は追加インストールです。旧版では先に [Aurora を更新](#更新) してください。Aurora と Debian シェルを終了して、Termux で実行します。
+
+```bash
+aurora dev install && aurora dev
+```
+
+`[4/4]` が出たら Termux:X11 を開きます。「作業フォルダ」を選び、使いたいツールをタップしてください。初回のログインは各ツールの案内に従います。次回は `aurora dev` だけで起動します。通常モードの左右配置を使う場合は、`aurora` で起動して左上の山から「AI 開発」を開きます。
+
+[個別インストール、プロジェクトの準備、並行作業と診断](docs/guide.md#ai-開発)
+
+## 自宅サーバー
+
+デスクトップを開かずにサービスを試すには、[インストール](#インストール) の最後の `bash install.sh && aurora` を `bash install.sh && aurora shell` に変えてください。シェルだけなら Termux:X11 の APK は不要です。現時点のインストーラーは Debian の GUI パッケージも導入します。
+
+インストール済みなら Termux で `aurora shell` を実行します。Debian のプロンプトが出たら、次の例でテスト用のページを配信できます。
+
+```bash
+demo=$(mktemp -d) &&
+printf '%s\n' 'Hello from Aurora' > "$demo/index.html" &&
+python3 -m http.server 8080 --bind 127.0.0.1 --directory "$demo"
+```
+
+同じ Android のブラウザで [http://127.0.0.1:8080/](http://127.0.0.1:8080/) を開き、`Hello from Aurora` と表示されたら成功です。停止は Ctrl+C、Debian の終了は `exit` です。
+
+この例は端末内での動作確認用です。家庭内 LAN やインターネットには公開しません。別の端末で動かす場合は、Git などでコードを移して手動で起動します。ファイル同期と再起動後の自動復旧は今後の課題です。[Android の省電力機能](https://developer.android.com/training/monitoring-device-state/doze-standby) やプロセス終了の影響があるため、無人での連続稼働は検証中です。
+
+## 困ったとき
+
+起動中なら Termux の左端から右へスワイプし、「New session」で別タブを開いて `aurora doctor` を実行します。どの症状でも、作業を保存してからログアウトや再起動をしてください。
+
+| 症状 | 最初に確認すること | オフラインの手順 |
+| --- | --- | --- |
+| `aurora: command not found` | clone 先で `bash start.sh doctor` 。未導入なら `bash install.sh` | `bash start.sh help install` |
+| 黒い画面に × だけ | Termux に戻り `[4/4]` を確認。次回はメニューの 2 を選択 | `aurora help black` |
+| Fold を開いても画面が半分 | 左上の山から「画面に合わせる」を選択 | `aurora help fold` |
+| Firefox が落ちる、動画が無音 | 「Firefox（互換）」を試す。音声は再生中に別タブで診断 | `aurora help browser` ・ `aurora help audio` |
+| 開発ツールが見つからない | `aurora dev doctor` で起動できるツールを確認 | `aurora help dev` |
+
+`aurora` コマンドが使えないときは、clone 先で `bash start.sh help black` のように実行できます。診断やヘルプは再インストールや設定の初期化を行いません。[起動ログの読み方と詳しい手順](docs/guide.md#黒い画面にカーソルだけ出る)
 
 ## 端末に合わせる
 
@@ -149,7 +237,7 @@ Aurora で動くのは Linux アプリです。macOS 専用アプリは動きま
 
 ## 更新
 
-デスクトップと Debian のシェルを終了して、Termux で実行します。既存の Xfce 設定は残ります。
+デスクトップと Debian のシェルを終了して、Termux で実行します。既存の Xfce 設定は残ります。インストーラーは別の場所で新しいデスクトップを組み立て、検査に通ってから切り替えます。
 
 ```bash
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh

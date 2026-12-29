@@ -1,5 +1,13 @@
 # トラブル対処とカスタマイズ
 
+## どこから調べるか
+
+Termux で `cd "$HOME/termux-aurora" && bash start.sh` を実行すると、[起動メニュー](../README.md#起動メニュー) が表示されます。別の場所に clone した場合はそのフォルダーを指定してください。診断には 6、対処手順の一覧には 7 を選びます。
+
+`bash start.sh` はインストール済みの起動コマンドが手元の版と一致するか調べます。デスクトップ側だけの変更は検出できないため、`git pull --ff-only` の後は `bash install.sh` を実行してください。未導入でも `bash start.sh help` を読めます。
+
+インストールが止まったら、最後に表示された工程とエラーを確認します。Termux のパッケージ取得に失敗した場合は、通信と空き容量を確認し、`pkg update` を済ませて再実行します。同名の管理外ファイルや Debian 環境がある場合は、削除せずに内容を確認してください。新しいデスクトップの検査が失敗した場合は旧版のコードを残します。パッケージの更新まで元に戻す機能はありません。
+
 ## 黒い画面にカーソルだけ出る
 
 まず Termux に戻って、起動したタブの最後の行を見ます。Termux が裏に回ると [Android が CPU 時間を減らすことがあります](https://github.com/termux/termux-x11#avoiding-slowdowns)。Termux を手前に出すか、Termux:X11 と分割表示にして、起動ログが進むか確認してください。
@@ -10,7 +18,7 @@
 | --- | --- |
 | `[1/4]` | Debian から X11 に接続中です。接続エラーが出たら Termux:X11 を開けるか確認します。 |
 | `[2/4]` | X11 に接続済みです。12 秒以内に Xfwm の起動を確認できない場合は、Openbox に切り替えます。 |
-| `[3/4]` | GTK の読み込みが 15 秒以内に終わらない場合も、セーフモードで起動を続けます。 |
+| `[3/4]` | GTK の接続に 15 秒、接続後のデスクトップ作成に 25 秒を超えると、その回だけセーフモードに切り替えます。 |
 | `[4/4]` | Termux:X11 に切り替えます。黒いままなら、下の手順でウインドウの有無を確認します。 |
 
 「セーフモードに切り替えます」と出たら、Termux を手前に出したまま `[4/4]` を待ちます。自動切り替えは一度だけで、今の X11 と DPI を引き継ぎます。次回も最初からセーフモードを使いたい場合は `aurora --safe --dpi 144` のように起動します。明示的な `--safe` では X11 の互換描画も有効になり、自分で Termux:X11 を開く必要があります。
@@ -19,7 +27,7 @@
 
 Termux の左端から右へスワイプして「New session」を開き、 `aurora doctor` を実行します。デスクトップを起動したタブは起動中にコマンドを受け付けません。
 
-「メニューバーと Dock は揃っていません」と出た場合、X11 に接続できてもデスクトップの準備が終わっていません。 `Successfully activated service 'org.xfce.Xfconf'` は設定サービスの起動通知です。通常モードで `[3/4]` の後に時間がかかると、処理中の Python ファイル名と行番号が一度表示されます。
+「メニューバーと Dock は揃っていません」と出た場合、X11 に接続できてもデスクトップの準備が終わっていません。 `Successfully activated service 'org.xfce.Xfconf'` は設定サービスの起動通知です。`[4/4]` が出ると起動用のタイマーは解除されます。
 
 「メニューバーと Dock があります」と出たら、X11 上に両方のウインドウが存在します。黒い画面が続く場合は、次回の起動時に [Termux:X11 の互換描画](https://github.com/termux/termux-x11#running-graphical-applications) を指定します。
 
@@ -50,9 +58,9 @@ Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます�
 
 ![セーフモードのメニュー。Firefox と軽量ブラウザを選べる](safe.png)
 
-[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) です。画面の幅によってアイコンの大きさが変わります。
+[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52468865454) です。画面の幅によってアイコンの大きさが変わります。
 
-セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。右上のコントロールセンターと、起動中のアプリを示す Dock の点も使えます。ステージとウインドウの二分割は通常モード専用です。通常版に戻すには、左上からログアウトして `aurora` を実行します。
+セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリと「AI 開発」です。通常版のキーボード操作の一部は使えません。右上のコントロールセンターと、起動中のアプリを示す Dock の点も使えます。ステージとウインドウの二分割は通常モード専用です。通常版に戻すには、左上からログアウトして `aurora` を実行します。
 
 ### Fold を開くと右側が黒い
 
@@ -83,7 +91,7 @@ aurora --safe --hidpi
 
 通常モードで右上のスイッチを押し、「ステージ」をオンにしてからアプリを開きます。左側のカードを選ぶと、そのウインドウが手前に出ます。カードにはアプリのアイコンとタイトルを使います。ウインドウの中身を撮影したり、画像を保存したりする処理はありません。
 
-ステージは横幅800ピクセル以上、高さ480ピクセル以上で、カバー画面と判定されないときに表示されます。狭くすると自動で隠れ、広げると戻ります。画面に残すアプリを左右または上下に並べるには、左上のアプリ名を押して配置を選んでください。
+ステージは横幅800ピクセル以上、高さ480ピクセル以上で、カバー画面と判定されないときに表示されます。狭くすると自動で隠れ、広げると戻ります。画面に残すアプリを左右または上下に並べるには、左上のアプリ名を押して配置を選んでください。通常モードで左に配置したアプリはカバー画面では上に、右に配置したアプリは下に移ります。画面を広げると作業領域の縦横比に合わせて再配置します。手で移動やリサイズをすると、自動配置から外れます。
 
 夜の壁紙、小さい Dock、ステージの設定を Debian の `~/.config/aurora` に保存します。夜の壁紙と Dock の設定はセーフモードと共有します。
 
@@ -130,6 +138,8 @@ aurora youtube
 
 音声は Termux の PulseAudio から端末に出力します。起動ログに `音声出力  PulseAudio (aaudio)` または `(sles)` が出るか確認してください。専用の Unix ソケットを使い、ネットワークへの音声公開やマイク入力は有効にしません。Aurora を終了すると専用の音声サーバーも終了します。
 
+動画を再生しながら Termux の別タブで `aurora doctor` を実行すると、現在の画面サイズ、ウインドウマネージャー、音声ドライバー、再生中か待機中かを確認できます。「再生中」でも実際のスピーカー音量までは分かりません。
+
 音が出ない場合は Android のメディア音量とプレーヤーのミュートを確認してください。Aurora の Dock からターミナルを開いて `pactl list short sinks` を実行すると、接続できていれば `aurora` という出力先が表示されます。接続できなければ Termux 側の起動ログを確認してください。
 
 ### Android 版 Chrome で YouTube を開く
@@ -142,7 +152,7 @@ aurora --safe --hidpi --android
 
 <p align="center">
   <a href="hidpi.png"><img src="hidpi.png" width="76%" alt="高精細表示の Aurora メニューで YouTube（Android）を選択"></a><br>
-  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
+  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52468865454">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
 </p>
 
 Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。「YouTube（Aurora 内）」と Dock の赤い再生ボタンはこの設定でも Aurora 内で開きます。
@@ -164,6 +174,57 @@ Termux で `aurora doctor` を実行すると、Debian 側の依存パッケー�
 | 途中でインストールが止まった | 同じディレクトリで `bash install.sh` を再実行。dpkg の修復を求められた場合だけ `proot-distro login aurora --isolated -- dpkg --configure -a` を実行してから再試行 |
 
 `aurora --lite --legacy --dpi 120` のように引数をまとめても使えます。Android で Termux:X11 だけ閉じると、Linux 側のプロセスが残ることがあります。基本は Aurora のログアウトを使ってください。反応がない場合は、未保存の変更が失われる可能性を確認して、起動した Termux で Ctrl + C を押します。
+
+## AI 開発
+
+### 導入と起動
+
+Aurora からログアウトして Debian シェルも終了し、Termux で実行します。通常のインストールだけで Git、SSH、ripgrep、tmux と Bash を使えます。
+
+```bash
+cd "$HOME/termux-aurora" &&
+git pull --ff-only &&
+bash install.sh &&
+aurora dev install &&
+aurora dev
+```
+
+`aurora dev install` は Debian の Node.js、npm、bubblewrap を用意します。その後、一般ユーザーの `~/.local` に [Claude Code](https://code.claude.com/docs/en/setup)、[Codex CLI](https://github.com/openai/codex)、[cmux TUI](https://cmux.com/docs/tui) を npm でインストールします。ツールを絞る場合は `aurora dev install claude` 、`aurora dev install codex` 、`aurora dev install cmux` のいずれかを使えます。更新や失敗したツールの再試行にも同じコマンドを使います。
+
+`aurora dev` はセーフモードを 144 DPI で起動します。`[4/4]` が表示されたら Termux:X11 を開きます。すでに起動している場合は、どちらのモードでも左上の山から「AI 開発」を選べます。
+
+### 作業フォルダを決める
+
+最初は Debian の `~/Projects` が開きます。Termux 側のファイルや Git 設定は自動共有しません。例として「ここで Bash を開く」を押し、次を実行すると、Aurora 自身のソースを Debian 内で編集できます。
+
+```bash
+cd ~/Projects
+git clone https://github.com/piyonakajima/termux-aurora.git
+```
+
+「作業フォルダ」を押して `~/Projects/termux-aurora` を選びます。Claude Code や Codex をタップするとその場所に専用の端末が開きます。変更はこのコピーに残ります。Termux 側で使用中のデスクトップや GitHub への反映は自動では行いません。
+
+### ログインと並行作業
+
+初回の認証は各ツールの端末で行います。利用できる機能や料金は各ツールの契約内容によって異なります。[Claude Code](https://code.claude.com/docs/en/authentication) でブラウザが開かなければ、表示された案内に従ってログイン URL を Firefox で開きます。[Codex](https://developers.openai.com/codex/auth) のブラウザ認証が進まないときは「ここで Bash を開く」で `codex login --device-auth` を試してください。アカウントによってはデバイスコードの認証を許可する設定が必要です。認証コード、トークン、API キーをスクリーンショットや Issue に貼らないでください。
+
+tmux をタップし、`Ctrl+B` を押して離した後に `%` で左右、`"` で上下に分割します。片側で `claude` 、もう片側で `codex` を実行できます。両方に編集を頼むなら別々の作業コピーを使ってください。`Ctrl+B` に続けて `d` で離れ、もう一度 tmux を押すと、起動中の `aurora` セッションに戻ります。再接続時は前の作業場所を引き継ぎます。Aurora のログアウトや Android によるプロセス終了をまたぐ復元は保証できません。
+
+cmux は Linux 向けのターミナル版です。`Ctrl+B` に続けて `t` でタブ、`W` でワークスペースを作れます。通常起動の cmux では `Ctrl+B` の後の `d` が終了操作になるので注意してください。
+
+### うまく動かないとき
+
+Termux の `aurora dev doctor` は CLI の起動とバージョンを確認します。個別導入で省略したツールも未導入と表示します。アカウントや推論はテストしません。画面を使わずに動かすときは Termux から `aurora dev tmux` 、`aurora dev claude` 、`aurora dev codex` 、`aurora dev cmux` を使えます。
+
+Android の PRoot では Linux の名前空間やサンドボックスが使えず、起動後にエージェントのコマンド実行が失敗する場合があります。Aurora は各ツールの承認や保護設定を変更しません。必要な機能が使えない場合は、Aurora の Bash から自分の Linux 開発機に SSH で接続して実行する方法もあります。
+
+### 終了コードの見方
+
+| 表示 | 対処 |
+| --- | --- |
+| `127` または `command not found` | Termux なら `bash start.sh doctor` 、Debian の開発ツールなら `aurora-dev doctor` でインストール状態を調べます。 |
+| `137` | プロセスが強制終了されました。ほかのアプリを閉じて再試行し、Android の省電力設定を確認します。この数字だけでは原因は絞れません。 |
+| `139` や `signal 11` | `aurora shell` が開くか確認します。開かなければエージェントの導入前に、Termux で `aurora doctor` を実行して PRoot と Debian の状態を調べます。開く場合は該当ツールだけ `codex --version` などで切り分けます。 |
 
 ## 日本語入力
 
@@ -205,7 +266,9 @@ exit
 
 ## 開発用テスト
 
-`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
+`bash tests/start.sh` は仮想端末で番号メニューの全項目と管理外コマンドの起動拒否を検証します。`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
+
+[開発ツールのテスト](../tests/agents-smoke.sh) では Linux ARM64 で公開パッケージを取得して起動を確認します。Debian の PRoot で Bash が起動しなければ警告を出し、ネイティブでの検証結果だけを残します。[更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。いずれも Android 実機での試験は含みません。
 
 [仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。
 
@@ -221,7 +284,7 @@ docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh
 
 ## バックアップと削除
 
-作業を保存してログアウトし、Termux でバックアップを作れます。バックアップには個人ファイルやブラウザのデータが含まれるので、公開リポジトリには置かないでください。
+作業を保存してログアウトし、Termux でバックアップを作れます。バックアップには個人ファイル、ブラウザのデータ、AI ツールの認証情報や SSH 鍵が含まれる場合があります。公開リポジトリには置かないでください。
 
 ```bash
 cd "$HOME"

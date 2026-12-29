@@ -70,7 +70,7 @@ TEXT
 TEXT
             ;;
         browser) cat <<'TEXT'
-タブが落ちたら、左上の山かコンパスの右クリックから「Firefox（互換）」を開きます。
+タブが落ちたら「Firefox（互換）」を選びます。セーフモードでは左上の山、通常モードではコンパスの右クリックで開けます。
 YouTube は Dock の赤い再生ボタンです。ログアウト後に aurora youtube でも起動できます。
 動画が重ければ画質を 360p に下げてください。音の確認は aurora help audio です。
 TEXT

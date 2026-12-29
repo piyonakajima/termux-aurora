@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>A macOS-inspired Debian desktop for Android. No root required.</strong>
+  <strong>Build on Galaxy Fold. Run your projects on a spare Android device.</strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,13 @@
 
 Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
 
-The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52465980476) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
+The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52468865454) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52468865454) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
+
+## Project direction
+
+Aurora uses Galaxy Fold as its reference device for a macOS-inspired desktop. The layout follows the X11 viewport, so a different phone or tablet can use the same Debian environment. Folded or unfolded, the desktop and the command line on one device share projects and tools.
+
+An older Android phone can already run a local web app through `aurora shell` without starting X11. The [loopback example](../README.md#自宅サーバー) serves only the phone itself. A smaller GUI-free install, authenticated home-network access and managed service recovery are future work. Devices do not sync automatically. Android may suspend background work.
 
 ## Quick start
 
@@ -43,6 +49,10 @@ On subsequent launches, run `aurora`. Keep Termux in the foreground until the de
 
 To end a session, save your work and choose **ログアウト** (Log out) from the mountain icon at the top left. Closing the X11 app alone can leave Linux running.
 
+## Startup and troubleshooting
+
+Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
+
 ## Desktop controls
 
 <p align="center">
@@ -57,6 +67,18 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 | Open a terminal | Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 | Change the wallpaper or Dock size | Tap the switches at the top right |
 | Toggle the on-screen keyboard | Use Android's Back gesture in Termux:X11 |
+
+## Coding tools
+
+Git, OpenSSH client, ripgrep and tmux are included. Close the desktop and Debian shells, [update Aurora](#back-up-and-update), then run this in Termux to add Claude Code, Codex CLI and cmux TUI.
+
+```bash
+aurora dev install && aurora dev
+```
+
+To install one package, append `claude`, `codex` or `cmux` to `aurora dev install`. CLI packages install under the Debian user's `~/.local`. Open Termux:X11 after `[4/4]`. Select a project folder under `~/Projects` and tap a tool to sign in. Both desktops also offer **AI 開発** in the mountain menu. Tapping tmux reconnects to the current Aurora session while it remains alive.
+
+Use `aurora dev doctor` to check CLI versions. Android PRoot may restrict sandboxed commands even when the version check passes. Aurora preserves tool permissions and does not sign in for you.
 
 ## Display options
 

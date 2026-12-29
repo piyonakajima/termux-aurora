@@ -26,16 +26,22 @@ MENU
             4) set -- youtube; break ;;
             5) set -- shell; break ;;
             6) set -- doctor; break ;;
-            7) echo '導入前は aurora help の代わりに bash start.sh help を使えます。'
-               set -- help; break ;;
+            7) set -- help; break ;;
             0) exit 0 ;;
             *) echo '0 から 7 までの数字を入力してください。' ;;
         esac
     done
 fi
 
+# Before installation the command "aurora" may belong to another project.
+# Point all local help and diagnostic hints back to this checkout.
+checkout_guide() {
+    printf '次のコマンドはリポジトリのフォルダーで実行してください。\n  cd %q\n' "$src"
+    bash "$source_launcher" "$@" 2>&1 |
+        sed -E 's/aurora (help|doctor|--|dev|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
+}
 case ${1:-} in
-    help|-h|--help) exec bash "$source_launcher" "$@" ;;
+    help|-h|--help) checkout_guide "$@"; exit ;;
 esac
 install_hint() {
     printf '%s\nTermux で Aurora と Debian シェルを終了してから実行してください。\n  cd %q && bash install.sh\n' "$1" "$src" >&2
@@ -61,5 +67,5 @@ elif [[ -x $launcher ]] && matches_checkout; then
 else
     install_hint 'この版の Aurora が見つかりません。初回の導入または更新が必要です。'
 fi
-if [[ ${1:-} == doctor && $# == 1 ]]; then exec bash "$source_launcher" doctor; fi
+if [[ ${1:-} == doctor && $# == 1 ]]; then checkout_guide doctor; exit; fi
 exit 1
