@@ -53,7 +53,7 @@ flock -sn 9 || die 'インストールが終了してから起動してくださ
 check_owner() (
     dir=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX") || exit 1
     trap 'rm -f -- "$dir/owner"; rmdir -- "$dir"' EXIT
-    proot-distro copy aurora:/etc/aurora-termux-v1 "$dir/owner" 2>/dev/null &&
+    proot-distro copy aurora:/etc/aurora-termux-v1 "$dir/owner" 9>&- 2>/dev/null &&
         [[ -f $dir/owner && ! -L $dir/owner && $(<"$dir/owner") == 'aurora-termux-v1' ]]
 )
 check_owner || die 'Aurora の Debian 環境を確認できません。bash install.sh を再実行してください。'
@@ -61,8 +61,8 @@ check_owner || die 'Aurora の Debian 環境を確認できません。bash inst
 socket=$PREFIX/tmp/.X11-unix/X1
 login=(proot-distro login aurora --isolated --user aurora)
 case $mode in
-    shell) exec "${login[@]}" ;;
-    root) exec proot-distro login aurora --isolated --user root ;;
+    shell) "${login[@]}" 9>&-; exit 0 ;;
+    root) proot-distro login aurora --isolated --user root 9>&-; exit 0 ;;
     doctor)
         result=0
         printf 'Termux  %s\n' "$(uname -m)"
@@ -72,10 +72,12 @@ case $mode in
         fi
         if [[ -S $socket ]]; then
             printf 'X11 の :1 にソケットがあります。\n'
+            check_display=(--shared-x11 -- /usr/bin/env DISPLAY=:1)
         else
             printf 'X11 の :1 は停止中です。\n'
+            check_display=(--)
         fi
-        "${login[@]}" -- /bin/bash /opt/aurora/doctor.sh || result=1
+        "${login[@]}" "${check_display[@]}" /bin/bash /opt/aurora/doctor.sh 9>&- || result=1
         exit "$result"
         ;;
 esac
@@ -101,22 +103,34 @@ with socket.socket(socket.AF_UNIX) as client:
 PY
 fi
 
-# A non-detached proot-distro login execs proot with the same PID.
-# Never signal other sessions, even when they use the same container.
+# Signal only the jobs launched here. Older proot-distro releases have no
+# session-management subcommands, and other logins may use this container.
 xpid=
 guest_pid=
+running_job() {
+    [[ -n $1 ]] && jobs -pr | grep -Fxq "$1"
+}
 stop_session() {
     trap '' INT TERM HUP
-    if [[ -n $guest_pid ]] && jobs -pr | grep -Fxq "$guest_pid"; then
-        if ! proot-distro kill "$guest_pid" 2>/dev/null; then
-            # A signal may arrive before proot registers the session.
-            if jobs -pr | grep -Fxq "$guest_pid"; then kill "$guest_pid" 2>/dev/null || :; fi
-        fi
-        wait "$guest_pid" 2>/dev/null || :
-    fi
-    if [[ -n $xpid ]] && jobs -pr | grep -Fxq "$xpid"; then
+    # Closing X11 first releases guest applications waiting on the display.
+    if running_job "$xpid"; then
         kill "$xpid" 2>/dev/null || :
-        wait "$xpid" 2>/dev/null || :
+    fi
+    if running_job "$guest_pid"; then
+        printf '\nAurora を終了しています。\n' >&2
+        kill "$guest_pid" 2>/dev/null || :
+    fi
+    # Do not wait indefinitely or force-kill a guest that still has work open.
+    local i
+    for ((i=0; i<20; i++)); do
+        running_job "$guest_pid" || running_job "$xpid" || return 0
+        sleep 0.1
+    done
+    if running_job "$guest_pid"; then
+        printf 'Debian の終了を確認できません。Termux で ps -p %s を実行して状態を確認してください。\n' "$guest_pid" >&2
+    fi
+    if running_job "$xpid"; then
+        printf 'X11 の終了を確認できません。Termux:X11 の状態を確認してください。\n' >&2
     fi
 }
 trap stop_session EXIT
@@ -134,9 +148,10 @@ for ((i=0; i<150; i++)); do
     sleep 0.1
 done
 (( i < 150 )) || die 'X11 の準備が 15 秒以内に完了しませんでした。aurora doctor を実行してください。'
+printf 'Termux:X11 に切り替えます。デスクトップの使用中はこのタブにプロンプトが戻りません。\n'
 am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity 8>&- 9>&- ||
     printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
 "${login[@]}" --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE="$lite" AURORA_DPI="$dpi" \
-    /bin/bash /opt/aurora/start.sh <&0 &
+    /bin/bash /opt/aurora/start.sh <&0 8>&- 9>&- &
 guest_pid=$!
 wait "$guest_pid"

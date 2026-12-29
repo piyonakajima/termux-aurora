@@ -26,7 +26,7 @@ cat >"$PREFIX/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
 echo "pd $*" >>"$PREFIX/log"
-case "$1 $2" in
+case "$1 ${2:-}" in
     'install --help') echo '--name' ;;
     'login --help') echo "${MOCK_OPTIONS:---isolated --shared-x11}" ;;
     'list --quiet') echo unrelated; if [[ -e $PREFIX/container ]]; then echo aurora; fi ;;
@@ -39,10 +39,8 @@ case "$1 $2" in
         [[ $3 == aurora:/etc/aurora-termux-v1 ]]
         cp "$2" "$PREFIX/owner"
         ;;
-    'kill '*)
-        [[ -f $PREFIX/session && $2 == "$(<"$PREFIX/session")" ]]
-        kill "$2"
-        ;;
+    # Older releases may print usage and succeed for unrecognized commands.
+    'kill '*|'ps '*) echo 'Usage: proot-distro ...' ;;
     'login aurora')
         case ${!#} in
             /mnt/provision.sh)
@@ -51,6 +49,17 @@ case "$1 $2" in
                 ;;
             /opt/aurora/start.sh)
                 [[ -e $PREFIX/tmp/.X11-unix/X1 ]]
+                if [[ ${MOCK_STAY:-} == stalled ]]; then
+                    # Acknowledge TERM but stay alive until explicitly released.
+                    trap 'touch "$PREFIX/term"' TERM
+                    echo "$$" >"$PREFIX/session"
+                    for ((n=0; n<300; n++)); do
+                        [[ -e $PREFIX/release ]] && break
+                        sleep .05
+                    done
+                    touch "$PREFIX/finished"
+                    exit 0
+                fi
                 if [[ -n ${MOCK_STAY:-} ]]; then
                     echo "$$" >"$PREFIX/session"
                     exec sleep 20
@@ -157,11 +166,48 @@ for ((i=0;i<100;i++)); do [[ -s $PREFIX/session ]] && break; sleep 0.05; done
 [[ -s $PREFIX/session ]]
 expect_failure aurora
 expect_failure bash install.sh
+aurora doctor >/dev/null
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 /bin/bash /opt/aurora/doctor.sh'
 kill -TERM "$host_pid"
 status=0
 wait "$host_pid" || status=$?
 [[ $status == 143 && ! -e $socket ]]
-logged "pd kill $(<"$PREFIX/session")"
+
+# Launch in the foreground from Python so Bash does not inherit SIGINT ignored.
+# A stalled guest must not keep the launcher, display or locks alive.
+rm "$PREFIX/session"
+MOCK_STAY=stalled python3 - <<'PY'
+import fcntl, os, signal, subprocess, time
+from pathlib import Path
+
+prefix = Path(os.environ["PREFIX"])
+def await_file(path):
+    for _ in range(100):
+        if path.exists():
+            return
+        time.sleep(.05)
+    raise AssertionError(f"Timed out waiting for {path}")
+
+out = prefix / "launcher.log"
+with out.open("w") as log:
+    proc = subprocess.Popen(["aurora"], stdout=log, stderr=log)
+    try:
+        await_file(prefix / "session")
+        proc.send_signal(signal.SIGINT)
+        assert proc.wait(timeout=8) == 130
+        assert (prefix / "term").exists() and not (prefix / "finished").exists()
+        assert not (prefix / "tmp/.X11-unix/X1").exists()
+        assert f"ps -p {(prefix / 'session').read_text().strip()}" in out.read_text()
+        assert "プロンプト" in out.read_text()
+        for name in ("install", "display"):
+            with (prefix / f"tmp/.aurora-{name}.lock").open() as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    finally:
+        (prefix / "release").touch()
+        proc.wait(timeout=5)
+        await_file(prefix / "finished")
+PY
+if grep -Eq '^pd (kill|ps)( |$)' "$PREFIX/log"; then exit 1; fi
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora
 expect_failure bash install.sh

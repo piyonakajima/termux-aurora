@@ -22,6 +22,8 @@ wait_window() {
 wait_window '^Aurora bar$'
 wait_window '^Aurora dock$'
 sleep .8
+bash /opt/aurora/doctor.sh
+grep -F '[4/4]' .screens/"$geometry".log
 xprop -root _NET_WORKAREA
 xprop -id "$(wait_window '^Aurora bar$')" _NET_WM_STRUT_PARTIAL
 xprop -id "$(wait_window '^Aurora dock$')" _NET_WM_STRUT_PARTIAL

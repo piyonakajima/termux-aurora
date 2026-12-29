@@ -333,6 +333,7 @@ def activate(app):
                                               Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     app.desktop = Desktop(app)
     app.hold()
+    print("[4/4] デスクトップを作成しました。Termux:X11 を開いてください。", flush=True)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ for cmd in dbus-run-session xprop xdpyinfo xfsettingsd xfwm4 xfconf-query xfce4-
 done
 locale -a | grep -ix 'ja_JP.utf8' >/dev/null
 cd /opt/aurora
-python3 - <<'PY'
+env -u DISPLAY python3 - <<'PY'
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Wnck", "3.0")
@@ -23,3 +23,17 @@ for path in ("/usr/share/themes/Aurora/xfwm4/themerc", "/usr/share/icons/Aurora/
         raise SystemExit(f"{path} が見つかりません。")
 print("Debian   日本語ロケール、GTK、ウインドウ管理、テーマ、アプリのインストールを確認しました。")
 PY
+
+# Probe the running display without logging document titles, PIDs or other apps.
+if [[ -n ${DISPLAY:-} ]]; then
+    if ! windows=$(timeout -k 1s 6s xwininfo -root -tree 2>/dev/null); then
+        echo 'X11 に接続できません。起動中の Termux:X11 を確認してください。' >&2
+        exit 1
+    fi
+    if [[ $windows == *'"Aurora bar"'* && $windows == *'"Aurora dock"'* ]]; then
+        echo 'X11 にメニューバーと Dock があります。黒い画面ならログアウト後に aurora --legacy --lite を試してください。'
+    else
+        echo 'X11 に接続できましたが、メニューバーと Dock は揃っていません。起動ログの [1/4]〜[4/4] を確認してください。' >&2
+        exit 1
+    fi
+fi

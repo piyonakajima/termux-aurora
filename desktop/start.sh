@@ -8,7 +8,8 @@ export XDG_DATA_HOME="$HOME/.local/share"
 export NO_AT_BRIDGE=1 GIO_USE_VOLUME_MONITOR=unix
 unset DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
 cd "$HOME"
-xdpyinfo >/dev/null || { echo "X11 $DISPLAY に接続できません。" >&2; exit 1; }
+echo "[1/4] X11 ($DISPLAY) に接続します。"
+timeout -k 2s 12s xdpyinfo >/dev/null || { echo "X11 $DISPLAY に接続できません。" >&2; exit 1; }
 mkdir -p "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
 # A private runtime directory per login also avoids stale D-Bus sockets after a crash.
 XDG_RUNTIME_DIR=$(mktemp -d /tmp/aurora-session.XXXXXXXX)

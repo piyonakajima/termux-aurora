@@ -1,4 +1,5 @@
 """Seed a new profile before starting xfconfd. Preserve subsequent user changes."""
+import os
 import xml.etree.ElementTree as ET
 from model import FOLDERS, HOME
 
@@ -43,6 +44,7 @@ def setup(home):
         "Net/ThemeName": "Aurora", "Net/IconThemeName": "Aurora",
         "Gtk/DecorationLayout": "close,minimize,maximize:", "Gtk/FontName": "Noto Sans 10",
         "Gtk/MonospaceFontName": "DejaVu Sans Mono 10", "Gtk/CursorThemeName": "Adwaita",
+        "Xft/DPI": int(os.environ.get("AURORA_DPI", "110")),
         "Xft/Antialias": 1, "Xft/Hinting": 1, "Xft/HintStyle": "hintslight",
     })
     channel(base, "xfce4-keyboard-shortcuts", {
