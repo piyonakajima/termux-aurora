@@ -169,48 +169,24 @@ class RenderingTests(unittest.TestCase):
             with patch.object(probe, "attempt", return_value="OK"):
                 self.assertEqual(probe.main("--desktop"), 1)
 
-    def test_retry_only_chdir_enosys_in_login_directory_keeps_fresh_home(self):
-        def start(cmd, **options):
-            if "cwd" in options:
-                raise OSError(errno.ENOSYS, "private", options["cwd"])
-            return self.spawn.return_value
-
-        self.spawn.side_effect = start
-        self.firefox.communicate.return_value = (b"", None)
-        with patch.object(Path, "cwd", return_value=Path("/home/aurora")), \
-                patch.object(Path, "home", return_value=Path("/home/aurora")), \
-                patch.object(Path, "is_file", return_value=True), \
-                patch.object(probe, "painted", return_value=True):
-            self.assertEqual(probe.main("--youtube"), 0)
-        first, retry = self.spawn.call_args_list
-        self.assertNotIn("cwd", retry.kwargs)
-        self.assertEqual(first.args, retry.args)
-        self.assertEqual(first.kwargs, dict(retry.kwargs, cwd=first.kwargs["cwd"]))
-        home = first.kwargs["cwd"]
-        self.assertEqual(retry.kwargs["env"]["HOME"], str(home))
-        self.assertTrue(home.is_absolute())
-        self.assertFalse(home.exists())
-        self.assertIn(str(home / "profile"), retry.args[0])
-        self.assertIn(str(home / "page.png"), retry.args[0])
-        self.assertIn("stage=launch-cwd", self.out.getvalue())
-        self.assertNotIn("private", self.out.getvalue())
-        self.assertNotIn(str(home), self.out.getvalue())
-
-    def test_no_retry_for_exec_errors_other_errno_or_project_directory(self):
-        home = Path("/home/aurora")
-        for cwd, number, executable in ((home, errno.ENOSYS, True),
-                                        (home, errno.EACCES, False),
-                                        (home / "project", errno.ENOSYS, False)):
+    def test_chdir_enosys_is_distinct_from_exec_failure(self):
+        for failed_stage in ("launch-cwd", "launch"):
             def start(cmd, **options):
-                raise OSError(number, "private", cmd[0] if executable else options["cwd"])
+                path = options["cwd"] if failed_stage == "launch-cwd" else cmd[0]
+                raise OSError(errno.ENOSYS, "private", path)
 
-            with self.subTest(cwd=cwd, number=number), patch.object(Path, "cwd", return_value=cwd), \
-                    patch.object(Path, "home", return_value=home):
+            with self.subTest(failed_stage=failed_stage):
+                self.out.truncate(0)
+                self.out.seek(0)
                 self.spawn.reset_mock()
                 self.spawn.side_effect = start
                 self.assertEqual(probe.main("--youtube"), 1)
                 self.spawn.assert_called_once()
-        self.assertNotIn("private", self.out.getvalue())
+                output = self.out.getvalue()
+                self.assertIn(f"errno=38 stage={failed_stage}\n", output)
+                self.assertNotIn("private", output)
+                self.assertNotIn(str(self.spawn.call_args.kwargs["cwd"]), output)
+                self.assertNotIn("/usr/bin/", output)
 
     def test_timeout_kills_only_diagnostic_group(self):
         self.firefox.pid = 12345

@@ -1,5 +1,4 @@
 """Draw a fixed data: page in disposable Firefox profiles, without an X server."""
-import errno
 import os
 from pathlib import Path
 import re
@@ -185,17 +184,10 @@ def attempt(home, shared, *, youtube=False, timeout=38):
         try:
             process = subprocess.Popen(cmd, cwd=home, **options)
         except OSError as exc:
-            # Popen identifies a failed pre-exec chdir by naming cwd. Never
-            # retry an exec failure, start in a project, or reuse a profile.
-            if exc.filename not in (home, str(home)):
-                raise
-            stage = "launch-cwd"
-            if exc.errno != errno.ENOSYS or not home.is_absolute() or Path.cwd() != Path.home():
-                raise
-            print(f"Firefox 診断  errno={errno.ENOSYS} stage=launch-cwd  "
-                  "一時設定を保ち、作業フォルダを変更せずに再試行します。", flush=True)
-            stage = "launch-retry"
-            process = subprocess.Popen(cmd, **options)
+            # CPython reports cwd as the filename if the pre-exec chdir failed.
+            if exc.filename in (home, str(home)):
+                stage = "launch-cwd"
+            raise
         with process as proc:
             stage = "wait"
             try:

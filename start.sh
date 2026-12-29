@@ -20,8 +20,8 @@ Aurora
  11 Firefox 対応デスクトップ
  12 Firefox 対応デスクトップ＋YouTube
   0 終了
-11 と 12 は ARM64 / PRoot 5.1.107.80 用です。
-初回は専用の PRoot を端末でビルドします。
+11 と 12 は ARM64 で標準の PRoot が 5.1.107.80 の場合に使えます。
+初回は Firefox 専用に 5.1.107.96 をビルドします。標準版は残ります。
 MENU
     while true; do
         read -r -p '番号を選んでください > ' choice || exit 0

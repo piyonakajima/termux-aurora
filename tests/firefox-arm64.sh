@@ -52,5 +52,9 @@ if [[ ${TEST_YOUTUBE:-} == 1 && ${TEST_TRACE:-} == full ]]; then
         echo 'YouTube homepage title not confirmed.'
     fi
 fi
-xdotool key ctrl+shift+q
+# page.py opened a second tab. Close it first so the profile's warning
+# about quitting with multiple tabs cannot delay the next X11 session.
+xdotool key ctrl+w
+timeout 15s xdotool search --sync --onlyvisible --name 'Aurora Start.*Firefox|Firefox.*Aurora Start' >/dev/null
+xdotool key ctrl+w
 wait "$player"
