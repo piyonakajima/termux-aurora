@@ -54,6 +54,7 @@ toolbar button:not(:checked):not(:active):hover, headerbar button.flat:hover {
   background: rgba(35, 37, 57, .08);
 }
 toolbar button:checked, toolbar button:active { background: #dedfe7; }
+vte-terminal { padding: 10px 13px; }
 statusbar { border-top: 1px solid @borders; color: #66666e; }
 .sidebar, .sidebar .view, treeview.sidebar, .sidebar viewport, .sidebar list {
   background: #efeff5;

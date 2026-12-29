@@ -68,7 +68,7 @@ docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh
 
 ```bash
 cd "$HOME"
-proot-distro backup --output "aurora-$(date +%Y%m%d-%H%M%S).tar.gz" aurora
+proot-distro backup aurora --output "aurora-$(date +%Y%m%d-%H%M%S).tar.gz"
 ```
 
 環境を削除する場合のみ、バックアップ先と内容を確認してから次を実行します。Debian 内で作成したファイルも消えます。Termux と Termux:X11、取得済みのソースは残ります。

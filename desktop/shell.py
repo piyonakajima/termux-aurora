@@ -3,7 +3,6 @@
 import datetime
 from functools import partial
 import os
-import subprocess
 import sys
 import time
 
@@ -28,6 +27,8 @@ def active_app(win):
 
 
 def title(win):
+    if win and win.get_pid() == os.getpid():
+        return "Aurora"
     app = active_app(win)
     if app:
         return "Thunar" if app.icon == "files" else app.name
@@ -335,6 +336,8 @@ def activate(app):
 
 
 if __name__ == "__main__":
+    GLib.set_application_name("Aurora")
+    GLib.set_prgname("Aurora")
     app = Gtk.Application(application_id="io.github.piyonakajima.TermuxAurora")
     app.connect("activate", activate)
     sys.exit(app.run(sys.argv))

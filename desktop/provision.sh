@@ -12,7 +12,7 @@ apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     fonts-noto-core fonts-noto-cjk fonts-dejavu-core fonts-liberation \
     adwaita-icon-theme librsvg2-common python3 python3-gi gir1.2-gtk-3.0 gir1.2-wnck-3.0 \
     x11-utils xfwm4 xfconf xfce4-settings xfce4-terminal xfce4-taskmanager xfce4-appfinder \
-    thunar gvfs mousepad ristretto firefox-esr
+    thunar gvfs tumbler mousepad ristretto firefox-esr
 if ! locale -a | grep -ix 'ja_JP.utf8' >/dev/null; then
     localedef -i ja_JP -f UTF-8 ja_JP.UTF-8
 fi

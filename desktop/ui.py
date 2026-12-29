@@ -73,8 +73,8 @@ def reserve(win, width, top=0, bottom=0):
     xid = str(win.get_window().get_xid())
     args = ["xprop", "-id", xid]
     for key, data in [("_NET_WM_STRUT", base), ("_NET_WM_STRUT_PARTIAL", values)]:
-        args.extend(["-f", key, "32c", "-set", key, ", ".join(map(str, data))])
-    subprocess.run(args, check=False)
+        subprocess.run(args + ["-f", key, "32c", "-set", key, ", ".join(map(str, data))],
+                       check=True)
 
 
 def select_menu(anchor, entries, above=False):
@@ -143,8 +143,9 @@ class Picker:
         self.entries = [(a.name, " ".join((a.name, a.icon, *a.command, a.keywords)).casefold(),
                          tile(a.icon, 32), partial(self.launch, a))
                         for a in APPS if a.icon != "search"]
+        known = {a.command[0] for a in APPS if a.command}
         for app in sorted(Gio.AppInfo.get_all(), key=lambda a: a.get_display_name()):
-            if not app.should_show():
+            if not app.should_show() or (app.get_executable() or "").split("/")[-1] in known:
                 continue
             label = app.get_display_name()
             key = (label + " " + (app.get_executable() or "")).casefold()

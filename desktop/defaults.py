@@ -54,10 +54,11 @@ def setup(home):
         "commands/custom/<Alt>F2": "xfce4-appfinder --collapsed",
     })
     channel(base, "thunar", {
-        "last-view": "ThunarIconView", "last-icon-view-zoom-level": "THUNAR_ZOOM_LEVEL_100_PERCENT",
-        "last-show-menubar": False, "last-window-width": 820, "last-window-height": 450,
-        "last-separator-position": 188, "last-show-statusbar": True,
-        "misc-folders-first": True, "misc-single-click": False,
+        "last-view": "ThunarIconView", "last-icon-view-zoom-level": "THUNAR_ZOOM_LEVEL_150_PERCENT",
+        "last-menubar-visible": False, "last-window-width": 820, "last-window-height": 470,
+        "last-separator-position": 188, "last-statusbar-visible": True,
+        "misc-window-title-style": "THUNAR_WINDOW_TITLE_STYLE_FOLDER_NAME_WITHOUT_THUNAR_SUFFIX",
+        "misc-small-toolbar-icons": True, "misc-folders-first": True, "misc-single-click": False,
     })
     channel(base, "xfce4-terminal", {
         "font-name": "DejaVu Sans Mono 11", "misc-menubar-default": False,

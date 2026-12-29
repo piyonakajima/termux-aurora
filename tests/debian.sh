@@ -9,3 +9,4 @@ apt-get install -y --no-install-recommends xvfb xdotool scrot
 cd /src
 /usr/bin/python3 tests/check.py
 runuser -u aurora -- bash /src/tests/x11.sh
+runuser -u aurora -- bash /src/tests/x11.sh small
