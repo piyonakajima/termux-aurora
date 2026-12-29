@@ -140,7 +140,7 @@ case "$1 ${2:-}" in
             /opt/aurora/dev-deps.sh)
                 [[ $4 == --user && $5 == root && $# == 8 ]]
                 exit "${MOCK_DEPS:-0}" ;;
-            install|doctor|verify|live|claude|codex|cmux|tmux)
+            install|doctor|verify|live|files|claude|codex|cmux|tmux)
                 [[ $4 == --user && $5 == aurora && $6 == -- && $7 == /usr/local/bin/aurora-dev ]]
                 exit "${MOCK_DEV:-0}" ;;
             root|aurora) ;;
@@ -303,6 +303,7 @@ expect_failure aurora dev install 'other;id'
 expect_failure aurora dev install claude codex
 expect_failure aurora dev claude --bad-flag
 expect_failure aurora dev unknown
+expect_failure aurora dev files /
 MOCK_DEPS=1 expect_failure aurora dev install
 if grep -q '/usr/local/bin/aurora-dev' "$PREFIX/log"; then exit 1; fi
 aurora dev install
@@ -310,7 +311,7 @@ logged 'pd login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps
 logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install'
 aurora dev install codex
 logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install codex'
-for sub in claude codex cmux tmux doctor verify live; do
+for sub in claude codex cmux tmux doctor verify live files; do
     aurora dev "$sub"
     logged "pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev $sub"
 done

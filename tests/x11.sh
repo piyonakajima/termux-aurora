@@ -136,7 +136,7 @@ if [[ ${1:-} == dev ]]; then
     sleep .5
     scrot -o .screens/dev.png
     eval "$(xdotool getwindowgeometry --shell "$dev")"
-    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*282/480))" click 1
+    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*253/480))" click 1
     timeout 12 xdotool search --sync --onlyvisible --class '^AuroraDevTerminal$'
     for _ in {1..40}; do tmux has-session -t 'aurora' 2>/dev/null && break; sleep .2; done
     tmux has-session -t 'aurora'
@@ -151,7 +151,7 @@ if [[ ${1:-} == dev ]]; then
     tmux detach-client -s aurora
     sleep .5
     xdotool windowactivate --sync "$dev"
-    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*282/480))" click 1
+    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*253/480))" click 1
     for _ in {1..40}; do
         if [[ $(tmux display-message -p -t aurora: '#{session_attached}') == 1 ]]; then break; fi
         sleep .2

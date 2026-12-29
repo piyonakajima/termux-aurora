@@ -1,6 +1,8 @@
 """Check interactive startup in a fresh PTY without submitting a prompt or logging in."""
 import argparse
 import errno
+import json
+import sys
 import fcntl
 import os
 from pathlib import Path
@@ -15,6 +17,9 @@ import tempfile
 import termios
 import time
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import codex_files
 
 LIMIT = 25
 ANSI = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
@@ -106,7 +111,69 @@ def check_sandbox(binary, work, env, seconds):
     return False, f"コマンドで読み取れません（終了コード {proc.returncode}）。"
 
 
-def probe(tool, seconds=LIMIT, *, sandbox=False):
+def check_files(binary, work, env, seconds):
+    """Call the real Codex app server. No model turn, account or prompt."""
+    marker = secrets.token_hex(12)
+    Path(work, "probe.txt").write_text(marker)
+    # Only this temporary directory lacks a project. Never change normal settings.
+    argv = [binary, "app-server", "--listen", "stdio://",
+            "-c", "project_doc_max_bytes=0", *codex_files.config(work)]
+    options = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                   cwd=work, env=env, process_group=0)
+    proc = subprocess.Popen(argv, **options)
+    deadline = time.monotonic() + seconds
+    pending = b""
+
+    def rpc(seq, method, **params):
+        nonlocal pending
+        request = dict(method=method, params=params)
+        if seq is not None:
+            request["id"] = seq
+        proc.stdin.write(json.dumps(request).encode() + b"\n")
+        proc.stdin.flush()
+        while seq is not None:
+            while b"\n" not in pending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
+                    raise TimeoutError()
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk or len(pending) > 2**21:
+                    raise ValueError()
+                pending += chunk
+            line, _, pending = pending.partition(b"\n")
+            response = json.loads(line)
+            if response.get("id") == seq and "method" not in response:
+                return response["result"]
+
+    try:
+        rpc(1, "initialize", clientInfo={"name": "aurora_check", "version": "1"})
+        rpc(None, "initialized")
+        thread = rpc(2, "thread/start", ephemeral=True, cwd=str(work), sandbox="read-only")
+        reply = rpc(3, "mcpServer/tool/call", threadId=thread["thread"]["id"],
+                    server=codex_files.SERVER, tool="project_read", arguments={"path": "probe.txt"})
+        ok = not reply.get("isError") and any(
+            item.get("type") == "text" and item.get("text") == marker
+            for item in reply["content"])
+        return ok, "一時ファイルの読み取りに成功" if ok else "読み取り結果が一致しません。"
+    except (OSError, KeyError, AttributeError, ValueError, TypeError, IndexError):
+        return False, "Codex とファイルツールを接続できません。aurora help dev を確認してください。"
+    finally:
+        try:
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        proc.stdout.close()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+
+
+def probe(tool, seconds=LIMIT, *, sandbox=False, files=False):
     path = f"{Path.home()}/.local/bin:/usr/local/bin:/usr/bin:/bin"
     binary = shutil.which(tool, path=path)
     if not binary:
@@ -121,6 +188,8 @@ def probe(tool, seconds=LIMIT, *, sandbox=False):
                    TERM="xterm-256color", COLORTERM="truecolor",
                    CODEX_HOME=f"{home}/.codex", CLAUDE_CONFIG_DIR=f"{home}/.claude",
                    DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        if files:
+            return check_files(binary, work, env, seconds)
         if sandbox:
             return check_sandbox(binary, work, env, seconds)
         command = [binary, "--no-daemon"] if tool == "codex" else [binary]
@@ -172,8 +241,15 @@ def main():
             except (OSError, subprocess.SubprocessError) as exc:
                 readable, note = False, f"検査できません（{type(exc).__name__}）。"
             print(f"codex sandbox  {'OK' if readable else 'NG'}  {note}", flush=True)
+            try:
+                files_ok, detail = probe("codex", seconds=35, files=True)
+            except (OSError, subprocess.SubprocessError) as exc:
+                files_ok, detail = False, f"検査できません（{type(exc).__name__}）。"
+            print(f"codex files  {'OK' if files_ok else 'NG'}  {detail}", flush=True)
+            if not files_ok:
+                return 1
             if not readable:
-                print("Codex のコマンド実行は未確認です。aurora help dev を参照してください。")
+                print("シェルは使えません。ファイルの読み取りと変更案の作成には aurora dev files を使えます。")
                 if success:
                     return 3
     return 0 if success else 1

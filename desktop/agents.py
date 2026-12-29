@@ -13,6 +13,7 @@ TOOLS = {
     "codex": ("Codex", ">_", "#2162b8"),
     "tmux": ("tmux", "tm", "#197454"),
     "cmux": ("cmux", "cm", "#6550ad"),
+    "files": ("Codex ファイル", "F", "#286957"),
 }
 WRAPPER = "/usr/local/bin/aurora-dev"
 SHELL = "bash"
@@ -126,7 +127,7 @@ class Launcher:
 
     def refresh(self):
         path = project_env(self.project)["PATH"]
-        self.available = {tool: bool(shutil.which(tool, path=path)) for tool in TOOLS}
+        self.available = {tool: bool(shutil.which("codex" if tool == "files" else tool, path=path)) for tool in TOOLS}
         self.draw()
 
     def activate(self, key):
@@ -147,6 +148,8 @@ class Launcher:
                                              self.root.winfo_screenheight(), self.dpi))
                 if key == "tmux":
                     self.message = "前回のセッションがあれば、その作業を再開します。"
+                elif key == "files":
+                    self.message = "シェルなしで開きます。/exit の後に差分を確認します。"
                 elif key != SHELL:
                     self.message = "初回のログインは開いた端末で進めてください。"
             except OSError as exc:
@@ -227,14 +230,14 @@ class Launcher:
         label(30, 96, path)
         label(width-31, 87, "変更  ›", 14, "#154fbb", True, "e")
         for i, (tool, (title, icon, color)) in enumerate(TOOLS.items()):
-            y = 128 + 63*i
-            card(tool, 16, y, width-16, y+55)
-            card(None, 27, y+10, 62, y+45, color)
-            label(44, y+27, icon, 15, "white", True, "center")
-            label(75, y+27, title, 16, bold=True)
+            y = 126 + 52*i
+            card(tool, 16, y, width-16, y+46)
+            card(None, 27, y+6, 62, y+41, color)
+            label(44, y+23, icon, 15, "white", True, "center")
+            label(75, y+23, title, 16, bold=True)
             present = self.available[tool]
             action = "接続  ›" if tool == "tmux" else "起動  ›"
-            label(width-32, y+27, action if present else "未導入", 13,
+            label(width-32, y+23, action if present else "未導入", 13,
                   "#165ac1" if present else "#795022", True, "e")
         card(SHELL, 16, 386, width-16, 431, "#225dd3")
         label(width/2, 408, "ここで Bash を開く", 15, "white", True, "center")

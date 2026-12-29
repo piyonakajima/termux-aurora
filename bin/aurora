@@ -22,6 +22,7 @@ aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（指�
 aurora dev doctor   開発ツールのバージョンを確認
 aurora dev verify [claude|codex]   初期画面を検査（ログイン不要）
 aurora dev live [claude|codex]     ログイン後にファイル読み取りを試す（利用枠を消費）
+aurora dev files    Codex ファイルモード（シェルなし）
 aurora dev tmux|claude|codex|cmux   今のタブで Debian のツールを起動
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
@@ -87,9 +88,11 @@ TEXT
         dev) cat <<'TEXT'
   aurora dev verify
 一時フォルダで Claude Code と Codex の初期画面を確認します。片方だけなら末尾に claude または codex を付けます。
-codex sandbox が NG の場合、保護されたコマンドを実行できない可能性があります。
-  aurora dev install codex
-で更新して再確認し、NG が続く場合は保護設定を変えずに Linux 開発機で試してください。
+codex sandbox が NG で codex files が OK の場合は次を使えます。
+  aurora dev files
+Debian の ~/Projects/AuroraFiles を開きます。AI 開発では作業フォルダを選び「Codex ファイル」を押します。
+シェルは使えません。/exit の後に差分を確認し、保存したいファイルだけ y を入力します。
+codex files も NG なら aurora dev install codex で更新して再確認してください。
   aurora dev claude
   aurora dev codex
 各ツールにログインして /exit で戻ります。ログイン URL や認証情報は共有しないでください。
@@ -139,7 +142,7 @@ case ${1:-} in
                 verify|live)
                     (( $# == 1 )) || { (( $# == 2 )) && [[ $2 == claude || $2 == codex ]]; } ||
                         die '対象は claude または codex を1つ指定するか、省略してください。' ;;
-                claude|codex|cmux|tmux|doctor) (( $# == 1 )) || die '追加の引数は不要です。' ;;
+                claude|codex|cmux|tmux|doctor|files) (( $# == 1 )) || die '追加の引数は不要です。' ;;
                 *) usage >&2; exit 2 ;;
             esac
             mode=devcli

@@ -25,7 +25,7 @@ run_guest() {
     runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
         timeout -k 5s "$1" /usr/local/bin/proot -r / -w /home/aurora "${@:2}"
 }
-install -Dm644 -t /opt/aurora /src/desktop/agent_{probe,live}.py
+install -Dm644 -t /opt/aurora /src/desktop/{agent_probe,agent_live,codex_files,project_files}.py
 getconf PAGESIZE
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
 bash /src/desktop/dev-deps.sh
@@ -49,10 +49,11 @@ run_guest 30s /bin/bash -ec '
 # Never accept a crash or partial startup. A nested namespace refusal is
 # reported explicitly in the Docker job, with no relaxation of the sandbox.
 status=0
-run_guest 80s /usr/local/bin/aurora-dev verify >check.log || status=$?
+run_guest 130s /usr/local/bin/aurora-dev verify >check.log || status=$?
 cat check.log
+grep -q '^codex files  OK' check.log
 if [[ $status == 3 ]] && grep -Eq '^codex sandbox  NG  (OS が|マウントを)' check.log; then
-    echo "::warning::Both interactive clients opened. Codex could not start its command sandbox inside Docker. Check the phone separately."
+    echo "::warning::Codex project read passed. The separate command sandbox is unavailable inside Docker."
 else
     exit "$status"
 fi

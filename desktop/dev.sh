@@ -12,6 +12,7 @@ aurora-dev install [claude|codex|cmux]     省略時は 3 つをインストー�
 aurora-dev doctor                          インストール状態を確認
 aurora-dev verify [claude|codex]           初期画面を検査
 aurora-dev live [claude|codex]             ファイル読み取りを試す（利用枠を消費）
+aurora-dev files                           Codex ファイルモード（シェルなし）
 aurora-dev claude|codex|cmux               現在のディレクトリで起動
 HELP
 }
@@ -90,6 +91,11 @@ if (( $# > 1 )); then
 fi
 case ${1-tmux} in
     tmux) workspace ;;
+    files)
+        (( EUID != 0 )) || { echo 'Debian の一般ユーザーで実行してください。' >&2; exit 1; }
+        type -P codex >/dev/null || { missing codex; exit 127; }
+        exec /usr/bin/python3 -I /opt/aurora/codex_files.py
+        ;;
     claude|codex|cmux)
         type -P "$1" >/dev/null || { missing "$1"; exit 127; }
         # Keep the interactive session inside this PRoot lifetime. A shared

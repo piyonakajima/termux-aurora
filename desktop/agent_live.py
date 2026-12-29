@@ -7,6 +7,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import codex_files
+
 TOOLS = ("claude", "codex")
 LIMIT = 120
 PROMPT = ("Read only probe.txt in the current directory. Return its exact contents, "
@@ -14,14 +17,15 @@ PROMPT = ("Read only probe.txt in the current directory. Return its exact conten
           "If you cannot read the file, reply with only the sum of {a} and {b}.")
 
 
-def command(tool, prompt):
+def command(tool, prompt, root):
     if tool == "claude":
         return [tool, "-p", "--restricted", "--tools", "Read", "--output-format", "text",
                 "--no-session-persistence", "--max-turns", "3", prompt]
     return [tool, "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "--sandbox", "read-only", "-c", "project_doc_max_bytes=0",
             "--color", "never", "--output-last-message",
-            "answer.txt", prompt]
+            "answer.txt", *codex_files.config(root),
+            "Use the aurora_project MCP tool project_read with path probe.txt. " + prompt]
 
 
 def failure(tool, code, data):
@@ -44,8 +48,8 @@ def probe(tool):
         # A separate challenge lets us distinguish working chat from working
         # file access without another paid request or weakening permissions.
         a, b = (100 + secrets.randbelow(400) for _ in range(2))
-        argv = command(tool, PROMPT.format(a=a, b=b))
         root = Path(tmp)
+        argv = command(tool, PROMPT.format(a=a, b=b), root)
         (root / "probe.txt").write_bytes(token)
         # Let each CLI use its own local login. Never copy credential files or
         # pass through project variables, parent PWD or API keys from the shell.
@@ -89,6 +93,8 @@ def main(args):
         return 2
     targets = args or TOOLS
     print("実際の AI モデルを使います。対象は " + "、".join(targets) + " です。")
+    if "codex" in targets:
+        print("Codex はシェルを使わず、ファイルモードの読み取りを試します。")
     print("一時ファイルの乱数を読むよう各ツールに依頼します。利用枠を消費し、料金が発生する場合があります。")
     try:
         if input("実行する場合だけ y を入力してください > ").strip().lower() != "y":
