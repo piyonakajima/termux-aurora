@@ -67,3 +67,5 @@ run_guest 95s /usr/bin/python3 -I /src/desktop/firefox_probe.py
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
     timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
     dbus-run-session -- bash /src/tests/firefox-arm64.sh
+
+bash /src/tests/termux-firefox.sh

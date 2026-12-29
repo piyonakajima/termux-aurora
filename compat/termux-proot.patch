@@ -1,0 +1,17 @@
+diff --git a/src/tracee/event.c b/src/tracee/event.c
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -1188,6 +1188,13 @@
+ 					VERBOSE(tracee, 4, "suppressed SIGSYS after void syscall");
+ 					tracee->skip_next_seccomp_signal = false;
+ 					tracee->restore_sysarg1_after_sigsys = false;
+ 					signal = 0;
++				} else if (siginfo.si_errno > 0 && !tracee->chain.syscalls &&
++					   !tracee->restore_original_regs_after_seccomp_event) {
++					/* Firefox assigns a nonzero id to each trap. Let its
++					 * own handler ask the sandbox broker for permission.
++					 * Never retry or emulate the rejected call here. */
++					tracee->restore_sysarg1_after_sigsys = false;
++					signal = SIGSYS;
+ 				} else {
+ 					signal = handle_seccomp_event(tracee);
