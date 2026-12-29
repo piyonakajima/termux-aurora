@@ -51,6 +51,32 @@ class Screen:
             win.change_property(self.atoms[key], Xatom.CARDINAL, 32, values)
         self.connection.flush()
 
+    def margins(self, win):
+        data = win.get_full_property(self.atoms["FRAME_EXTENTS"], Xatom.CARDINAL)
+        return data.value if data and len(data.value) == 4 else (0, 0, 0, 0)
+
+    def frame(self, win):
+        l, r, t, b = self.margins(win)
+        pos = self.root.translate_coords(win, 0, 0)
+        geom = win.get_geometry()
+        return pos.x - l, pos.y - t, geom.width + l + r, geom.height + t + b
+
+    def place_frame(self, xid, target):
+        win = self.connection.create_resource_object("window", xid)
+        try:
+            l, r, t, b = self.margins(win)
+            x, y, w, h = target
+            # Xfwm uses the decorated origin but expects the undecorated
+            # client size for NorthWestGravity. Count the title bar only once.
+            values = [X.NorthWestGravity | (15 << 8) | (2 << 12),
+                      x, y, max(1, w - l - r), max(1, h - t - b)]
+            event = protocol.event.ClientMessage(window=win, client_type=self.atoms["MOVERESIZE_WINDOW"],
+                                                  data=(32, values))
+            self.root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+            self.connection.flush()
+        except (error.BadWindow, error.BadDrawable):
+            pass
+
     def fit_windows(self, width, height, top, bottom, left=0):
         """Only reposition visible, floating application windows cut off by a resize."""
         clients = self.root.get_full_property(self.clients, Xatom.WINDOW)
@@ -60,8 +86,8 @@ class Screen:
         skip = {atoms["WM_STATE_" + key] for key in
                 ("MAXIMIZED_VERT", "MAXIMIZED_HORZ", "FULLSCREEN", "HIDDEN")}
 
-        def prop(win, name, kind=Xatom.ATOM):
-            data = win.get_full_property(atoms[name], kind)
+        def prop(win, name):
+            data = win.get_full_property(atoms[name], Xatom.ATOM)
             return list(data.value) if data else []
 
         for xid in clients.value:
@@ -74,21 +100,10 @@ class Screen:
                     continue
                 if win.get_attributes().map_state != X.IsViewable:
                     continue
-                margins = prop(win, "FRAME_EXTENTS", Xatom.CARDINAL)
-                l, r, t, b = margins if len(margins) == 4 else (0, 0, 0, 0)
-                pos = self.root.translate_coords(win, 0, 0)
-                geom = win.get_geometry()
-                frame = pos.x - l, pos.y - t, geom.width + l + r, geom.height + t + b
+                frame = self.frame(win)
                 target = fit_rect(frame, width, height, top, bottom, left)
-                if frame == target:
-                    continue
-                x, y, w, h = target
-                # NorthWestGravity, all four fields, source = pager.
-                values = [X.NorthWestGravity | (15 << 8) | (2 << 12),
-                          x, y, max(1, w - l - r), max(1, h - t - b)]
-                event = protocol.event.ClientMessage(window=win, client_type=atoms["MOVERESIZE_WINDOW"],
-                                                      data=(32, values))
-                self.root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+                if frame != target:
+                    self.place_frame(xid, target)
             except (error.BadWindow, error.BadDrawable):
                 continue
         self.connection.flush()

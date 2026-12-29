@@ -212,6 +212,17 @@ xdotool getactivewindow getwindowgeometry --shell
 eval "$(xdotool getactivewindow getwindowgeometry --shell)"
 (( WIDTH > 620 && WIDTH <= 656 ))
 scrot -o .screens/tiled.png
+# xdotool reports the client size. Also assert that the decorated frame
+# fits above the Dock and lines up with the left and top work area edges.
+PYTHONPATH=/opt/aurora python3 - "$WINDOW" <<'PYTEST'
+import sys
+from xscreen import Screen
+screen = Screen()
+window = screen.connection.create_resource_object("window", int(sys.argv[1]))
+frame = screen.frame(window)
+print("Left tile:", frame)
+assert frame == (128, 34, 656, 824), frame
+PYTEST
 # A cover-width viewport hides Stage while preserving a search query.
 bar=$(wait_window '^Aurora bar$')
 desktop=$(wait_window '^Aurora desktop$')

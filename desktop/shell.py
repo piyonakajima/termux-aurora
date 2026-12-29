@@ -488,9 +488,12 @@ class Desktop:
         else:
             y += height // 2 if second else 0
             height = height - height // 2 if second else height // 2
-        flags = Wnck.WindowMoveResizeMask
-        win.set_geometry(Wnck.WindowGravity.NORTHWEST, flags.X | flags.Y | flags.WIDTH | flags.HEIGHT,
-                         x, y, width, height)
+        if self.xscreen:
+            self.xscreen.place_frame(win.get_xid(), (x, y, width, height))
+        else:
+            flags = Wnck.WindowMoveResizeMask
+            win.set_geometry(Wnck.WindowGravity.STATIC, flags.X | flags.Y | flags.WIDTH | flags.HEIGHT,
+                             x, y, width, height)
         return False
 
     def window_menu(self):
