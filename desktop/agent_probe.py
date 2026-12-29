@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import pty
 import re
+import secrets
 import select
 import shutil
 import signal
@@ -84,20 +85,44 @@ def check_terminal(master, child, tool, seconds):
     return False, "初期画面を確認できません。開発画面から直接起動してください。"
 
 
-def probe(tool, seconds=LIMIT):
+def check_sandbox(binary, work, env, seconds):
+    # Exercise Codex's own sandbox before anyone spends a model request.
+    token = secrets.token_hex(12).encode()
+    (work / "probe.txt").write_bytes(token)
+    proc = subprocess.run(
+        ["/usr/bin/timeout", "-k", "2s", str(seconds), binary, "sandbox", "--",
+         "/bin/cat", "probe.txt"],
+        cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+    )
+    if proc.returncode == 0 and proc.stdout == token:
+        return True, "コマンドでファイルを読み取れました。"
+    err = proc.stderr.lower()
+    if proc.returncode in (124, 137):
+        return False, "時間切れです。"
+    if b"mount isolation" in err:
+        return False, "マウントを隔離できません。"
+    if any(s in err for s in (b"bwrap", b"namespace", b"landlock", b"operation not permitted")):
+        return False, "OS がサンドボックスの起動を制限しています。"
+    return False, f"コマンドで読み取れません（終了コード {proc.returncode}）。"
+
+
+def probe(tool, seconds=LIMIT, *, sandbox=False):
     path = f"{Path.home()}/.local/bin:/usr/local/bin:/usr/bin:/bin"
     binary = shutil.which(tool, path=path)
     if not binary:
         return False, f"未導入。Termux で aurora dev install {tool} を実行してください。"
-    with tempfile.TemporaryDirectory(prefix="aurora-check-") as home:
+    # Codex refuses to create its helper links under /tmp.
+    with tempfile.TemporaryDirectory(prefix=".aurora-check-", dir=Path.home()) as home:
         work = Path(home) / "project"
         work.mkdir()
         (Path(home) / ".codex").mkdir(mode=0o700)
         (Path(home) / ".claude").mkdir(mode=0o700)
         env = dict(HOME=home, PATH=path, PWD=str(work), LANG="C.UTF-8", SHELL="/bin/bash",
-                   TERM="xterm-256color", COLORTERM="truecolor", TMPDIR=home,
+                   TERM="xterm-256color", COLORTERM="truecolor",
                    CODEX_HOME=f"{home}/.codex", CLAUDE_CONFIG_DIR=f"{home}/.claude",
                    DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        if sandbox:
+            return check_sandbox(binary, work, env, seconds)
         master, slave = pty.openpty()
         child = None
         try:
@@ -131,6 +156,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", nargs="?", choices=("claude", "codex"))
     selected = parser.parse_args().tool
+    print(f"Debian  {os.uname().machine}  page={os.sysconf('SC_PAGESIZE')}", flush=True)
     success = True
     for tool in ([selected] if selected else ("claude", "codex")):
         try:
@@ -139,6 +165,16 @@ def main():
             ok, detail = False, f"端末を検査できません（{type(exc).__name__}）"
         print(f"{tool}  {'OK' if ok else 'NG'}  {detail}", flush=True)
         success &= ok
+        if tool == "codex" and ok:
+            try:
+                readable, note = probe("codex", seconds=12, sandbox=True)
+            except (OSError, subprocess.SubprocessError) as exc:
+                readable, note = False, f"検査できません（{type(exc).__name__}）。"
+            print(f"codex sandbox  {'OK' if readable else 'NG'}  {note}", flush=True)
+            if not readable:
+                print("Codex のコマンド実行は未確認です。aurora help dev を参照してください。")
+                if success:
+                    return 3
     return 0 if success else 1
 
 

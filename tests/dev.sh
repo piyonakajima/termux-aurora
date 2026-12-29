@@ -59,6 +59,11 @@ fails install '@other/tool'
 fails install claude codex
 fails 'cmux; echo invalid'
 fails codex --version
+for sub in verify live; do
+    fails "$sub" --yes
+    fails "$sub" cmux
+    fails "$sub" claude codex
+done
 [[ ! -e $TRACE ]]
 FAIL=codex fails install
 [[ $(<"$TRACE") == $'@anthropic-ai/claude-code\n@openai/codex\ncmux' ]]

@@ -43,6 +43,28 @@ sleep 10
         self.cli("claude", "echo 'Dark mode and Light mode'; sleep 8")
         self.assertEqual(probe("claude", seconds=2), (True, "テーマ選択"))
 
+    def test_codex_sandbox_must_read_file_without_login(self):
+        self.cli("codex", """
+[[ $* == 'sandbox -- /bin/cat probe.txt' && ! -v OPENAI_API_KEY ]]
+[[ ! -e "$HOME/.codex/auth.json" ]]
+shift 2
+exec "$@"
+""")
+        self.assertTrue(probe("codex", sandbox=True)[0])
+        self.assertFalse(list(self.home.glob(".aurora-check-*")))
+        for source in ("echo OK", "echo 'bwrap: private' >&2; exit 1"):
+            self.cli("codex", source)
+            ok, detail = probe("codex", sandbox=True)
+            self.assertFalse(ok)
+            self.assertNotIn("private", detail)
+
+    def test_connection_failure(self):
+        self.cli("claude", "echo 'Unable to connect to private'; exit 1")
+        ok, detail = probe("claude", seconds=2)
+        self.assertFalse(ok)
+        self.assertIn("接続", detail)
+        self.assertNotIn("private", detail)
+
     def test_banner_crash_and_stall_do_not_pass(self):
         self.assertIsNone(screen("claude", b"Welcome to Claude Code v1.0"))
         self.assertIsNone(screen("codex", b"OpenAI Codex ready"))

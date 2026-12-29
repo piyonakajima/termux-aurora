@@ -10,7 +10,8 @@ usage() {
 aurora-dev [tmux]                          開発用の tmux に接続
 aurora-dev install [claude|codex|cmux]     省略時は 3 つをインストール
 aurora-dev doctor                          インストール状態を確認
-aurora-dev verify                          Claude Code と Codex の初期画面を検査
+aurora-dev verify [claude|codex]           初期画面を検査
+aurora-dev live [claude|codex]             ファイル読み取りを試す（利用枠を消費）
 aurora-dev claude|codex|cmux               現在のディレクトリで起動
 HELP
 }
@@ -79,7 +80,14 @@ workspace() {
     exec tmux attach-session -t 'aurora'
 }
 
-if (( $# > 1 )) && [[ $1 != install || $# != 2 ]]; then usage >&2; exit 2; fi
+if (( $# > 1 )); then
+    (( $# == 2 )) || { usage >&2; exit 2; }
+    case $1 in
+        install) ;;
+        verify|live) [[ $2 == claude || $2 == codex ]] || { usage >&2; exit 2; } ;;
+        *) usage >&2; exit 2 ;;
+    esac
+fi
 case ${1-tmux} in
     tmux) workspace ;;
     claude|codex|cmux)
@@ -97,8 +105,12 @@ case ${1-tmux} in
         for name in "${tools[@]}"; do install_one "$name" || result=$?; done
         exit "$result"
         ;;
-    verify)
-        exec /usr/bin/python3 -I /opt/aurora/agent_probe.py
+    verify|live)
+        (( EUID != 0 )) || { echo 'Debian の一般ユーザーで実行してください。' >&2; exit 1; }
+        script=agent_probe.py
+        [[ $1 != live ]] || script=agent_live.py
+        shift
+        exec /usr/bin/python3 -I "/opt/aurora/$script" "$@"
         ;;
     doctor)
         cd /

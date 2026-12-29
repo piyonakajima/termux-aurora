@@ -25,30 +25,31 @@ run_guest() {
     runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
         timeout -k 5s "$1" /usr/local/bin/proot -r / -w /home/aurora "${@:2}"
 }
-install -Dm644 /src/desktop/agent_probe.py /opt/aurora/agent_probe.py
+install -Dm644 -t /opt/aurora /src/desktop/agent_{probe,live}.py
 getconf PAGESIZE
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
 bash /src/desktop/dev-deps.sh
 run_guest 220s /usr/local/bin/aurora-dev install
 run_guest 75s /usr/local/bin/aurora-dev doctor
-if ! run_guest 80s /usr/local/bin/aurora-dev verify; then
-    # Only this disposable CI container gets terminal diagnostics. No user
-    # account, home, repository or credentials are passed to the CLI.
-    run_guest 35s /usr/bin/python3 -I - <<'PY'
-import re
-import sys
-sys.path.insert(0, '/opt/aurora')
-import agent_probe
-last = b''
-detect = agent_probe.screen
-def capture(tool, data):
-    global last
-    last = data
-    return detect(tool, data)
-agent_probe.screen = capture
-if not agent_probe.probe('claude')[0]:
-    text = agent_probe.ANSI.sub(b'', last).decode(errors="replace")
-    print(re.sub(r'https?://\S+|[\w-]{24,}', '[omitted]', text)[-1200:].encode('ascii','ignore'))
-PY
-    exit 1
+# Validate the installed clients' actual flags without starting a model request.
+run_guest 30s /bin/bash -ec '
+    export PATH=$HOME/.local/bin:$PATH
+    claude --help > claude-help
+    codex exec --help > codex-help
+    for opt in --restricted --tools --output-format --no-session-persistence --max-turns; do
+        grep -q -- "$opt" claude-help || { echo "Claude missing $opt"; exit 1; }
+    done
+    for opt in --ephemeral --ignore-user-config --skip-git-repo-check --sandbox --output-last-message; do
+        grep -q -- "$opt" codex-help || { echo "Codex missing $opt"; exit 1; }
+    done
+'
+# Never accept a crash or partial startup. A nested namespace refusal is
+# reported explicitly in the Docker job, with no relaxation of the sandbox.
+status=0
+run_guest 80s /usr/local/bin/aurora-dev verify >check.log || status=$?
+cat check.log
+if [[ $status == 3 ]] && grep -Eq '^codex sandbox  NG  (OS が|マウントを)' check.log; then
+    echo "::warning::Both interactive clients opened. Codex could not start its command sandbox inside Docker. Check the phone separately."
+else
+    exit "$status"
 fi
