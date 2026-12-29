@@ -4,17 +4,27 @@ import datetime
 import faulthandler
 from functools import partial
 import os
+import signal
 import sys
 import time
 
-if __name__ == "__main__":
-    # Print the Python call site of a stalled boot, without dumping app data.
-    faulthandler.dump_traceback_later(25)
-
 from model import APPS, BASE, BY_ICON, CONFIG, FOLDERS, HOME, WALLS
 from model import app_for, dock_metrics, wallpaper
+from startup import notify_ready
+
+if __name__ == "__main__":
+    # Gdk.init_check runs inside the import and can block in native code.
+    # The default SIGALRM action works even when Python cannot run handlers.
+    signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    signal.alarm(15)
 from ui import Gdk, GLib, Gtk, Pango, Picker, message, panel, reserve, select_menu
 from ui import dock_glass, style, svg, tile
+if __name__ == "__main__":
+    signal.alarm(0)
+    if Gdk.Display.get_default() is None:
+        sys.exit(75)
+    # Later diagnostics are informational only. Never time-limit a live desktop.
+    faulthandler.dump_traceback_later(25)
 from browser import Browsers
 from controls import Controls
 from layout import StableSize, profile
@@ -545,12 +555,7 @@ def ready():
     Gdk.Display.get_default().sync()
     faulthandler.cancel_dump_traceback_later()
     print("[4/4] デスクトップを作成しました。Termux:X11 を開いてください。", flush=True)
-    directory = os.environ.pop("AURORA_READY_DIR", None)
-    if directory:
-        try:
-            os.mkdir(os.path.join(directory, "ready"), 0o700)
-        except OSError:
-            print("自動切り替えを通知できません。手動で Termux:X11 を開いてください。", flush=True)
+    notify_ready()
     return False
 
 

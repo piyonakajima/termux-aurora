@@ -18,6 +18,30 @@ elif [[ ${1:-} == hidpi ]]; then
     mkfifo "$AURORA_ANDROID"
     exec 6<>"$AURORA_ANDROID"
     geometry=2048x1800
+elif [[ ${1:-} == stalled-wm ]]; then
+    export DISPLAY=:96 AURORA_LITE=1 AURORA_DPI=144
+    geometry=1080x2400
+    # Simulate a live Xfwm process that never registers with X11.
+    stub=$(mktemp -d)
+    printf '#!/bin/sh\nexec sleep 60\n' >"$stub/xfwm4"
+    chmod +x "$stub/xfwm4"
+    export PATH="$stub:$PATH"
+elif [[ ${1:-} == stalled-gdk ]]; then
+    export DISPLAY=:97 AURORA_LITE=1 AURORA_DPI=144
+    geometry=1080x2208
+    # Only stall the regular shell's Gdk import. Keep real Xfwm and X11.
+    export PYTHONPATH
+    PYTHONPATH=$(mktemp -d)
+    cat >"$PYTHONPATH/sitecustomize.py" <<'PY'
+import os, sys, time
+if sys.argv[0] == '/opt/aurora/shell.py':
+    class Stall:
+        def find_spec(self, fullname, path, target=None):
+            if fullname == 'gi.overrides.Gdk':
+                print('Test GDK_GL=' + os.getenv('GDK_GL', ''), flush=True)
+                time.sleep(60)
+    sys.meta_path.insert(0, Stall())
+PY
 fi
 cd "$HOME"
 mkdir -p "$HOME/.screens"
@@ -65,6 +89,27 @@ if [[ -n ${AURORA_READY_DIR:-} ]]; then
     rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
 fi
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == stalled-* ]]; then
+    log=.screens/"$geometry".log
+    if [[ $1 == stalled-wm ]]; then
+        grep -F 'Xfwm の起動を確認できません' "$log"
+        if grep -Fq 'GTK を読み込みます' "$log"; then exit 1; fi
+    else
+        grep -F 'Test GDK_GL=disable' "$log"
+        grep -F 'GTK の画面接続が 15 秒以内に完了しませんでした' "$log"
+    fi
+    [[ $(grep -Fc '[4/4]' "$log") == 1 ]]
+    grep -F '[4/4] セーフモード' "$log"
+    xrdb -query | grep -E '^Xft.dpi:[[:space:]]+144$'
+    wm=$(xprop -root _NET_SUPPORTING_WM_CHECK | awk '{print $NF}')
+    xprop -id "$wm" _NET_WM_NAME | grep -i openbox
+    if grep -Eq 'Traceback|Exception in Tkinter' "$log"; then exit 1; fi
+    scrot -o ".screens/$1.png"
+    exit 0
+fi
+if [[ ${AURORA_SAFE:-0} != 1 ]]; then
+    grep -F '[4/4] デスクトップ' .screens/"$geometry".log
+fi
 if [[ ${1:-} == fold ]]; then
     # Exercise native pixel densities in a single session. These are sample
     # viewports; Xvfb has no access to Android or a particular hinge sensor.

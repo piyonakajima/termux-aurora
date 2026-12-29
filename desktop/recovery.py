@@ -13,6 +13,7 @@ from model import APPS, BASE, BY_ICON, CONFIG, app_for, dock_metrics, results, w
 from layout import StableSize, profile
 from browser import Browsers
 from popover import show_menu
+from startup import notify_ready
 
 FONT = "Noto Sans CJK JP"
 DPI = int(os.getenv("AURORA_DPI", "110"))
@@ -238,6 +239,7 @@ class Desktop:
             self.workarea(dh + 18)
         if not hasattr(self, "wall"):
             print("[4/4] セーフモードの画面を作成しました。Termux:X11 を開いてください。", flush=True)
+            notify_ready()
         print(f"X11   {self.w} × {self.h}", flush=True)
         self.paint_timer = self.root.after(120, self.paint)
 

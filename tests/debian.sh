@@ -14,3 +14,5 @@ runuser -u aurora -- bash /src/tests/x11.sh small
 runuser -u aurora -- bash /src/tests/x11.sh hidpi
 runuser -u aurora -- bash /src/tests/x11.sh safe
 runuser -u aurora -- bash /src/tests/x11.sh fold
+runuser -u aurora -- bash /src/tests/x11.sh stalled-wm
+runuser -u aurora -- bash /src/tests/x11.sh stalled-gdk

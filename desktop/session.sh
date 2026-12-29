@@ -11,6 +11,18 @@ cleanup() {
     done
 }
 trap cleanup EXIT
+# Exit 75 asks start.sh for a single Openbox/Tk attempt after cleanup.
+recover() {
+    echo "$1" >&2
+    cleanup
+    # Give our own WM time to release SubstructureRedirect before starting Openbox.
+    for _ in {1..20}; do
+        kill -0 "$wm" 2>/dev/null || break
+        sleep .1
+    done
+    trap - EXIT
+    exit 75
+}
 if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     manager=Openbox
     echo '[2/4] X11 に接続しました。Openbox を起動します。'
@@ -33,19 +45,29 @@ else
             echo "DPI の設定を反映できませんでした。保存済みの設定で続けます。" >&2
     ) &
     compositor=on
-    [[ ${AURORA_LITE:-0} != 1 ]] || compositor=off
+    if [[ ${AURORA_LITE:-0} == 1 ]]; then
+        compositor=off
+        # Xfwm and GTK probe GLX even with the compositor switched off.
+        export GDK_GL=disable
+    fi
     xfsettingsd --disable-wm-check &
     settings=$!
     xfwm4 --compositor="$compositor" --vblank=off &
     wm=$!
 fi
 # Bound the entire check, including slow process creation in PRoot.
-if ! timeout -k 1s 12s bash -c '
+check=0
+timeout -k 1s 12s bash -c '
     until xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "0x"; do
         kill -0 "$1" 2>/dev/null || exit 1
         sleep .4
     done
-' _ "$wm"; then
+' _ "$wm" || check=$?
+if (( check )); then
+    case $check in 129|130|143) exit "$check" ;; esac
+    if [[ $manager == Xfwm ]]; then
+        recover 'Xfwm の起動を確認できません。'
+    fi
     kill -0 "$wm" 2>/dev/null || { echo "$manager が終了しました。" >&2; exit 1; }
     echo "$manager の起動を確認できません。デスクトップの起動を続けます。" >&2
 fi
@@ -59,4 +81,11 @@ if command -v fcitx5 >/dev/null && [[ -f "$HOME/.config/aurora/ime" ]]; then
     fcitx5 -d
 fi
 echo '[3/4] GTK を読み込みます。'
-python3 -u /opt/aurora/shell.py
+status=0
+python3 -u /opt/aurora/shell.py || status=$?
+if (( status == 128 + 14 )); then
+    recover 'GTK の画面接続が 15 秒以内に完了しませんでした。'
+elif (( status == 75 )); then
+    recover 'GTK から X11 に接続できません。'
+fi
+exit "$status"

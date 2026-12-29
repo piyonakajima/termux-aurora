@@ -73,12 +73,14 @@ If the desktop looks blurry after unfolding, log out and try `aurora --safe --hi
 
 | Symptom | Restart from Termux with |
 | --- | --- |
-| Slow rendering | `aurora --lite` to disable transparency and Dock magnification |
+| Slow rendering | `aurora --lite` to skip GTK 3 OpenGL initialization, transparency and Dock magnification |
 | Small text | `aurora --dpi 144` to enlarge text without changing resolution. Valid values range from 90 to 192 |
 | Switch apps manually | `aurora --manual` keeps Termux visible. Open Termux:X11 when you see `[4/4]` |
 | Startup stalls at `[3/4]` | `aurora --safe` starts a smaller desktop using Tk and Openbox. Wait for `[4/4]` in Termux |
 | Black screen with a cursor after `[4/4]` | `aurora --legacy` |
 | Red and blue swapped | `aurora --bgra` |
+
+If Xfwm does not register within 12 seconds or the GTK import takes longer than 15 seconds, Aurora tries Openbox and Tk once. This preserves the current X11 server and DPI. An explicit `--safe` launch also enables legacy drawing and manual app switching. Neither choice changes the default desktop for the next launch.
 
 You can combine flags, for example `aurora --lite --dpi 120`. If you only see a cursor, swipe in from the left edge in Termux, tap **New session** and run `aurora doctor`. It checks whether X11 can see the menu bar and Dock. The original session stays occupied while Aurora runs. If you cannot log out through the menu, pressing Ctrl + C in that original session can end the desktop and discard unsaved work.
 
