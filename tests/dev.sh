@@ -33,7 +33,11 @@ MOCK
 cat >"$HOME/cli" <<'MOCK'
 #!/bin/bash
 if [[ ${1:-} == --version && $PWD == / ]]; then echo "v1.2.3 PRIVATE"; exit; fi
-[[ $# == 0 ]] || exit 5
+if [[ ${0##*/} == codex ]]; then
+    [[ $# == 1 && $1 == --no-daemon ]] || exit 5
+else
+    [[ $# == 0 ]] || exit 5
+fi
 echo "${0##*/} $PWD" >>"$TRACE"
 MOCK
 cat >"$tmp/bin/tmux" <<'MOCK'

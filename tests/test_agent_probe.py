@@ -27,6 +27,7 @@ class TestProbe(unittest.TestCase):
 
     def test_interactive_uses_private_home_and_answers_cursor_queries(self):
         self.cli("codex", r'''
+[[ $# == 1 && $1 == --no-daemon ]]
 [[ -t 0 && -t 1 && -t 2 && $PWD == "$HOME/project" && -d $CODEX_HOME ]]
 [[ ! -v DISPLAY && ! -v OPENAI_API_KEY && ! -v ANTHROPIC_API_KEY && ! -v AURORA_ANDROID ]]
 stty raw -echo

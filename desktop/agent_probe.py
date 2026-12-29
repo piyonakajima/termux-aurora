@@ -123,17 +123,18 @@ def probe(tool, seconds=LIMIT, *, sandbox=False):
                    DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
         if sandbox:
             return check_sandbox(binary, work, env, seconds)
+        command = [binary, "--no-daemon"] if tool == "codex" else [binary]
         master, slave = pty.openpty()
         child = None
         try:
             termios.tcsetwinsize(slave, (36, 110))
             options = dict(cwd=work, env=env, stdin=slave, stdout=slave, stderr=slave)
             try:
-                child = subprocess.Popen([binary], **options, start_new_session=True,
+                child = subprocess.Popen(command, **options, start_new_session=True,
                                          preexec_fn=controlling_tty)
             except PermissionError:
                 # PRoot may prohibit setsid. Keep cleanup confined to our group.
-                child = subprocess.Popen([binary], **options, process_group=0)
+                child = subprocess.Popen(command, **options, process_group=0)
             os.close(slave)
             slave = None
             return check_terminal(master, child, tool, seconds)

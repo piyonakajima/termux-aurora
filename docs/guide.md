@@ -212,6 +212,36 @@ tmux をタップし、`Ctrl+B` を押して離した後に `%` で左右、`"` 
 
 cmux は Linux 向けのターミナル版です。`Ctrl+B` に続けて `t` でタブ、`W` でワークスペースを作れます。通常起動の cmux では `Ctrl+B` の後の `d` が終了操作になるので注意してください。
 
+### Fold での動作確認
+
+インストール後に Termux で実行します。デスクトップは閉じたままで構いません。
+
+```bash
+aurora dev verify
+```
+
+一時的なホームと仮想端末で、初回起動の画面まで進むか確認します。起動時に通信する場合がありますが、ログインやモデルへの依頼は行いません。普段のログイン状態にかかわらず、テーマやログイン方法の選択画面が出れば正常です。
+
+| 表示 | 確認できたこと |
+| --- | --- |
+| `Debian  aarch64` | PRoot が Debian を起動しました。`page` はメモリのページサイズです。 |
+| `claude  OK` と `codex  OK` | 両方の初期画面を確認しました。 |
+| `codex sandbox  OK` | Codex の保護機能を有効にしたまま、コマンドで一時ファイルを読み取れました。 |
+
+`codex sandbox  NG` だけが出たときは終了コード 3 です。Termux で `aurora dev install codex` を実行してから `aurora dev verify codex` で再確認します。Android の制限でマウントの隔離ができない場合があります。保護を解除せず、必要なら SSH で自分の Linux 開発機に接続してください。
+
+「AI 開発」と `aurora dev codex` は、共有バックグラウンドサーバーを使わずに `codex --no-daemon` を起動します。古い Codex でこのオプションが認識されない場合は `aurora dev install codex` で更新します。
+
+次に `aurora dev claude` と `aurora dev codex` を一つずつ起動します。それぞれログイン後に `/exit` で Termux に戻ります。両方のアカウントで実際に読み取りを試す場合だけ、次を実行してください。
+
+```bash
+aurora dev live
+```
+
+`y` と入力すると利用枠を消費し、料金が発生する場合があります。Aurora はツールごとに新しい一時フォルダを用意し、モデルに `probe.txt` を読ませます。ファイル内の乱数は質問文に含めません。返答が一致したときだけ `OK` を表示します。各ツールの制限時間は 120 秒です。編集や GitHub への書き込みは試しません。
+
+片方だけなら `aurora dev live claude` または `aurora dev live codex` を使います。Debian ユーザーのログインを使い、シェルの API キーは引き継ぎません。相談時は判定行だけ共有し、ログイン画面は送らないでください。
+
 ### うまく動かないとき
 
 Termux の `aurora dev doctor` は CLI の起動とバージョンを確認します。個別導入で省略したツールも未導入と表示します。アカウントや推論はテストしません。画面を使わずに動かすときは Termux から `aurora dev tmux` 、`aurora dev claude` 、`aurora dev codex` 、`aurora dev cmux` を使えます。
@@ -224,7 +254,7 @@ Android の PRoot では Linux の名前空間やサンドボックスが使え�
 | --- | --- |
 | `127` または `command not found` | Termux なら `bash start.sh doctor` 、Debian の開発ツールなら `aurora-dev doctor` でインストール状態を調べます。 |
 | `137` | プロセスが強制終了されました。ほかのアプリを閉じて再試行し、Android の省電力設定を確認します。この数字だけでは原因は絞れません。 |
-| `139` や `signal 11` | `aurora shell` が開くか確認します。開かなければエージェントの導入前に、Termux で `aurora doctor` を実行して PRoot と Debian の状態を調べます。開く場合は該当ツールだけ `codex --version` などで切り分けます。 |
+| `135` や `139` 、`signal 11` | `aurora shell` が開かなければ、Aurora を閉じ、Termux で `pkg update && pkg install proot proot-distro` を実行して再確認します。シェルが開く場合は `exit` で戻り、`aurora dev verify claude` などで切り分けます。 |
 
 ## 日本語入力
 
@@ -268,7 +298,9 @@ exit
 
 `bash tests/start.sh` は仮想端末で番号メニューの全項目と管理外コマンドの起動拒否を検証します。`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
 
-[開発ツールのテスト](../tests/agents-smoke.sh) では Linux ARM64 で公開パッケージを取得して起動を確認します。Debian の PRoot で Bash が起動しなければ警告を出し、ネイティブでの検証結果だけを残します。[更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。いずれも Android 実機での試験は含みません。
+[開発ツールのテスト](../tests/agents-smoke.sh) は Linux ARM64 で PRoot 5.5.0 をビルドします。PRoot 内の一般ユーザーで Bash の起動、公開パッケージの導入、バージョン表示、Claude Code と Codex の初期画面を検査します。途中で失敗するとテストは通りません。Docker が Codex のサンドボックス起動を制限した場合は、コマンド実行の未確認を警告として記録します。スマホでは Termux が配布する PRoot を使います。Android 実機とログイン後の動作は [Fold での動作確認](#fold-での動作確認) で確かめます。
+
+[更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。
 
 [仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。
 

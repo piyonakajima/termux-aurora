@@ -34,9 +34,12 @@ run_guest 75s /usr/local/bin/aurora-dev doctor
 # Validate the installed clients' actual flags without starting a model request.
 run_guest 30s /bin/bash -ec '
     export PATH=$HOME/.local/bin:$PATH
-    claude --help > claude-help
+    # --max-turns is accepted in print mode but hidden from the help text.
+    claude -p --max-turns 3 --help > claude-help
+    codex --help > codex-interactive
+    grep -q -- "--no-daemon" codex-interactive
     codex exec --help > codex-help
-    for opt in --restricted --tools --output-format --no-session-persistence --max-turns; do
+    for opt in --restricted --tools --output-format --no-session-persistence; do
         grep -q -- "$opt" claude-help || { echo "Claude missing $opt"; exit 1; }
     done
     for opt in --ephemeral --ignore-user-config --skip-git-repo-check --sandbox --output-last-message; do

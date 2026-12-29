@@ -78,7 +78,9 @@ aurora dev install && aurora dev
 
 To install one package, append `claude`, `codex` or `cmux` to `aurora dev install`. CLI packages install under the Debian user's `~/.local`. Open Termux:X11 after `[4/4]`. Select a project folder under `~/Projects` and tap a tool to sign in. Both desktops also offer **AI 開発** in the mountain menu. Tapping tmux reconnects to the current Aurora session while it remains alive.
 
-Use `aurora dev doctor` to check CLI versions. Android PRoot may restrict sandboxed commands even when the version check passes. Aurora preserves tool permissions and does not sign in for you.
+Use `aurora dev doctor` to check CLI versions. Run `aurora dev verify` in Termux to open both CLIs in temporary terminals and test a local file read with `codex sandbox`. Startup can require internet access. This check needs no login and sends no prompts. An exit code of 3 means both requested screens opened but the sandbox read failed. Keep the sandbox enabled. Android may limit command execution under PRoot.
+
+After signing in to each CLI, `aurora dev live` asks the models to read separate random values from temporary files and compares their answers. Entering `y` starts real requests that may consume quota or incur charges. Append `claude` or `codex` to either command to check only that tool. Never post login links or credentials.
 
 ## Display options
 

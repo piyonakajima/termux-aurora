@@ -92,6 +92,9 @@ case ${1-tmux} in
     tmux) workspace ;;
     claude|codex|cmux)
         type -P "$1" >/dev/null || { missing "$1"; exit 127; }
+        # Keep the interactive session inside this PRoot lifetime. A shared
+        # app server may fail to create its socket or outlive the terminal.
+        if [[ $1 == codex ]]; then exec codex --no-daemon; fi
         exec "$1"
         ;;
     install)
