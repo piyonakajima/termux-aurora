@@ -5,7 +5,7 @@
   <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
   <placement><policy>Smart</policy><center>yes</center></placement>
   <theme>
-    <name>Clearlooks</name>
+    <name>Aurora</name>
     <titleLayout>CIML</titleLayout>
     <animateIconify>no</animateIconify>
     <font place="ActiveWindow"><name>sans</name><size>11</size><weight>bold</weight></font>

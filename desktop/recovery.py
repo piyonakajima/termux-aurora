@@ -9,6 +9,8 @@ import tkinter as tk
 from tkinter import messagebox
 
 from model import APPS, BASE, BY_ICON, CONFIG, dock_metrics, results, wallpaper
+from browser import Browsers
+from popover import show_menu
 
 FONT = "Noto Sans CJK JP"
 DPI = int(os.getenv("AURORA_DPI", "110"))
@@ -41,6 +43,17 @@ class Desktop:
     def __init__(self):
         self.root = tk.Tk(className="Aurora")
         self.children = []
+        self.menu = None
+        self.bubble = None
+        self.notice_timer = None
+        self.paint_timer = None
+        self.screen = None
+        try:
+            from xscreen import Screen
+            self.screen = Screen()
+        except Exception as exc:
+            print(f"X11 の画面サイズを直接取得できません。{exc}")
+        self.browsers = Browsers(self)
         self.picker = None
         self.date = None
         self.dimensions = None
@@ -51,10 +64,13 @@ class Desktop:
         self.dock = self.panel("dock", "#a8b4df")
         self.bar.bind("<Button-1>", self.bar_click)
         self.dock.bind("<Button-1>", self.dock_click)
+        self.dock.bind("<Button-3>", self.dock_click)
         self.root.bind_all("<Control-Alt-t>", lambda e: self.launch(BY_ICON["terminal"]))
         self.root.bind_all("<Control-Alt-space>", lambda e: self.search())
         self.root.after(1, self.tick)
         self.root.mainloop()
+        if self.screen:
+            self.screen.connection.close()
 
     def panel(self, name, color):
         window = self.root if name == "desktop" else tk.Toplevel(self.root)
@@ -68,25 +84,76 @@ class Desktop:
     def tick(self):
         self.children = [p for p in self.children if p.poll() is None]
         now = datetime.now()
-        dims = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        dims = self.dimensions_now()
         if self.dimensions != dims or self.date != now.date():
             self.dimensions, self.date = dims, now.date()
             self.layout()
         prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.w >= 505 else ""
         self.bar.itemconfigure("clock", text=prefix + now.strftime("%H:%M"))
-        self.root.after(1500, self.tick)
+        self.root.after(850, self.tick)
+
+    def dimensions_now(self):
+        if self.screen:
+            return self.screen.size()
+        return self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+
+    def fit_screen(self):
+        self.dimensions = self.dimensions_now()
+        self.layout()
+        self.notice(f"現在の X11 画面   {self.w} × {self.h}")
+
+    def notice(self, text, ms=3200):
+        if self.notice_timer:
+            self.root.after_cancel(self.notice_timer)
+            self.notice_timer = None
+        if self.bubble:
+            self.bubble.destroy()
+            self.bubble = None
+        if text:
+            win = self.bubble = tk.Toplevel(self.root)
+            win.withdraw()
+            win.overrideredirect(True)
+            win.title("Aurora Status")
+            label = tk.Label(win, text=text, bg="#222441", fg="white", font=(FONT,-14),
+                             padx=18, pady=10, wraplength=max(220, self.w-64))
+            label.pack()
+            label.bind("<Button-1>", lambda _: self.notice(""))
+            win.update_idletasks()
+            left = max(0, (self.w - win.winfo_reqwidth()) // 2)
+            top = max(36, self.regions[-1][2] - win.winfo_reqheight() - 12)
+            win.geometry(f"+{left}+{top}")
+            win.deiconify()
+            win.lift()
+            self.notice_timer = self.root.after(ms, self.notice, "")
 
     def layout(self):
+        if self.menu:
+            self.menu.close()
+        if self.paint_timer:
+            self.root.after_cancel(self.paint_timer)
         self.w, self.h = self.dimensions
+        if self.picker and self.picker.winfo_exists():
+            self.picker.destroy()
         self.size, self.cell, dw, dh = dock_metrics(self.w, self.h, DPI, self.compact)
         dx, dy = (self.w - dw) // 2, self.h - dh - 12
         self.regions = [(self.back, 0, 0, self.w, self.h),
                         (self.bar, 0, 0, self.w, 34), (self.dock, dx, dy, dw, dh)]
         for canvas, x, y, width, height in self.regions:
             canvas.delete("all")
+            canvas.master.maxsize(self.w, self.h)
             canvas.master.geometry(f"{width}x{height}+{x}+{y}")
         self.bar.create_text(48, 17, anchor="w", text="Aurora", fill="white", font=(FONT, -15, "bold"))
-        self.bar.create_text(self.w - 14, 17, anchor="e", tags="clock", fill="white", font=(FONT, -14))
+        self.bar.create_text(self.w - 14, 17, anchor="e", text=datetime.now().strftime("%H:%M"),
+                             tags="clock", fill="white", font=(FONT, -14))
+        self.shortcuts = []
+        x = 126
+        for label, key in [("ファイル", "files"), ("ブラウザ", "browser"), ("ターミナル", "terminal")]:
+            width = len(label) * 15 + 24
+            if x + width >= self.w - 225:
+                break
+            self.bar.create_text(x + width//2, 17, text=label, fill="white", font=(FONT, -14))
+            self.shortcuts.append((x, x + width, BY_ICON[key]))
+            x += width
         self.find_x = self.w - (198 if self.w >= 505 else 104)
         self.icons = [(self.bar, 23, 17, "home", 22, "△"),
                       (self.bar, self.find_x, 17, "find", 18, "検索"),
@@ -100,10 +167,13 @@ class Desktop:
         for canvas, x, y, name, size, text in self.icons:
             canvas.create_text(x, y, text=text, tags=name, font=(FONT, -13), fill="white")
         self.root.update_idletasks()
-        print("[4/4] セーフモードの画面を作成しました。Termux:X11 を開いてください。", flush=True)
-        self.root.after(80, self.paint)
+        if not hasattr(self, "wall"):
+            print("[4/4] セーフモードの画面を作成しました。Termux:X11 を開いてください。", flush=True)
+        print(f"X11   {self.w} × {self.h}", flush=True)
+        self.paint_timer = self.root.after(120, self.paint)
 
     def paint(self):
+        self.paint_timer = None
         _, x, y, w, h = self.regions[-1]
         try:
             # Composite glass against the wallpaper, even without a compositor.
@@ -127,22 +197,18 @@ class Desktop:
             print(f"画像を読み込めませんでした。簡易表示で続けます。{exc}", flush=True)
 
     def bar_click(self, event):
+        closing = self.menu is not None
+        if closing:
+            self.menu.close()
+        for left, right, app in self.shortcuts:
+            if left <= event.x < right:
+                return self.launch(app)
         if abs(event.x - self.find_x) <= 19:
             return self.search()
         if event.x > self.find_x + 58:
             return self.launch(BY_ICON["calendar"])
-        if hasattr(self, "menu"):
-            self.menu.destroy()
-        menu = self.menu = tk.Menu(self.bar, tearoff=False, font=(FONT, -15))
-        menu.add_command(label="アプリを検索", command=self.search)
-        menu.add_command(label="ターミナル", command=lambda: self.launch(BY_ICON["terminal"]))
-        menu.add_command(label="昼の壁紙" if self.night else "夜の壁紙", command=self.toggle)
-        menu.add_separator()
-        menu.add_command(label="ログアウト…", command=self.logout)
-        try:
-            menu.tk_popup(event.x_root, 34)
-        finally:
-            menu.grab_release()
+        if not closing and (event.x < 126 or abs(event.x - self.find_x - 39) < 20):
+            show_menu(self, tile, x=8 if event.x < 126 else self.w - 300)
 
     def toggle(self):
         self.night = not self.night
@@ -151,9 +217,15 @@ class Desktop:
     def dock_click(self, event):
         for canvas, x, _, key, _, _ in self.icons:
             if canvas == self.dock and abs(event.x - x) <= self.cell // 2:
+                if self.menu:
+                    self.menu.close()
+                if key == "browser" and event.num == 3:
+                    return self.browsers.open(True)
                 return self.launch(BY_ICON[key])
 
     def launch(self, app):
+        if app.icon == "browser":
+            return self.browsers.open()
         if app.icon == "search":
             return self.search()
         if app.icon == "calendar":

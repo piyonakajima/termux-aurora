@@ -34,6 +34,34 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xprop -id "$wm" _NET_WM_NAME | grep -i openbox
     scrot -o .screens/safe.png
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')"
+    # Keep the session running across a fold and an unfold.
+    geometry_check() {
+        local want=$1 win=$2 width
+        for _ in {1..50}; do
+            width=$(xdotool getwindowgeometry --shell "$win" | sed -n 's/^WIDTH=//p')
+            if [[ $width == "$want" ]]; then return; fi
+            sleep .15
+        done
+        echo "Width $width, expected $want" >&2
+        return 1
+    }
+    bar=$(wait_window '^Aurora bar$')
+    desktop=$(wait_window '^Aurora desktop$')
+    xrandr --fb 662x800 --output screen --off
+    geometry_check 662 "$bar"
+    geometry_check 662 "$desktop"
+    xrandr --fb 1280x800 --output screen --mode 1280x800
+    geometry_check 1280 "$bar"
+    geometry_check 1280 "$desktop"
+    sleep .6
+    xdotool mousemove 23 17 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 130 198
+    sleep .35
+    scrot -o .screens/menu.png
+    xdotool mousemove 120 298 click 1
+    wait_window '^Aurora Status$'
+    sleep .6
     xdotool mousemove 412 744 click 1
     wait_window '^Aurora Search$'
     sleep .3
@@ -43,6 +71,18 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     timeout 15 xdotool search --sync --onlyvisible --class '^XTerm$'
     sleep .5
     scrot -o .screens/safe-terminal.png
+    # Tap the browser with the menu open. Neither the menu nor a grab may swallow it.
+    xdotool mousemove 23 17 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 486 744 click 1
+    wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
+    sleep 1
+    scrot -o .screens/firefox.png
+    xdotool mousemove 486 744 click 3
+    sleep 2
+    xwininfo -root -tree | grep -iE 'links|firefox'
+    scrot -o .screens/links.png
+    timeout 15 xdotool search --sync --onlyvisible --class 'links'
     kill -0 "$pid"
     if grep -Eq 'Traceback|画像を読み込めません|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0

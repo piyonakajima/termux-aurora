@@ -5,7 +5,7 @@ set -euo pipefail
 cp -R /src/desktop/. /mnt/
 echo aurora-termux-v1 >/etc/aurora-termux-v1
 bash /mnt/provision.sh
-apt-get install -y --no-install-recommends xvfb xdotool scrot
+apt-get install -y --no-install-recommends xvfb xdotool scrot x11-xserver-utils
 cd /src
 /usr/bin/python3 tests/check.py
 runuser -u aurora -- bash /src/tests/x11.sh

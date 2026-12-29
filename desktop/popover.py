@@ -1,0 +1,170 @@
+"""A keyboard- and touch-friendly menu for Aurora's Tk desktop."""
+from functools import lru_cache, partial
+import tkinter as tk
+
+from model import BY_ICON
+
+FONT = "Noto Sans CJK JP"
+INK = "#1e2333"
+
+
+@lru_cache(maxsize=2)
+def glass(width, height):
+    # Tk on X11 has no per-pixel window transparency. Composite the softly
+    # shaded panel over a matching slice of the wallpaper in the same canvas.
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    xml = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">
+      <defs>
+        <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="4"/>
+        </filter>
+        <linearGradient id="frost" x2=".25" y2="1">
+          <stop stop-color="#fcfdff"/><stop offset="1" stop-color="#ebeffb"/>
+        </linearGradient>
+      </defs>
+      <rect x="9" y="8" width="{width-18}" height="{height-16}" rx="15" fill="#101537"
+            opacity=".33" filter="url(#shadow)"/>
+      <rect x="8" y="4" width="{width-16}" height="{height-16}" rx="15" fill="url(#frost)"
+            fill-opacity=".95" stroke="#fff" stroke-opacity=".85"/>
+    </svg>"""
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.write(xml.encode())
+    loader.close()
+    return tk.PhotoImage(data=loader.get_pixbuf().save_to_bufferv("png", [], [])[1], format="png")
+
+
+class Menu:
+    def __init__(self, desktop, tile, x):
+        self.desktop = desktop
+        self.selected = None
+        self.items = []
+        self.images = []
+        self.window = win = tk.Toplevel(desktop.root)
+        win.withdraw()
+        win.title("Aurora Menu")
+        win.overrideredirect(True)
+        def launch(key):
+            return partial(desktop.launch, BY_ICON[key])
+
+        actions = [
+            ("search", "アプリを検索", desktop.search),
+            ("files", "ファイル", launch("files")),
+            ("browser", "Firefox", launch("browser")),
+            ("terminal", "ターミナル", launch("terminal")),
+            ("settings", "画面に合わせる", desktop.fit_screen),
+            ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
+            (None, "ログアウト…", desktop.logout),
+        ]
+        width = min(298, desktop.w - 4)
+        left = min(max(0, x - 8), desktop.w - width)
+        header = 54 if desktop.h >= 365 else 11
+        row = self.row = max(18, min(44, (desktop.h - header - 81) // len(actions)))
+        height = header + row * len(actions) + 43
+        win.geometry(f"{width}x{height}+{left}+34")
+        c = self.canvas = tk.Canvas(win, bg="#f4f6fc", highlightthickness=0, bd=0)
+        c.pack(fill="both", expand=True)
+        try:
+            if getattr(desktop, "wall", None):
+                c.create_image(-left, -34, image=desktop.wall, anchor="nw")
+            self.images.append(glass(width, height))
+            c.create_image(0, 0, anchor="nw", image=self.images[-1])
+        except Exception:
+            c.create_rectangle(8, 4, width - 8, height - 12, fill="#f4f6fc", width=0)
+        if header > 11:
+            c.create_oval(25, 15, 51, 41, fill="#4169e6", width=0)
+            self.picture(tile, "home", 19, 38, 28)
+            c.create_text(61, 28, text="Aurora", anchor="w", fill=INK, font=(FONT, -16, "bold"))
+            c.create_text(width - 26, 28, text="セーフモード", anchor="e", fill="#616983", font=(FONT, -12))
+        y = header
+        for i, (key, title, callback) in enumerate(actions):
+            if i in (0, 4, 6):
+                if i:
+                    y += 12
+                c.create_line(24, y - 6, width - 24, y - 6, fill="#cdd2e0")
+            center = y + row // 2
+            right, bottom = width - 14, y + row - 1
+            shade = c.create_polygon(
+                14, y+10, 14, y+1, 23, y+1, right-9, y+1, right, y+1,
+                right, y+10, right, bottom-9, right, bottom, right-9, bottom,
+                23, bottom, 14, bottom, 14, bottom-9,
+                smooth=True, fill="#1674ed", state="hidden")
+            if key:
+                self.picture(tile, key, min(26, row - 3), 38, center)
+            else:
+                c.create_oval(27, center - 11, 49, center + 11, fill="#ee5656", width=0)
+                c.create_arc(32, center - 6, 44, center + 6, start=125, extent=290,
+                             style="arc", width=2, outline="white")
+                c.create_line(38, center - 7, 38, center, width=2, fill="white")
+            label = c.create_text(61, center, text=title, anchor="w", fill=INK, font=(FONT, -min(15, row - 3)))
+            self.items.append((y, shade, label, callback))
+            y += row
+        c.bind("<Motion>", self.point)
+        c.bind("<Leave>", lambda _: self.highlight(None))
+        c.bind("<Button-1>", self.choose)
+        win.bind("<KeyPress>", self.key)
+        win.bind("<FocusOut>", lambda _: self.close())
+        win.deiconify()
+        win.lift()
+        win.after_idle(win.focus_force)
+
+    def picture(self, tile, name, size, x, y):
+        try:
+            self.images.append(tile(name, size))
+            self.canvas.create_image(x, y, image=self.images[-1])
+        except Exception:
+            pass  # The text actions still work if the image decoder is missing.
+
+    def point(self, event):
+        self.highlight(next((i for i, (y, *_) in enumerate(self.items)
+                             if y <= event.y < y + self.row), None))
+
+    def highlight(self, chosen):
+        if chosen == self.selected:
+            return
+        self.selected = chosen
+        for i, (_, shade, label, _) in enumerate(self.items):
+            self.canvas.itemconfigure(shade, state="normal" if i == chosen else "hidden")
+            self.canvas.itemconfigure(label, fill="white" if i == chosen else INK)
+
+    def choose(self, event=None):
+        if event:
+            self.point(event)
+        if self.selected is not None:
+            callback = self.items[self.selected][-1]
+            self.close()
+            callback()
+
+    def key(self, event):
+        key = event.keysym
+        if key == "Escape":
+            self.close()
+        elif key in ("Return", "KP_Enter", "space"):
+            self.choose()
+        elif key in ("Up", "Down", "Home", "End"):
+            n = len(self.items)
+            if self.selected is None or key in ("Home", "End"):
+                self.highlight(n - 1 if key in ("Up", "End") else 0)
+            else:
+                self.highlight((self.selected + (1 if key == "Down" else -1)) % n)
+
+    def close(self):
+        if self.desktop.menu is self:
+            self.desktop.menu = None
+        if self.window.winfo_exists():
+            self.window.destroy()
+
+
+def show_menu(desktop, tile, x=8):
+    if desktop.menu:
+        desktop.menu.close()
+    # A passive listener keeps the first click available to the Dock.
+    if not getattr(desktop, "_popover_bound", False):
+        def outside(event):
+            if desktop.menu and event.widget not in (desktop.bar, desktop.menu.canvas):
+                desktop.menu.close()
+        desktop.root.bind_all("<Button-1>", outside, add="+")
+        desktop._popover_bound = True
+    desktop.menu = Menu(desktop, tile, x)
+    return desktop.menu
