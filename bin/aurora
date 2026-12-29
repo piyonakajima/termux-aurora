@@ -10,6 +10,7 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [-
   --legacy   カーソルしか表示されない場合の互換描画
   --manual   Termux を手前に残し、起動後に手動で Termux:X11 を開く
   --safe     Openbox と Tk で起動（--manual と --legacy を含む）
+  --no-sysvipc  --safe 起動時に PRoot の共有メモリ補助機能を使わない（検査用）
   --hidpi    Termux:X11 の表示設定を native / nearest に保存し、標準 DPI を 144 に変更
   --android  セーフモードでコンパスと「ブラウザ」から Android 版 Chrome を開く
   --bgra     赤と青が入れ替わる場合の色補正
@@ -223,6 +224,7 @@ while (( $# )); do
         --android) android=1 ;;
         --manual) manual=1 ;;
         --safe) safe=1; manual=1; legacy=1 ;;
+        --no-sysvipc) no_sysvipc=1 ;;
         --bgra) xargs_extra+=(-force-bgra) ;;
         --dpi)
             [[ ${2:-} =~ ^[1-9][0-9]{1,2}$ ]] && (( $2 >= 90 && $2 <= 192 )) ||
@@ -247,37 +249,43 @@ if [[ -z $dpi ]]; then
     if (( hidpi )); then dpi=144; fi
 fi
 (( ! android || safe )) || die '--android は --safe と一緒に指定してください。'
+(( ! no_sysvipc || safe )) || die '--no-sysvipc は --safe と一緒に指定してください。'
 (( ! legacy )) || xargs_extra=(-legacy-drawing "${xargs_extra[@]}")
 (( ! safe )) || guest_options+=(AURORA_SAFE=1)
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
 # Each request maps to one fixed Android intent. Never interpret guest data
 # as a URL, package, device name or command. Only Android can start mirroring.
-cast_settings() {
+start_android_activity() {
     local user_id=${TERMUX__USER_ID:-0} output
-    local -a intent
     [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
+    # Some am versions report errors on stdout or stderr but still exit 0.
+    # A warning about bringing an existing task to the front is a success.
+    output=$(timeout -k 1s 8s am start --user "$user_id" "$@" </dev/null 2>&1) || return 1
+    case $output in
+        *'Error:'*|*'Error type '*|*'Exception'*|*'Permission Denial'*) return 1 ;;
+    esac
+}
+cast_settings() {
+    local -a intent
     case $1 in
         T|cast) intent=(-a android.settings.CAST_SETTINGS) ;;
         G|cast-home) intent=(-a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.google.android.apps.chromecast.app) ;;
         *) return 2 ;;
     esac
-    # Some am versions print errors but still exit successfully.
-    if ! output=$(timeout -k 1s 8s am start --user "$user_id" "${intent[@]}" 2>&1) ||
-       [[ $output == *'Error:'* || $output == *'Exception'* || $output == *'Permission Denial'* ]]; then
+    if ! start_android_activity "${intent[@]}"; then
         echo '設定を開けません。端末の Smart View か Google Home を直接開いてください。' >&2
         return 1
     fi
 }
 android_browser() {
-    local url user_id=${TERMUX__USER_ID:-0}
-    [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
+    local url
     case $1 in
         C|chrome) url=https://www.google.com/ ;;
         Y|youtube-android) url=https://www.youtube.com/ ;;
         *) return 1 ;;
     esac
-    if ! timeout -k 1s 8s am start --user "$user_id" -a android.intent.action.VIEW -d "$url" com.android.chrome; then
+    if ! start_android_activity -a android.intent.action.VIEW -d "$url" com.android.chrome; then
         printf 'Android 版 Chrome の起動を確認できません。アプリ一覧から Chrome を開いてください。\n' >&2
         return 1
     fi
@@ -423,7 +431,7 @@ fi
 # emulated SysV IPC when explicitly requested, as some clients require it.
 if (( no_sysvipc )); then
     if ! login_help=$(proot-distro login --help 2>&1) || [[ $login_help != *--no-sysvipc* ]]; then
-        die 'この proot-distro では --no-sysvipc が使えません。aurora youtube --compat を試してください。'
+        die 'この proot-distro では --no-sysvipc が使えません。このオプションを外して起動してください。'
     fi
     login+=(--no-sysvipc)
     echo 'このセッションでは PRoot の共有メモリ補助機能を使いません。'
@@ -627,10 +635,7 @@ if [[ -n $ready_dir ]]; then
     deadline=$((SECONDS + 45))
     while kill -0 "$guest_pid" 2>/dev/null && kill -0 "$xpid" 2>/dev/null; do
         if [[ -d $ready_dir/ready ]]; then
-            user_id=${TERMUX__USER_ID:-0}
-            [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
-            timeout -k 1s 8s am start --user "$user_id" -n com.termux.x11/com.termux.x11.MainActivity \
-                </dev/null 8>&- 9>&- ||
+            start_android_activity -n com.termux.x11/com.termux.x11.MainActivity 8>&- 9>&- ||
                 printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
             break
         fi

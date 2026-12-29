@@ -75,10 +75,14 @@ if [[ -n ${DISPLAY:-} ]]; then
     fi
     dims=$(LC_ALL=C timeout -k 1s 3s xwininfo -root | awk '/Width:/ {w=$2} /Height:/ {print w " × " $2}') || dims=
     if [[ -n $dims ]]; then echo "X11 の現在の画面サイズは $dims です。"; fi
-    # The root property can outlive the WM. Check that its owner still exists.
+    # A window ID can be reused after the WM exits. Check the EWMH
+    # self-reference before trusting any name on the new window.
     if owner=$(timeout -k 1s 3s xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null) &&
             [[ $owner =~ (0x[[:xdigit:]]+)$ ]] &&
-            name=$(timeout -k 1s 3s xprop -id "${BASH_REMATCH[1]}" _NET_WM_NAME 2>/dev/null); then
+            wm_id=${BASH_REMATCH[1]} &&
+            self=$(timeout -k 1s 3s xprop -id "$wm_id" _NET_SUPPORTING_WM_CHECK 2>/dev/null) &&
+            [[ $self == "$owner" ]] &&
+            name=$(timeout -k 1s 3s xprop -id "$wm_id" _NET_WM_NAME 2>/dev/null); then
         case ${name,,} in
             *openbox*) echo 'Openbox が動作中です。セーフモードです。' ;;
             *xfwm*) echo 'Xfwm が動作中です。通常モードです。' ;;

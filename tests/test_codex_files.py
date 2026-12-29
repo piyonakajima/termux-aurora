@@ -62,6 +62,30 @@ class FileModeTests(unittest.TestCase):
         self.assertEqual(self.text.read_text(), "original")
         self.assertEqual(len(list(self.drafts.glob("*.json"))), 1)
 
+    def test_competing_edit_is_visible_and_requires_explicit_copy(self):
+        def competing_edit(*args, cwd, **kwargs):
+            files.Project(self.project, cwd.parent / "drafts").propose("note.txt", "proposed")
+            self.text.write_text("from another editor")
+            return subprocess.CompletedProcess([], 0)
+
+        for answer in ("", "y", "copy"):
+            self.text.write_text("original")
+            with self.subTest(answer=answer), patch("codex_files.Path.cwd", return_value=self.project), \
+                    patch("sys.stdin.isatty", return_value=True), patch("sys.stdout", new=io.StringIO()) as out, \
+                    patch.object(out, "isatty", return_value=True), \
+                    patch("builtins.input", side_effect=["y", "y", answer]), \
+                    patch("codex_files.subprocess.run", side_effect=competing_edit):
+                self.assertEqual(files.launch(), 1)
+                self.assertEqual(self.text.read_text(), "from another editor")
+                copies = list(self.project.glob("aurora-draft-*.txt"))
+                if answer == "copy":
+                    self.assertEqual(len(copies), 1)
+                    self.assertEqual(copies[0].read_text(), "proposed")
+                    self.assertEqual(copies[0].stat().st_mode & 0o777, 0o600)
+                    self.assertIn(copies[0].name, out.getvalue())
+                else:
+                    self.assertEqual(copies, [])
+
     def test_root_and_approval(self):
         with patch("codex_files.Path.cwd", return_value=self.home):
             self.assertEqual(files.project_root(), self.home / "Projects/AuroraFiles")

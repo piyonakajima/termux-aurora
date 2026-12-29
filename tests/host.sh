@@ -127,7 +127,7 @@ case "$1 ${2:-}" in
                     echo 'desktop ready' >>"$PREFIX/log"
                     mkdir "$ready/ready"
                     for ((n=0; n<120; n++)); do
-                        if [[ -f $PREFIX/switched ]]; then exit 0; fi
+                        if [[ -f $PREFIX/switched || -f $PREFIX/denied ]]; then exit 0; fi
                         sleep .02
                     done
                     exit 9
@@ -240,6 +240,10 @@ cat >"$PREFIX/bin/xprop" <<'MOCK'
 #!/usr/bin/env bash
 if [[ $1 == -root ]]; then echo 'window id # 0xa0f'; exit; fi
 [[ $2 == 0xa0f && -z ${MOCK_NO_WM:-} ]] || exit 1
+if [[ $3 == _NET_SUPPORTING_WM_CHECK ]]; then
+    echo "window id # ${MOCK_OWNER_ID:-0xa0f}"
+    exit 0
+fi
 echo 'Openbox'
 MOCK
 cat >"$PREFIX/bin/xwininfo" <<'MOCK'
@@ -256,6 +260,8 @@ if [[ -n ${MOCK_BRIDGE:-} ]]; then echo "$*" >"$PREFIX/intent-ack"; fi
 case ${MOCK_AM:-} in
     fail) exit 1 ;;
     error) echo 'Error: Activity not started'; exit 0 ;;
+    denied) touch "$PREFIX/denied"; echo 'Permission Denial: private details' >&2; exit 0 ;;
+    foreground) echo 'Warning: Activity not started, its current task has been brought to the front.' >&2 ;;
 esac
 if [[ ${!#} == com.termux.x11/com.termux.x11.MainActivity ]]; then
     touch "$PREFIX/switched"
@@ -400,6 +406,15 @@ rm "$PREFIX/switched"
 TERMUX__USER_ID=12 aurora --hidpi
 logged 'am start --user 12 -n com.termux.x11/com.termux.x11.MainActivity'
 rm "$PREFIX/switched"
+# Activity Manager may report failure in the text only. Keep the guest
+# alive and guide the user to the app without leaking raw Android output.
+MOCK_AM=denied aurora >"$tmp/denied.log" 2>&1
+grep -Fq 'アプリ一覧から Termux:X11' "$tmp/denied.log"
+if grep -q 'private' "$tmp/denied.log"; then exit 1; fi
+rm "$PREFIX/denied"
+MOCK_AM=foreground aurora >"$tmp/foreground.log" 2>&1
+if grep -Fq 'アプリ一覧から Termux:X11' "$tmp/foreground.log"; then exit 1; fi
+rm "$PREFIX/switched"
 MOCK_SESSION=42 expect_failure aurora
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=110 /bin/bash /opt/aurora/start.sh'
 [[ ! -e $socket && ! -e $PREFIX/switched ]]
@@ -458,6 +473,10 @@ logged 'x11 :1 -nolisten tcp -dpi 144 -legacy-drawing'
 logged 'am start --user 12 -a android.intent.action.VIEW -d https://www.youtube.com/ com.android.chrome'
 [[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == 1 ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
+MOCK_AM=error expect_failure aurora chrome
+grep -Fq 'Chrome の起動を確認できません' "$tmp/output"
+MOCK_AM=error expect_failure aurora youtube-android
+grep -Fq 'Chrome の起動を確認できません' "$tmp/output"
 TERMUX__USER_ID=0 aurora chrome
 intents=$(grep -c 'android.intent.action.VIEW' "$PREFIX/log")
 TERMUX__USER_ID=0 aurora youtube
@@ -465,6 +484,10 @@ aurora youtube --compat
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_YOUTUBE_COMPAT=1 AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 expect_failure aurora youtube --no-sysvipc
 expect_failure aurora youtube --compat --no-sysvipc
+expect_failure aurora --no-sysvipc
+expect_failure aurora --safe --no-sysvipc
+MOCK_OPTIONS='--isolated --shared-x11 --no-sysvipc' aurora --safe --dpi 144 --no-sysvipc
+logged 'pd login aurora --isolated --user aurora --no-sysvipc --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 MOCK_OPTIONS='--isolated --shared-x11 --no-sysvipc' aurora youtube --compat --no-sysvipc
 logged 'pd login aurora --isolated --user aurora --no-sysvipc --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_YOUTUBE_COMPAT=1 AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 expect_failure aurora youtube --compat --android
@@ -498,6 +521,10 @@ grep -q 'AAudio に接続済み' "$tmp/live.log"
 grep -q 'Openbox が動作中' "$tmp/live.log"
 grep -q '1080 × 2400' "$tmp/live.log"
 MOCK_NO_WM=1 expect_failure aurora doctor
+grep -q 'マネージャーを確認できません' "$tmp/output"
+# A stale root property may point to an unrelated window with a recycled
+# ID. Neither its title nor a partial match on the ID proves a running WM.
+MOCK_OWNER_ID=0xa0ff expect_failure aurora doctor
 grep -q 'マネージャーを確認できません' "$tmp/output"
 MOCK_AUDIO=failed expect_failure aurora doctor
 grep -q '音声出力に接続できません' "$tmp/output"

@@ -223,6 +223,35 @@ if [[ ${1:-} == fold ]]; then
         (( Y + HEIGHT <= height && Y + HEIGHT >= height - 18 ))
         scrot -o .screens/fold-"$size".png
     done
+    # The keyboard shrinks both the available height and, after folding,
+    # width. Use a normal window without terminal character-grid size hints.
+    python3 - <<'PY' &
+import tkinter as tk
+root = tk.Tk()
+root.title("Aurora resize test")
+root.geometry("1320x1120+160+160")
+root.after(30000, root.destroy)
+root.mainloop()
+PY
+    client=$!
+    win=$(wait_window '^Aurora resize test$')
+    geometry_check 1320 "$win"
+    geometry_check 1120 "$win" HEIGHT
+    xrandr --fb 1080x960 --output screen --off
+    geometry_check 1080 "$bar"
+    for _ in {1..40}; do
+        eval "$(xdotool getwindowgeometry --shell "$win")"
+        if (( WIDTH <= 1080 && HEIGHT <= 960 )); then break; fi
+        sleep .15
+    done
+    (( WIDTH <= 1080 && HEIGHT <= 960 ))
+    xrandr --fb 2208x1768 --output screen --off
+    geometry_check 2208 "$bar"
+    geometry_check 1320 "$win"
+    geometry_check 1120 "$win" HEIGHT
+    kill "$client" || :
+    wait "$client" || :
+    echo "Fold and keyboard window restoration passed."
     if grep -Eq 'Traceback|Gtk-CRITICAL|GLib-CRITICAL' .screens/"$geometry".log; then exit 1; fi
     exit 0
 fi

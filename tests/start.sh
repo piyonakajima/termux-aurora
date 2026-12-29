@@ -19,6 +19,7 @@ cat >"$repo/bin/aurora" <<'MOCK'
 printf '%s\0' "$0" "$@" >"$TEST_LOG"
 exit "${STATUS:-0}"
 MOCK
+cp "$repo/bin/aurora" "$repo/firefox.sh"
 printf '#!/bin/bash\ntouch "$PREFIX/forbidden"\n' >"$PREFIX/bin/pkg"
 chmod +x "$PREFIX/bin/pkg"
 cp "$PREFIX/bin/pkg" "$repo/install.sh"
@@ -65,7 +66,8 @@ from pathlib import Path
 prefix = Path(os.environ["PREFIX"])
 log = prefix / "log"
 for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
-                               ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"])):
+                               ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"],
+                               ["net", "--firefox"], ["--desktop"], [])):
     master, slave = pty.openpty()
     try:
         os.write(master, f"bad\n{choice}\n".encode())
@@ -74,7 +76,12 @@ for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
         if args is None:
             assert not log.exists()
         else:
-            assert log.read_bytes().decode().split("\0")[1:-1] == args
+            words = log.read_bytes().decode().split("\0")[:-1]
+            assert words[1:] == args
+            if choice in (11, 12):
+                assert Path(words[0]) == Path(sys.argv[1]).with_name("firefox.sh")
+            if choice in (9, 10):
+                assert Path(words[0]) == Path(sys.argv[1]).parent / "bin/aurora"
             log.unlink()
     finally:
         os.close(master)
@@ -90,6 +97,10 @@ refused --lite
 sed -i "1s|^.*$|#!$PREFIX/bin/bash|" "$launcher"
 echo '# newer checkout' >>"$repo/bin/aurora"
 refused --lite
+bash "$entry" net --firefox
+expect_args "$repo/bin/aurora" net --firefox
+bash "$entry" firefox --check
+expect_args "$repo/firefox.sh" --check
 bash "$entry" doctor 2>"$t/output"
 expect_args "$repo/bin/aurora" doctor
 [[ ! -e $PREFIX/forbidden ]]

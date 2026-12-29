@@ -56,6 +56,7 @@ class Desktop:
         self.notice_timer = None
         self.paint_timer = None
         self.clients = None
+        self.poll_failed = False
         self.screen = None
         try:
             from xscreen import Screen
@@ -301,8 +302,14 @@ class Desktop:
                         y = self.regions[-1][4] - 6
                         self.dock.create_oval(x-3, y-3, x+3, y+3, fill="#ffffff", width=0, tags="running")
         except Exception as exc:
-            print(f"起動中のアプリを確認できません。{exc}")
+            # A temporary X11 error during a fold must not stop Dock updates.
+            if not self.poll_failed:
+                print(f"起動中のアプリを確認できません。再試行します。{exc}")
+            self.poll_failed = True
+            self.clients = None
+            self.root.after(3000, self.running_apps)
             return
+        self.poll_failed = False
         self.root.after(1200, self.running_apps)
 
     def paint(self):

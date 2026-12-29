@@ -15,6 +15,7 @@ class Screen:
             "WM_STATE", "WM_STATE_MAXIMIZED_VERT", "WM_STATE_MAXIMIZED_HORZ",
             "WM_STATE_FULLSCREEN", "WM_STATE_HIDDEN", "FRAME_EXTENTS", "MOVERESIZE_WINDOW")}
         self.activate = self.connection.intern_atom("_NET_ACTIVE_WINDOW")
+        self.fitted = {}
 
     def size(self):
         # ScreenOfDisplay (also used by Tk) can retain the cover display size.
@@ -89,6 +90,8 @@ class Screen:
         return pos.x - l, pos.y - t, geom.width + l + r, geom.height + t + b
 
     def place_frame(self, xid, target):
+        # Explicit placements (for example, a split) supersede automatic fits.
+        self.fitted.pop(xid, None)
         win = self.connection.create_resource_object("window", xid)
         try:
             l, r, t, b = self.margins(win)
@@ -105,8 +108,10 @@ class Screen:
             pass
 
     def fit_windows(self, width, height, top, bottom, left=0):
-        """Only reposition visible, floating application windows cut off by a resize."""
+        """Fit floating windows and restore unchanged ones as the viewport grows."""
         clients = self.root.get_full_property(self.clients, Xatom.WINDOW)
+        # Forget closed, hidden, maximized or transient clients on each pass.
+        previous, self.fitted = self.fitted, {}
         if not clients:
             return
         atoms = self.atoms
@@ -128,9 +133,15 @@ class Screen:
                 if win.get_attributes().map_state != X.IsViewable:
                     continue
                 frame = self.frame(win)
-                target = fit_rect(frame, width, height, top, bottom, left)
+                # Keep the pre-fold frame through intermediate keyboard sizes.
+                # A manual move or a client's own resize cancels restoration.
+                old = previous.get(xid)
+                original = old[0] if old and frame == old[1] else frame
+                target = fit_rect(original, width, height, top, bottom, left)
                 if frame != target:
                     self.place_frame(xid, target)
+                if target != original:
+                    self.fitted[xid] = original, target
             except (error.BadWindow, error.BadDrawable):
                 continue
         self.connection.flush()

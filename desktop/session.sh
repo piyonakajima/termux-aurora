@@ -60,7 +60,8 @@ check=0
 timeout -k 1s 12s bash -c '
     until owner=$(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null) &&
         [[ $owner =~ (0x[[:xdigit:]]+)$ ]] &&
-        xprop -id "${BASH_REMATCH[1]}" _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -Fq "window id # ${BASH_REMATCH[1]}"; do
+        self=$(xprop -id "${BASH_REMATCH[1]}" _NET_SUPPORTING_WM_CHECK 2>/dev/null) &&
+        [[ $self == "$owner" ]]; do
         kill -0 "$1" 2>/dev/null || exit 1
         sleep .4
     done

@@ -143,6 +143,10 @@ def launch():
                                 cwd=scratch, env={**os.environ, "PWD": str(scratch)}).returncode
         if status == 0:
             project.review()
+            if project.failed_saves:
+                # A nonzero result keeps Aurora Dev's xterm open for review.
+                print(f"指定した保存先に反映できなかった変更案が {project.failed_saves} 件あります。")
+                return 1
         else:
             print("Codex が異常終了したため、変更案を反映しませんでした。")
         return status

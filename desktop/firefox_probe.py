@@ -12,6 +12,28 @@ PAGE = "data:text/html;charset=utf-8," + quote(
     '<!doctype html><meta charset="utf-8"><body style="background:#00ff00;'
     'color:black;font:36px sans-serif">Aurora 日本語</body>')
 NO_SHARED_LIST = 'user_pref("gfx.e10s.font-list.shared", false);\n'
+FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+
+
+def check_system_fonts():
+    """Distinguish a guest font installation issue from a Firefox-only failure."""
+    if not all(Path(path).is_file() for path in FONTS):
+        print("Debian の標準フォントが不足しています。ログアウト後に bash install.sh を再実行してください。")
+        return
+    try:
+        result = subprocess.run(
+            ["/usr/bin/fc-query", "--index", "0", "--format", "%{family[0]}\\n", *FONTS],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        print("Debian 側でフォントの読み込みを確認できませんでした。")
+        return
+    if len([name for name in result.stdout.splitlines() if name.strip()]) == len(FONTS):
+        print("Debian は欧文と日本語のフォントを読めました。Firefox 内で読み込みに失敗しています。")
+        print("標準の PRoot が 5.1.107.80 なら、起動メニューの 11 で専用版を試せます。")
+    else:
+        print("Debian 側でフォントの読み込みを確認できませんでした。")
 
 
 def painted(path):
@@ -83,7 +105,9 @@ def main():
             result = "ERROR"
         print(f"Firefox 描画（{label}）  {result}", flush=True)
         results.append(result)
-    if "FONT" in results:
+    if results == ["FONT", "FONT"]:
+        check_system_fonts()
+    elif "FONT" in results:
         print("名前解決が不要なページでも Firefox がフォントを使えない設定がありました。")
     if results[0] != "OK" and results[1] == "OK":
         print("更新版の aurora youtube --compat でフォント一覧の共有を止めて試せます。")

@@ -79,6 +79,7 @@ class Project:
     def __init__(self, root, drafts=None):
         self.root = Path(root).absolute()
         self.drafts = Path(drafts).absolute() if drafts is not None else None
+        self.failed_saves = 0
         if self.root in (Path("/"), Path.home()) or ".." in self.root.parts:
             raise ValueError("プロジェクトのフォルダを選んでください。")
         if self.drafts is not None and self.drafts.is_relative_to(self.root):
@@ -165,7 +166,7 @@ class Project:
                     if draft["identity"]:
                         os.fchmod(f.fileno(), draft["identity"][-1] & 0o777)
                 if _snapshot(fd, name) != (draft["old"], draft["identity"]):
-                    raise ValueError("Stale draft")
+                    raise FileExistsError("Stale draft")
                 if draft["identity"]:
                     os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
                 else:
@@ -177,7 +178,18 @@ class Project:
                 except FileNotFoundError:
                     pass
 
+    def _offer_copy(self, draft):
+        # Keep the original parent identity check. The alternate target is
+        # always new, non-executable and subject to the same path protections.
+        path = Path(draft["path"]).with_name("aurora-draft-" + secrets.token_hex(6) + ".txt")
+        print("提案後にファイルが変わったため、上書きしませんでした。")
+        print("変更案を別のファイルに残す場合の保存先", path)
+        if input("別名で保存するには copy と入力してください。Enter で破棄します > ").strip() == "copy":
+            self._apply(dict(draft, path=str(path), old=None, identity=None))
+            print("変更案を別名で保存しました。", path)
+
     def review(self):
+        self.failed_saves = 0
         if not self.drafts or not (sys.stdin.isatty() and sys.stdout.isatty()):
             return 0
         count = 0
@@ -195,9 +207,16 @@ class Project:
             try:
                 if input("この変更を保存しますか？ [y/N] ").strip().lower() != "y":
                     continue
-                self._apply(draft)
-                count += 1
-                print("保存しました。")
+                try:
+                    self._apply(draft)
+                except (OSError, ValueError) as error:
+                    self.failed_saves += 1
+                    if not isinstance(error, FileExistsError):
+                        raise
+                    self._offer_copy(draft)
+                else:
+                    count += 1
+                    print("保存しました。")
             except (EOFError, KeyboardInterrupt):
                 break
             except (OSError, ValueError):

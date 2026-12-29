@@ -16,7 +16,12 @@ Aurora
   3 開発環境       4 YouTube（内蔵）
   5 Debian シェル  6 診断
   7 困ったとき     8 テレビに映す
-  9 ネット接続検査  0 終了
+  9 ネット接続検査 10 Firefox 描画検査
+ 11 Firefox 対応デスクトップ
+ 12 Firefox 対応デスクトップ＋YouTube
+  0 終了
+11 と 12 は ARM64 / PRoot 5.1.107.80 用です。
+初回は専用の PRoot を端末でビルドします。
 MENU
     while true; do
         read -r -p '番号を選んでください > ' choice || exit 0
@@ -30,8 +35,11 @@ MENU
             7) set -- help; break ;;
             8) set -- cast; break ;;
             9) set -- net; break ;;
+            10) set -- net --firefox; break ;;
+            11) set -- firefox --desktop; break ;;
+            12) set -- firefox; break ;;
             0) exit 0 ;;
-            *) echo '0 から 9 までの数字を入力してください。' ;;
+            *) echo '0 から 12 までの数字を入力してください。' ;;
         esac
     done
 fi
@@ -44,7 +52,12 @@ checkout_guide() {
         sed -E 's/aurora (help|doctor|cast|net|--|dev|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
 }
 case ${1:-} in
-    help|-h|--help) checkout_guide "$@"; exit ;;
+    help|-h|--help)
+        checkout_guide "$@"
+        if [[ -z ${2:-} || $2 == browser ]]; then
+            echo '描画検査で両方 FONT の場合は、PRoot 5.1.107.80 なら bash start.sh firefox --desktop を試せます。'
+        fi
+        exit ;;
 esac
 install_hint() {
     printf '%s\nTermux で Aurora と Debian シェルを終了してから実行してください。\n  cd %q && bash install.sh\n' "$1" "$src" >&2
@@ -53,6 +66,16 @@ if [[ -z ${PREFIX:-} || ! -x $PREFIX/bin/bash ]] || ! command -v pkg >/dev/null;
     install_hint 'Android の Termux から実行してください。'
     exit 1
 fi
+
+# These are standalone checkout tools. In particular, a git pull must not
+# force a full package installation just to diagnose an older installation.
+case ${1:-} in
+    firefox)
+        shift
+        exec bash "$src/firefox.sh" "$@" ;;
+    net)
+        exec bash "$source_launcher" "$@" ;;
+esac
 
 # Match install.sh exactly, including its Termux-specific interpreter path.
 launcher=$PREFIX/bin/aurora

@@ -86,10 +86,36 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual((self.root / "new.py").read_text(), "新規")
         self.p.propose("src/main.py", "unsafe")
         self.file.write_text("newer")
-        self.assertEqual(self.review(["y", "y"])[0], 0)
+        self.assertEqual(self.review(["y"] * 4)[0], 0)
         self.assertEqual(self.file.read_text(), "newer")
         self.file.unlink()
         self.file.symlink_to(self.root / "new.py")
-        self.assertEqual(self.review(["y", "y"])[0], 0)
+        self.assertEqual(self.review(["y"] * 4)[0], 0)
         self.assertTrue(self.file.is_symlink())
         self.assertEqual(self.file.read_text(), "新規")
+
+    def test_conflict_copy_cannot_overwrite_or_follow_a_swapped_directory(self):
+        self.p.propose("src/main.py", "my proposed text")
+        self.file.write_text("edited elsewhere")
+        other = self.file.with_name("aurora-draft-known.txt")
+        other.write_text("unrelated")
+        with patch("project_files.secrets.token_hex", return_value="known"):
+            count, message = self.review(["y", "copy"])
+        self.assertIn("保存できません", message)
+        self.assertEqual(count, 0)
+        self.assertEqual(other.read_text(), "unrelated")
+        self.assertEqual(self.file.read_text(), "edited elsewhere")
+
+        answers = iter(("y", "copy"))
+
+        def answer(_):
+            reply = next(answers)
+            if reply == "copy":
+                self.file.parent.rename(self.root / "old")
+                self.file.parent.mkdir()
+            return reply
+
+        count, message = self.review(answer)
+        self.assertIn("保存できません", message)
+        self.assertEqual(count, 0)
+        self.assertEqual(list(self.file.parent.iterdir()), [])

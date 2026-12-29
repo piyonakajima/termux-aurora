@@ -54,6 +54,23 @@ class TestRecovery(unittest.TestCase):
         self.assertLessEqual(d.control_x + d.spacing // 2, clock_left)
         self.assertLess(d.shortcuts[-1][1], d.find_x - d.spacing // 2)
 
+    def test_dock_poll_recovers_after_temporary_x11_failure(self):
+        d = self.desktop
+        d.dimensions = (1080, 2038)
+        d.layout()
+        d.screen = Mock()
+        d.screen.root.get_full_property.side_effect = [OSError("resize"), Mock(value=(123,))]
+        d.screen.connection.create_resource_object.return_value.get_wm_class.return_value = ("xterm",)
+        d.root.after.reset_mock()
+        with patch.dict(sys.modules, {"Xlib": Mock()}):
+            d.running_apps()
+            d.root.after.assert_called_once()
+            retry = d.root.after.call_args.args[1]
+            retry()
+        self.assertEqual(d.clients, (123,))
+        d.dock.create_oval.assert_called_once()
+        d.root.after.assert_called_with(1200, d.running_apps)
+
     def test_control_center_persists_flags(self):
         d = self.desktop
         d.dimensions = (1280, 800)

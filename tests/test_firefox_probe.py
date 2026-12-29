@@ -58,6 +58,30 @@ class RenderingTests(unittest.TestCase):
             self.assertEqual(probe.attempt(Path(tmp), True), "TIMEOUT")
             kill.assert_called_once_with(12345, signal.SIGKILL)
 
+    def test_double_font_failure_checks_real_files_before_suggesting_private_build(self):
+        with patch.object(probe, "attempt", return_value="FONT"), \
+                patch("pathlib.Path.is_file", return_value=True), \
+                patch("firefox_probe.subprocess.run") as query:
+            query.return_value.stdout = b"private latin\nprivate CJK\n"
+            self.assertEqual(probe.main(), 1)
+            self.assertEqual(query.call_args.args[0][-2:], list(probe.FONTS))
+            self.assertIn("起動メニューの 11", self.out.getvalue())
+            self.assertNotIn("private", self.out.getvalue())
+
+    def test_missing_fonts_and_timeout_do_not_blame_proot(self):
+        with patch.object(probe, "attempt", return_value="FONT"), \
+                patch("pathlib.Path.is_file", return_value=False) as exists, \
+                patch("firefox_probe.subprocess.run") as query:
+            self.assertEqual(probe.main(), 1)
+            query.assert_not_called()
+            self.assertIn("標準フォントが不足", self.out.getvalue())
+            exists.return_value = True
+            query.side_effect = subprocess.TimeoutExpired("private", 5)
+            self.assertEqual(probe.main(), 1)
+            self.assertIn("読み込みを確認できません", self.out.getvalue())
+            self.assertNotIn("起動メニューの 11", self.out.getvalue())
+            self.assertNotIn("private", self.out.getvalue())
+
     def test_blank_image_and_error_pages_are_not_success(self):
         import gi
         gi.require_version("GdkPixbuf", "2.0")

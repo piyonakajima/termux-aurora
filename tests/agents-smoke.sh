@@ -29,7 +29,7 @@ install -Dm644 -t /opt/aurora /src/desktop/{agent_probe,agent_live,codex_files,p
 getconf PAGESIZE
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
 apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
-    dbus-daemon firefox-esr fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
+    dbus-daemon firefox-esr fontconfig fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
     python3-gi gir1.2-gdkpixbuf-2.0
 bash /src/tests/firefox.sh
 bash /src/tests/play-loader.sh

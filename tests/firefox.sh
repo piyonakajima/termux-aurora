@@ -12,7 +12,13 @@ cp "$src/firefox.sh" "$repo/"
 cp "$src/compat/termux-proot.patch" "$src/compat/play-loader.sh" "$repo/compat/"
 touch "$repo/desktop/firefox_probe.py"
 ln -s "$(command -v bash)" "$PREFIX/bin/bash"
-for util in clang proot-distro gawk; do ln -s /bin/true "$PREFIX/bin/$util"; done
+for util in clang gawk; do ln -s /bin/true "$PREFIX/bin/$util"; done
+cat >"$PREFIX/bin/proot-distro" <<'MOCK'
+#!/bin/bash
+set -eu
+[[ $1 == copy && $2 == aurora:/etc/aurora-termux-v1 ]]
+echo "${OWNER:-aurora-termux-v1}" >"$3"
+MOCK
 printf '#!/bin/bash\necho aarch64\n' > "$PREFIX/bin/uname"
 printf '#!/bin/bash\nexit 121\n' > "$PREFIX/bin/proot"
 cat >"$PREFIX/bin/git" <<'MOCK'
@@ -44,17 +50,21 @@ set -eu
 [[ -x ${PD_PROOT_BIN%/*}/loader ]]
 echo "$*" >> "$TEST_LOG"
 if [[ $1 == net ]]; then exit "${FAIL_TEST:-0}"; fi
-[[ $* == 'youtube --compat --no-sysvipc' ]]
+[[ $* == 'youtube --compat --no-sysvipc' || $* == '--safe --dpi 144 --no-sysvipc' ]]
 MOCK
 printf '#!/bin/bash\necho 5.1.107.80\n' > "$PREFIX/bin/dpkg-query"
-chmod +x "$PREFIX/bin/"{uname,proot,git,make,dpkg-query}
+chmod +x "$PREFIX/bin/"{uname,proot,git,make,dpkg-query,proot-distro}
 cd "$repo"
 expect_error() { if bash firefox.sh "$@" >"$t/out" 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
 expect_error --unsafe
 expect_error --check url
+expect_error --desktop --check
+OWNER=foreign expect_error --check
+grep -q 'Debian 環境' "$t/out"
 exec 8>>"$PREFIX/tmp/.aurora-display.lock"
 flock -n 8
 expect_error
+expect_error --desktop
 [[ ! -e $TEST_LOG ]]
 FAIL_BUILD=yes expect_error --check
 [[ $(cat "$TEST_LOG") == make ]]
@@ -69,6 +79,10 @@ FAIL_TEST=1 expect_error
 : >"$TEST_LOG"
 bash firefox.sh
 [[ $(cat "$TEST_LOG") == $'net --firefox\nyoutube --compat --no-sysvipc' ]]
+: >"$TEST_LOG"
+echo '# unrelated menu copy update' >>firefox.sh
+bash firefox.sh --desktop
+[[ $(cat "$TEST_LOG") == $'net --firefox\n--safe --dpi 144 --no-sysvipc' ]]
 [[ $(command -v proot) == "$PREFIX/bin/proot" ]]
 grep -q 'exit 121' "$PREFIX/bin/proot"
 echo "Private PRoot launcher tests passed."
