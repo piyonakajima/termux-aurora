@@ -179,8 +179,9 @@ aurora net --firefox
 | 標準で `FONT` 、共有なしで `OK` | [YouTube の互換モード](#youtube-のタブが落ちるとき) でフォント一覧の共有を止めて試します |
 | 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。次の行で Debian が欧文と日本語のフォントを読めたか確認します |
 | `EXIT` | Firefox が異常終了しました。直前の「Firefox 診断」で終了コードか信号番号とテスト画像の有無を確認します |
+| `SIGSYS` | Firefox 本体か子プロセスがシステム呼び出しに関係する信号で終了し、描画検査に失敗しました。専用版の再検査の結果を確認してください |
 | `NO_IMAGE` | Firefox は終了コード 0 を返しましたが、検査用の画像がありません |
-| `TIMEOUT` | 38 秒以内に描画検査が終わりませんでした |
+| `TIMEOUT` | 1 回の制限時間を超えました。単独の描画検査は 70 秒、2 種類を比較するときは各 38 秒です |
 | `ERROR` または `BLANK` | 検査自体に失敗したか、画像にテスト文字を確認できませんでした |
 
 両方とも `FONT` の場合、診断は Debian の DejaVu Sans と Noto Sans CJK も調べます。標準フォントが足りなければ、ログアウト後にリポジトリ内で `bash install.sh` を実行します。Debian が両方を読めた場合は [専用の起動方法](#描画検査で両方とも-font-になる場合) を試してください。
@@ -212,15 +213,17 @@ cd ~/termux-aurora && git pull --ff-only && bash start.sh
 
 初回はビルドに必要な `clang` 、`make` 、`gawk` が足りなければ Termux のパッケージ管理画面に進みます。追加されるパッケージと容量を確認してください。スクリプトは [Termux 公式のソース](https://github.com/termux/proot/tree/cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2) に [変更箇所が 1 つのパッチ](../compat/termux-proot.patch) を適用し、専用の PRoot を `$PREFIX/libexec/aurora-firefox-…` に作ります。Google Play 版はアプリ同梱のローダーを使います。ビルド情報が必要な場合、[公式の同じ版](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
 
-11 は標準の描画、12 は [YouTube 互換モード](#youtube-のタブが落ちるとき) の描画を 1 回だけ検査します。選んだ設定が `OK` ならセーフモードで起動します。Termux に `[4/4]` が出たら Termux:X11 を開きます。11 では必要なときに Dock からブラウザを開いてください。12 は Firefox を自動で開きます。`bash firefox.sh --check` は両方の設定を検査して終了します。
+11 は標準の描画、12 は [YouTube 互換モード](#youtube-のタブが落ちるとき) の描画を検査します。選んだ設定が `OK` ならセーフモードで起動します。Termux に `[4/4]` が出たら Termux:X11 を開きます。11 では必要なときに Dock からブラウザを開いてください。12 は Aurora 内の Firefox で YouTube 公式サイトを開きます。`bash firefox.sh --check` は両方の設定を検査して終了します。
 
 専用の PRoot と `--no-sysvipc` は、起動前の検査とデスクトップの両方に適用されます。ログアウト後に `aurora` だけで起動すると通常版に戻ります。メニューの 10 と `aurora net --firefox` は標準の PRoot を検査するため、専用版が動いていても `FONT` と出る場合があります。
 
-以前の 12 では、検査のときだけ PRoot の共有メモリ補助機能が有効でした。`EXIT` が 2 回出たら更新してください。作業を保存してログアウトし、Termux で次のコマンドを実行します。デスクトップの再インストールは不要です。
+以前の 12 で `EXIT` が 2 回出た場合や、`code=0 PNG=なし child-signal=31` と出て止まった場合は起動スクリプトを更新します。作業を保存してログアウトし、Termux で次のコマンドを実行します。デスクトップの再インストールは不要です。
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
 ```
+
+`code=0` は Firefox 本体の終了コードです。子プロセスが `SIGSYS` で終了して画像を作れなかったときは、専用の起動スクリプトが [PRoot の追跡の高速化](https://github.com/termux/proot/blob/cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2/src/tracee/event.c#L99-L117) を切り、1 回だけ再検査します。すでに高速化を切っている場合は繰り返しません。再検査が通ったら、その設定で起動します。動作が遅くなる場合があります。Firefox のサンドボックスや Android の設定は変更しません。
 
 再び止まったら、直前の `Firefox 診断` と `Firefox 描画` を確認します。`PNG=なし` はテスト画像が作られなかった場合、`PNG=描画済み` は文字を描けたものの正常に終了しなかった場合です。`SIGNAL` は Firefox 本体、`child-signal` は子プロセスが受けた信号の番号です。検査結果に URL やブラウザの生ログは含めません。デスクトップだけ使う場合は `aurora --safe --dpi 144` で起動できます。
 

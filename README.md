@@ -161,11 +161,11 @@ YouTube はコンパスの右隣の赤い再生ボタンから開きます。普
 
 両方とも `FONT` になる ARM64 端末で PRoot 5.1.107.80 を使っている場合は、[Firefox 用の起動スクリプト](docs/guide.md#描画検査で両方とも-font-になる場合) を試せます。起動メニューの 11 ならデスクトップだけ、12 なら YouTube も開きます。Termux 標準の PRoot はそのまま残ります。
 
-以前の 12 で `EXIT` が 2 回出たら、Termux で `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh` を実行してください。更新版は YouTube の互換設定だけを検査し、起動前の検査でも PRoot の共有メモリ補助機能を使いません。
+以前の 12 で `EXIT` が 2 回出たり、`child-signal=31` と出て止まったりしたら、Termux で `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh` を実行してください。更新版は `SIGSYS` で描画に失敗すると、PRoot の高速化を切って一度だけ再検査します。成功すれば Aurora 内の Firefox で YouTube 公式サイトを開きます。
 
 ログアウト後に `aurora youtube --compat` で [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を試せます。以前の履歴やログイン状態は引き継ぎません。
 
-Android 版 Chrome を使う場合は、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」が Android 版 Chrome を開くようになります。赤い再生ボタンは引き続き Aurora 内で開きます。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
+ブラウザや YouTube のために Android アプリを追加する必要はありません。起動メニューの 4、11、12 で Firefox が失敗しても、Android 版 Chrome には切り替わりません。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
 
 </details>
 
