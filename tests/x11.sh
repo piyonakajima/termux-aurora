@@ -29,7 +29,18 @@ bash /opt/aurora/start.sh >.screens/"$geometry".log 2>&1 &
 pid=$!
 trap 'cat .screens/"$geometry".log; kill "$pid" "$xpid" 2>/dev/null || :' EXIT
 wait_window() {
-    timeout 25 xdotool search --sync --onlyvisible --name "$1" | head -1
+    # Startup windows can disappear mid-search (X_GetWindowAttributes /
+    # BadWindow). Repeat the query within the original deadline.
+    local matches deadline=$((SECONDS + 25))
+    while (( SECONDS < deadline )); do
+        if matches=$(xdotool search --onlyvisible --name "$1" 2>/dev/null) && [[ -n $matches ]]; then
+            printf '%s\n' "${matches%%$'\n'*}"
+            return 0
+        fi
+        sleep .15
+    done
+    echo "No visible window matching $1" >&2
+    return 1
 }
 geometry_check() {
     local want=$1 win=$2 width field=${3:-WIDTH}
