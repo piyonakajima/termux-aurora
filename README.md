@@ -81,9 +81,21 @@ Dock の下に点が付いたアプリは起動中です。アイコンを右ク
 <details>
 <summary><strong>Fold の内側と外側で使うには</strong></summary>
 
-内側の画面では、Termux:X11 の横幅を 1280〜1440 ピクセル程度にすると試しやすくなります。画面の開閉に追従させるには、端末に合わせて X11 の解像度が変わる設定を選んでください。
+Termux:X11 の「Preferences → Output → Display resolution mode」で `native` を選ぶと、X11 の解像度が画面に追従します。 `aurora --safe` で開いたあとに画面の右半分が黒くなったら、左上の山のアイコンから「画面に合わせる」を選んでください。
 
 横幅が狭くなると Aurora は上部のメニューを減らし、9 個の Dock アイコンが入るように縮めます。上の縦長の画像は 420 × 860 の軽量モードです。
+
+</details>
+
+<details>
+<summary><strong>セーフモードでブラウザを使う</strong></summary>
+
+<p align="center">
+  <a href="docs/safe.png"><img src="docs/safe.png" alt="セーフモードのメニュー" width="48%"></a>
+  <a href="docs/browser.png"><img src="docs/browser.png" alt="Firefox の起動画面" width="48%"></a>
+</p>
+
+Dock の左から3番目のコンパスで Firefox を開きます。起動に時間がかかる場合は、もう一度押すと軽量ブラウザの Links2 に切り替わります。詳しくは [ブラウザの起動](docs/guide.md#ブラウザの起動) を参照してください。
 
 </details>
 

@@ -60,6 +60,11 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 
 ## Display options
 
+<p align="center">
+  <a href="safe.png"><img src="safe.png" alt="Aurora menu in safe mode" width="48%"></a>
+  <a href="browser.png"><img src="browser.png" alt="Aurora Start in Firefox" width="48%"></a>
+</p>
+
 For a foldable's inner display, try an X11 width of 1280 to 1440 pixels. Aurora follows the X11 screen size, so choose a Termux:X11 resolution mode that resizes with the device.
 
 | Symptom | Restart from Termux with |
@@ -72,6 +77,10 @@ For a foldable's inner display, try an X11 width of 1280 to 1440 pixels. Aurora 
 | Red and blue swapped | `aurora --bgra` |
 
 You can combine flags, for example `aurora --lite --dpi 120`. If you only see a cursor, swipe in from the left edge in Termux, tap **New session** and run `aurora doctor`. It checks whether X11 can see the menu bar and Dock. The original session stays occupied while Aurora runs. If you cannot log out through the menu, pressing Ctrl + C in that original session can end the desktop and discard unsaved work.
+
+In safe mode the menu bar and Dock follow the live X11 screen size. If only the left half fills after unfolding, click the mountain icon and select **画面に合わせる** (Fit to screen). If the X11 width is still small, check **Preferences → Output → Display resolution mode → native** in Termux:X11.
+
+The compass opens Firefox ESR in safe mode. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
 
 Safe mode uses the same Debian home and includes `--manual` and `--legacy`. The Dock opens xterm for a terminal. Search covers the built-in apps. Window tracking and the global search shortcut are available in the regular desktop. To switch back, log out from the mountain menu and run `aurora`.
 

@@ -44,11 +44,27 @@ aurora --safe
 
 Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます。青い背景と文字が先に現れ、壁紙とアイコンが続きます。Dock の黒い端末アイコンで xterm が開けば、Linux のシェルを使えます。
 
-![セーフモードの起動後。画面下の Dock に9個のアイコンが並び、右から3番目がターミナル](safe.png)
+![セーフモードのメニュー。Firefox と「画面に合わせる」を選べる](safe.png)
 
-[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52447430429) です。画面の幅によってアイコンの大きさが変わります。
+[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52448857271) です。画面の幅によってアイコンの大きさが変わります。
 
-セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。起動中のアプリの印や通常版のキーボード操作の一部は使えません。Firefox やファイル管理など、起動時に GTK を使うアプリは個別に確認してください。通常版に戻すには、左上からログアウトして `aurora` を実行します。
+セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。起動中のアプリの印や通常版のキーボード操作の一部は使えません。通常版に戻すには、左上からログアウトして `aurora` を実行します。
+
+### Fold を開くと右側が黒い
+
+セーフモードでは X11 に現在の画面サイズを問い合わせます。サイズが変わると、壁紙とメニューバーを描き直し、Dock を中央に移します。
+
+左上の山のアイコンから「画面に合わせる」を押すと、X11 が認識している幅と高さが表示されます。狭い幅のままなら、Termux:X11 の「Preferences → Output → Display resolution mode」を [`native` に設定](https://github.com/termux/termux-x11/blob/master/lorie/src/main/res/xml/preferences.xml) します。実機の設定は Aurora から変更しません。
+
+### ブラウザの起動
+
+セーフモードでは、Dock の左から3番目のコンパスを押すと Firefox ESR が起動します。すでに開いている場合は、そのウインドウを手前に出します。
+
+Firefox の画面が出る前にコンパスをもう一度押すか、右クリックすると、軽量ブラウザの Links2 が開きます。Firefox の終了や起動の遅れで12秒たってもウインドウが見つからない場合も、Links2 を開きます。起動中の Firefox は強制終了しないため、あとから開くことがあります。
+
+![Firefox で開いた Aurora Start と検索欄](browser.png)
+
+どちらも最初にローカルの「Aurora Start」を表示します。検索ボタンを押すと入力した語句を Google に送ります。Links2 で URL を指定するには G キーを押してください。JavaScript を必要とするサイトには Firefox を使ってください。
 
 ## 起動で困ったら
 
