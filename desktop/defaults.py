@@ -31,6 +31,9 @@ def channel(directory, channel_name, values):
 
 def setup(home):
     cfg = home / ".config"
+    links = home / ".links2"
+    if not links.exists() and not links.is_symlink():
+        links.mkdir(mode=0o700)
     base = cfg / "xfce4/xfconf/xfce-perchannel-xml"
     channel(base, "xfwm4", {
         "general/theme": "Aurora", "general/button_layout": "CHM|",

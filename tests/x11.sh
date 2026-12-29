@@ -81,8 +81,11 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 486 744 click 3
     sleep 2
     xwininfo -root -tree | grep -iE 'links|firefox'
+    wait_window 'Links .*Aurora Start'
     scrot -o .screens/links.png
-    timeout 15 xdotool search --sync --onlyvisible --class 'links'
+    xdotool mousemove 486 744 click 1
+    sleep .5
+    xdotool getactivewindow getwindowname | grep 'Aurora Start.*Firefox'
     kill -0 "$pid"
     if grep -Eq 'Traceback|画像を読み込めません|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0

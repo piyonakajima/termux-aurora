@@ -6,6 +6,8 @@ from time import monotonic
 from model import BASE
 
 START = (BASE / "start.html").as_uri()
+CJK = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+CJK_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 
 
 class Browsers:
@@ -33,7 +35,12 @@ class Browsers:
         width, height = max(300, min(1100, d.w - 36)), max(180, min(760, d.h - 184))
         env = os.environ.copy()
         if light:
-            args = ["links2", "-g", "-driver", "x", "-mode", f"{width}x{height}", START]
+            # Links' built-in bitmap fonts lack Japanese glyphs. Use the
+            # Japanese face (index 0) of Debian's Noto CJK collections.
+            args = ["links2", "-g", "-driver", "x", "-mode", f"{width}x{height}",
+                    "-font", CJK, "-font-bold", CJK_BOLD,
+                    "-font-monospaced", CJK, "-font-monospaced-bold", CJK_BOLD,
+                    "-html-user-font-size", "18", START]
             d.notice("軽量ブラウザを開きます")
         else:
             # Use Firefox's regular sandbox and force software graphics on X11.

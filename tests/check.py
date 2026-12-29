@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,6 +12,7 @@ sys.path.insert(0, str(ROOT / "desktop"))
 
 from model import BASE, FOLDERS, APPS, dock_metrics, results, wallpaper, app_for
 from defaults import setup
+from browser import Browsers
 from ui import Gtk, GdkPixbuf, icon, svg
 
 
@@ -35,6 +37,37 @@ class TestDesktop(unittest.TestCase):
         self.assertEqual(results(entries, "ブラウザ WEB")[0][0], "Firefox")
         self.assertEqual(app_for("Thunar").icon, "files")
         self.assertIsNone(app_for(None))
+
+    @patch("browser.subprocess.Popen")
+    def test_browser_fallback(self, popen):
+        for exit_code, elapsed in [(1, 2), (None, 13)]:
+            desktop = Mock(w=1280, h=800)
+            desktop.screen.browser.return_value = False
+            browser = Browsers(desktop)
+            popen.reset_mock()
+            popen.return_value.poll.return_value = exit_code
+            with patch("browser.monotonic", return_value=0):
+                browser.open()
+            self.assertIn("firefox-esr", popen.call_args.args[0])
+            with patch("browser.monotonic", return_value=elapsed):
+                browser.check(False)
+                browser.check(False)
+            self.assertEqual(popen.call_count, 2)
+            self.assertEqual(popen.call_args.args[0][0], "links2")
+            self.assertFalse(popen.return_value.kill.called)
+
+    @patch("browser.subprocess.Popen")
+    def test_browser_second_tap(self, popen):
+        desktop = Mock(w=662, h=1240)
+        desktop.screen.browser.return_value = False
+        browser = Browsers(desktop)
+        browser.open()
+        browser.open()
+        self.assertNotIn(False, browser.pending)
+        self.assertEqual(popen.call_args.args[0][0], "links2")
+        desktop.screen.browser.return_value = True
+        browser.open()
+        self.assertEqual(popen.call_count, 2)
 
     def test_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
