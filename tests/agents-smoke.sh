@@ -28,6 +28,10 @@ run_guest() {
 install -Dm644 -t /opt/aurora /src/desktop/{agent_probe,agent_live,codex_files,project_files}.py
 getconf PAGESIZE
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
+apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
+    dbus-daemon firefox-esr fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
+    python3-gi gir1.2-gdkpixbuf-2.0
+bash /src/tests/termux-firefox.sh
 bash /src/desktop/dev-deps.sh
 run_guest 220s /usr/local/bin/aurora-dev install
 run_guest 75s /usr/local/bin/aurora-dev doctor
@@ -60,10 +64,6 @@ fi
 
 # Exercise the same Debian Firefox on Linux ARM64 under PRoot, not just the
 # x86 desktop without PRoot. The content and video are served over loopback.
-apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
-    dbus-daemon firefox-esr fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
-    python3-gi gir1.2-gdkpixbuf-2.0
-bash /src/tests/termux-firefox.sh
 run_guest 95s /usr/bin/python3 -I /src/desktop/firefox_probe.py
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
     timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \

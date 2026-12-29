@@ -15,6 +15,16 @@ test "$(git -C "$src" rev-parse HEAD)" = "$revision"
 # Android uses lld. GNU ld on the Linux runner lacks this layout flag.
 sed -i "s/,--rosegment,/,/" "$src/src/GNUmakefile"
 
+# The Linux runner lacks Android's two ashmem ioctl definitions. Neither
+# build uses /dev/ashmem. See bionic libc/kernel/uapi/linux/ashmem.h.
+mkdir -p "$src/src/linux"
+cat >"$src/src/linux/ashmem.h" <<'EOF'
+#include <linux/ioctl.h>
+#define ASHMEM_SET_SIZE _IOW(0x77, 3, size_t)
+#define ASHMEM_GET_SIZE _IO(0x77, 4)
+EOF
+sed -i '1a #include <string.h>' "$src/src/extension/ashmem_memfd/ashmem_memfd.c"
+
 build() {
     make -s -C "$src/src" -j2 HAS_LOADER_32BIT= PROOT_UNBUNDLE_LOADER="$src/src/loader" proot
 }
