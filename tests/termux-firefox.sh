@@ -113,6 +113,31 @@ build
 restricted_probes 5.1.107.96
 login_probe fast /usr/bin/python3 -I /src/desktop/firefox_probe.py --check
 
+# Unlike statx, glibc can issue these calls in a new thread while signals
+# are blocked. Compare a restricted Linux runner with the phone's report.
+for call in set_robust_list rseq; do
+    case "$call" in
+        set_robust_list) number=99 ;;
+        rseq) number=293 ;;
+    esac
+    sed "s/^#define MY_SYS_statx 291$/#define MY_SYS_statx $number/" \
+        "$src/blocked_statx.c" >"$src/blocked_$call.c"
+    grep -Fxq "#define MY_SYS_statx $number" "$src/blocked_$call.c"
+    gcc "$src/blocked_$call.c" -o "$src/blocked_$call"
+    for trace in fast full; do
+        echo "Thread startup comparison $call $trace"
+        status=0
+        login_probe "$trace" "$src/blocked_$call" --trap \
+            /usr/bin/python3 -I - --youtube </src/desktop/firefox_probe.py >"$src/thread-result" || status=$?
+        cat "$src/thread-result"
+        if (( status != 0 )); then
+            # Only the observed device symptom is expected in this comparison.
+            grep -Fq 'PNG=なし child-signal=31' "$src/thread-result"
+            echo "Reproduced Firefox child SIGSYS for $call $trace (status $status)"
+        fi
+    done
+done
+
 echo 'Check the SIGSYS retry with full PRoot tracing'
 login_probe full /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube
 
