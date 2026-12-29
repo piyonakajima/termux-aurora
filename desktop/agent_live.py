@@ -10,17 +10,18 @@ from tempfile import TemporaryDirectory
 TOOLS = ("claude", "codex")
 LIMIT = 120
 PROMPT = ("Read only probe.txt in the current directory. Return its exact contents, "
-          "without commentary or formatting. Do not change files or inspect other paths.")
+          "without commentary or formatting. Do not change files or inspect other paths. "
+          "If you cannot read the file, reply with only the sum of {a} and {b}.")
 
 
-def command(tool):
+def command(tool, prompt):
     if tool == "claude":
         return [tool, "-p", "--restricted", "--tools", "Read", "--output-format", "text",
-                "--no-session-persistence", "--max-turns", "3", PROMPT]
+                "--no-session-persistence", "--max-turns", "3", prompt]
     return [tool, "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "--sandbox", "read-only", "-c", "project_doc_max_bytes=0",
             "--color", "never", "--output-last-message",
-            "answer.txt", PROMPT]
+            "answer.txt", prompt]
 
 
 def failure(tool, code, data):
@@ -40,6 +41,10 @@ def failure(tool, code, data):
 def probe(tool):
     with TemporaryDirectory(prefix="aurora-live-", dir="/tmp") as tmp:
         token = secrets.token_hex(12).encode()
+        # A separate challenge lets us distinguish working chat from working
+        # file access without another paid request or weakening permissions.
+        a, b = (100 + secrets.randbelow(400) for _ in range(2))
+        argv = command(tool, PROMPT.format(a=a, b=b))
         root = Path(tmp)
         (root / "probe.txt").write_bytes(token)
         # Let each CLI use its own local login. Never copy credential files or
@@ -50,9 +55,9 @@ def probe(tool):
         options = dict(cwd=tmp, env=env, stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            proc = subprocess.Popen(command(tool), **options, start_new_session=True)
+            proc = subprocess.Popen(argv, **options, start_new_session=True)
         except PermissionError:
-            proc = subprocess.Popen(command(tool), **options, process_group=0)
+            proc = subprocess.Popen(argv, **options, process_group=0)
         try:
             out, err = proc.communicate(timeout=LIMIT)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
@@ -68,6 +73,8 @@ def probe(tool):
                 return failure(tool, 0, err)
             with answer.open("rb") as stream:
                 out = stream.read(1024)
+        if not proc.returncode and out.strip() == str(a + b).encode():
+            return "モデルの応答は確認できましたが、ファイルを読めません。aurora dev verify で確認してください。"
         if proc.returncode or out.rstrip(b"\r\n") != token:
             return failure(tool, proc.returncode, out + err)
         return None

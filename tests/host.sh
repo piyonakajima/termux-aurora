@@ -67,6 +67,10 @@ case "$1 ${2:-}" in
     'kill '*|'ps '*) echo 'Usage: proot-distro ...' ;;
     'login aurora')
         case ${!#} in
+            'echo aurora-bash-ready')
+                [[ $3 == --isolated && $4 == -- && $5 == /bin/bash ]]
+                if [[ -z ${MOCK_BASH_FAIL:-} ]]; then echo aurora-bash-ready; fi
+                exit "${MOCK_BASH_FAIL:-0}" ;;
             /mnt/provision.sh)
                 [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $# == 8 ]]
                 exit "${MOCK_PROVISION:-0}"
@@ -267,6 +271,12 @@ touch "$PREFIX/container"
 expect_failure bash install.sh
 [[ ! -e $PREFIX/owner && ! -e $launcher ]]
 rm "$PREFIX/container"
+for status in 0 1 139; do
+    MOCK_BASH_FAIL=$status expect_failure bash install.sh
+    grep -q 'pkg install proot proot-distro' "$tmp/output"
+    if grep -Fq '/mnt/provision.sh' "$PREFIX/log"; then exit 1; fi
+    [[ -e $PREFIX/owner && ! -e $launcher ]]
+done
 MOCK_PROVISION=1 expect_failure bash install.sh
 grep -q 'bash start.sh help install' "$tmp/output"
 grep -q 'Debian のパッケージとデスクトップの検査' "$tmp/output"

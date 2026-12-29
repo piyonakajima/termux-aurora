@@ -72,6 +72,18 @@ class LiveTests(unittest.TestCase):
         self.assertIn("サンドボックス", self.out.getvalue())
         self.assertNotIn("private", self.out.getvalue())
 
+    def test_response_without_file_read_is_not_success(self):
+        proc = Mock(returncode=0)
+        proc.communicate.return_value = (b"500\n", b"")
+        self.popen.side_effect = [PermissionError(), proc]
+        with patch("agent_live.secrets.randbelow", side_effect=[100, 200]):
+            self.assertEqual(live.main(["claude"]), 1)
+        self.assertEqual(self.popen.call_args.kwargs["process_group"], 0)
+        self.assertIn("200 and 300", self.popen.call_args.args[0][-1])
+        self.assertIn("claude NG", self.out.getvalue())
+        self.assertIn("モデルの応答は確認", self.out.getvalue())
+        self.assertNotIn("500", self.out.getvalue())
+
     def test_timeout_reaps_child_and_removes_private_directory(self):
         proc = self.popen.return_value
         proc.pid = 42

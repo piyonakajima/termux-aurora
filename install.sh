@@ -64,6 +64,17 @@ else
     proot-distro copy "$staging/owner" "$marker"
 fi
 
+# PRoot can terminate before Debian runs its first command, sometimes with
+# status 1 rather than the signal number. Confirm output as well as status.
+step='PRoot と Debian の Bash の起動確認'
+if ! ready=$(timeout -k 5s 45s proot-distro login aurora --isolated -- \
+    /bin/bash --noprofile --norc -c 'echo aurora-bash-ready') ||
+    ! grep -Fxq aurora-bash-ready <<<"${ready//$'\r'/}"; then
+    dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro 2>/dev/null || :
+    echo 'Debian の Bash が起動しません。Termux で次を実行し、更新後に再試行してください。' >&2
+    echo '  pkg update && pkg install proot proot-distro && bash install.sh' >&2
+    exit 1
+fi
 step='Debian のパッケージとデスクトップの検査'
 proot-distro login aurora --isolated --bind "$src/desktop:/mnt" -- /bin/bash /mnt/provision.sh
 step='起動コマンドの配置'
