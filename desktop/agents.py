@@ -24,6 +24,9 @@ def project_env(project):
     # A project can have spaces, shell characters or executable files named
     # after the tools. Never search the working directory for commands.
     env = os.environ.copy()
+    env.pop("AURORA_ANDROID", None)
+    env.pop("AURORA_READY_DIR", None)
+    env.setdefault("BROWSER", "/usr/bin/firefox-esr")
     paths = [str(Path.home() / ".local/bin"), "/usr/local/bin", "/usr/bin", "/bin"]
     paths += [p for p in env.get("PATH", "").split(os.pathsep) if os.path.isabs(p)]
     env.update(PATH=os.pathsep.join(dict.fromkeys(paths)), PWD=str(project))
@@ -64,6 +67,7 @@ def launch(tool, project, width, height, dpi):
     rows = max(6, min(30, int((height - 240) / (1.35 * pixel))))
     argv = ["/usr/bin/xterm", "-class", "AuroraDevTerminal", "-title", "Aurora Dev " + title,
             "-fa", "DejaVu Sans Mono", "-fs", str(points), "-bg", "#141a30", "-fg", "#eef3ff",
+            "-tn", "xterm-256color", "-xrm", "*selectToClipboard: true",
             "-b", "10", "-geometry", f"{cols}x{rows}", "-e", *command]
     return subprocess.Popen(argv, cwd=project, env=project_env(project), stdin=subprocess.DEVNULL)
 

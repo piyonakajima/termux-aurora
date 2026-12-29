@@ -138,15 +138,27 @@ if [[ ${1:-} == dev ]]; then
     eval "$(xdotool getwindowgeometry --shell "$dev")"
     xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*282/480))" click 1
     timeout 12 xdotool search --sync --onlyvisible --class '^AuroraDevTerminal$'
-    for _ in {1..40}; do tmux has-session -t '=aurora' 2>/dev/null && break; sleep .2; done
-    tmux has-session -t '=aurora'
-    [[ $(tmux show-options -t '=aurora' -v mouse) == on ]]
-    [[ $(tmux display-message -p -t '=aurora:' '#{pane_current_path}') == "$HOME/Projects" ]]
-    tmux split-window -h -t '=aurora:'
-    [[ $(tmux list-panes -t '=aurora:' | wc -l) == 2 ]]
+    for _ in {1..40}; do tmux has-session -t 'aurora' 2>/dev/null && break; sleep .2; done
+    tmux has-session -t 'aurora'
+    [[ $(tmux show-options -t 'aurora' -v mouse) == on ]]
+    [[ $(tmux display-message -p -t 'aurora:' '#{pane_current_path}') == "$HOME/Projects" ]]
+    tmux split-window -h -t 'aurora:'
+    [[ $(tmux list-panes -t 'aurora:' | wc -l) == 2 ]]
     sleep .5
+    tmux list-sessions
     scrot -o .screens/dev-tmux.png
-    tmux kill-session -t '=aurora'
+    # Reattach using the same project button. Both panes must survive.
+    tmux detach-client -s aurora
+    sleep .5
+    xdotool windowactivate --sync "$dev"
+    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*282/480))" click 1
+    for _ in {1..40}; do
+        if [[ $(tmux display-message -p -t aurora: '#{session_attached}') == 1 ]]; then break; fi
+        sleep .2
+    done
+    [[ $(tmux display-message -p -t aurora: '#{session_attached}') == 1 ]]
+    [[ $(tmux list-panes -t aurora: | wc -l) == 2 ]]
+    tmux kill-session -t 'aurora'
     if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0
 fi

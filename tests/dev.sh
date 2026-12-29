@@ -40,7 +40,7 @@ cat >"$tmp/bin/tmux" <<'MOCK'
 #!/bin/bash
 if [[ $1 == -V ]]; then echo "tmux 3.5a"; exit; fi
 echo "$*" >>"$TRACE"
-if [[ $1 == has-session ]]; then [[ ${SESSION:-0} == 1 ]]; exit; fi
+if [[ $1 == list-sessions ]]; then echo aurora-old; if [[ ${SESSION:-0} == 1 ]]; then echo aurora; fi; fi
 if [[ $1 == new-session ]]; then [[ $# == 12 && $6 == /* && $7 == ';' ]]; fi
 MOCK
 cat >"$tmp/bin/timeout" <<'MOCK'
@@ -76,8 +76,8 @@ for name in claude codex cmux; do
 done
 
 run_dev tmux
-grep -Fxq "new-session -d -s aurora -c $PWD ; set-option -t =aurora mouse on" "$TRACE"
-grep -Fxq 'attach-session -t =aurora' "$TRACE"
+grep -Fxq "new-session -d -s aurora -c $PWD ; set-option -t aurora mouse on" "$TRACE"
+grep -Fxq 'attach-session -t aurora' "$TRACE"
 mkdir 'project #S'
 cd 'project #S'
 run_dev tmux
@@ -85,10 +85,10 @@ grep -Fq '/project ##S ; set-option' "$TRACE"
 cd "$HOME"
 run_dev
 [[ -d Projects ]]
-grep -Fxq "new-session -d -s aurora -c $HOME/Projects ; set-option -t =aurora mouse on" "$TRACE"
+grep -Fxq "new-session -d -s aurora -c $HOME/Projects ; set-option -t aurora mouse on" "$TRACE"
 : >"$TRACE"
 TMUX=inside SESSION=1 run_dev tmux
-[[ $(<"$TRACE") == $'has-session -t =aurora\nswitch-client -t =aurora' ]]
+[[ $(<"$TRACE") == $'list-sessions -F #S\nswitch-client -t aurora' ]]
 
 rm "$HOME/.local/bin/claude" "$HOME/.local/bin/codex"
 echo original >"$HOME/.local/bin/claude"

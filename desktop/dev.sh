@@ -63,19 +63,19 @@ install_one() {
 
 workspace() {
     type -P tmux >/dev/null || { missing tmux; return 127; }
-    if ! tmux has-session -t '=aurora' 2>/dev/null; then
+    if ! tmux list-sessions -F '#S' 2>/dev/null | grep -Fx aurora >/dev/null; then
         local dir=$PWD
         if [[ $dir == "$HOME" ]]; then
             dir=$HOME/Projects
             mkdir -p -- "$dir"
         fi
         # tmux also expands its own #(...) formats in -c, even in quoted argv.
-        tmux new-session -d -s aurora -c "${dir//#/##}" \; set-option -t '=aurora' mouse on
+        tmux new-session -d -s aurora -c "${dir//#/##}" \; set-option -t 'aurora' mouse on
     fi
     if [[ -n ${TMUX:-} ]]; then
-        exec tmux switch-client -t '=aurora'
+        exec tmux switch-client -t 'aurora'
     fi
-    exec tmux attach-session -t '=aurora'
+    exec tmux attach-session -t 'aurora'
 }
 
 if (( $# > 1 )) && [[ $1 != install || $# != 2 ]]; then usage >&2; exit 2; fi
