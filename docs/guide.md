@@ -2,9 +2,9 @@
 
 ## どこから調べるか
 
-Termux で `cd "$HOME/termux-aurora" && bash start.sh` を実行すると、[起動メニュー](../README.md#起動メニュー) が表示されます。別の場所に clone した場合はそのフォルダーを指定してください。環境診断は 6、対処手順は 7、テレビへの画面共有は 8、ネット接続の検査は 9 です。
+Termux で `cd "$HOME/termux-aurora" && bash start.sh` を実行すると、[起動メニュー](../README.md#起動メニュー) が表示されます。別の場所に clone した場合はそのフォルダーを指定してください。環境診断は 6、対処手順は 7、テレビへの画面共有は 8、ネット接続の検査は 9 です。Firefox のタブが落ちる場合は 10 で文字描画を調べます。
 
-`bash start.sh` はインストール済みの起動コマンドが手元の版と一致するか調べます。デスクトップ側だけの変更は検出できないため、`git pull --ff-only` の後は `bash install.sh` を実行してください。未導入でも `bash start.sh help` を読めます。
+`bash start.sh` はインストール済みの起動コマンドが手元の版と一致するか調べます。デスクトップ側だけの変更は検出できないため、`git pull --ff-only` の後は `bash install.sh` を実行してください。導入済みなら、メニューの 9 から 12 は更新直後でも試せます。未導入でも `bash start.sh help` を読めます。
 
 インストールが止まったら、最後に表示された工程とエラーを確認します。Termux のパッケージ取得に失敗した場合は、通信と空き容量を確認し、`pkg update` を済ませて再実行します。同名の管理外ファイルや Debian 環境がある場合は、削除せずに内容を確認してください。新しいデスクトップの検査が失敗した場合は旧版のコードを残します。パッケージの更新まで元に戻す機能はありません。
 
@@ -65,6 +65,8 @@ Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます�
 ### Fold を開くと右側が黒い
 
 どちらのモードでも X11 に画面の実寸を問い合わせます。開閉中の一瞬のサイズに反応しないよう、同じ値を続けて読み取ってから画面を描き直します。画面外に残った通常のウインドウも、表示範囲に収まるように移動・縮小します。アプリが最小サイズを指定していると、横幅を縮めきれないことがあります。
+
+Fold を開いたりキーボードを閉じたりして X11 が広がると、Aurora が移動・縮小したウインドウを元の位置とサイズに戻します。途中で自分で移動したり、アプリ側でサイズが変わったりしたものは、現在の位置とサイズを基準にします。
 
 <p align="center">
   <a href="controls.png"><img src="controls.png" width="51%" alt="通常モードのコントロールセンター"></a>
@@ -175,16 +177,18 @@ aurora net --firefox
 | --- | --- |
 | 両方 `OK` | テスト文字を描けています。Termux:X11 での表示や動画再生は別途確認してください |
 | 標準で `FONT` 、共有なしで `OK` | [YouTube の互換モード](#youtube-のタブが落ちるとき) でフォント一覧の共有を止めて試します |
-| 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。PRoot 5.1.107.80 では [専用の起動方法](#描画検査で両方とも-font-になる場合) を試してください |
+| 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。次の行で Debian が欧文と日本語のフォントを読めたか確認します |
 | `TIMEOUT` または `EXIT` | 時間内に処理が終わらなかったか、Firefox が正常に画像を出力できませんでした |
 | `ERROR` または `BLANK` | 検査自体に失敗したか、画像にテスト文字を確認できませんでした |
+
+両方とも `FONT` の場合、診断は Debian の DejaVu Sans と Noto Sans CJK も調べます。標準フォントが足りなければ、ログアウト後にリポジトリ内で `bash install.sh` を実行します。Debian が両方を読めた場合は [専用の起動方法](#描画検査で両方とも-font-になる場合) を試してください。
 
 インストール済みの Aurora で、最新版の診断だけ先に試す場合は次の手順を使います。更新で止まった場合は、先に Git のメッセージを確認します。
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && {
-    bash bin/aurora net --dns
-    bash bin/aurora net --firefox
+    bash start.sh net --dns
+    bash start.sh net --firefox
 }
 ```
 
@@ -192,17 +196,23 @@ cd ~/termux-aurora && git pull --ff-only && {
 
 Galaxy Fold で `aurora net --firefox` が 2 回とも `FONT` になったケースを、Linux ARM64 上で再現しました。対象は ARM64 の Termux で PRoot 5.1.107.80 を使っている場合です。ほかの版を使っている場合はダウングレードしないでください。
 
-作業を保存して Aurora からログアウトし、Termux で実行します。既存の Aurora を再インストールする必要はありません。
+作業を保存して Aurora からログアウトし、Termux で起動メニューを開きます。この検査と起動だけなら既存の Aurora を再インストールする必要はありません。
 
 ```bash
-cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
+cd ~/termux-aurora && git pull --ff-only && bash start.sh
 ```
+
+| 目的 | 番号 | リポジトリ内で直接実行する場合 |
+| --- | --- | --- |
+| 専用版でデスクトップだけを開く | 11 | `bash firefox.sh --desktop` |
+| 専用版で YouTube も開く | 12 | `bash firefox.sh` |
+| 専用版の文字描画だけを調べる | コマンドで実行 | `bash firefox.sh --check` |
 
 初回はビルドに必要な `clang` 、`make` 、`gawk` が足りなければ Termux のパッケージ管理画面に進みます。追加されるパッケージと容量を確認してください。スクリプトは [Termux 公式のソース](https://github.com/termux/proot/tree/cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2) に [変更箇所が 1 つのパッチ](../compat/termux-proot.patch) を適用し、専用の PRoot を `$PREFIX/libexec/aurora-firefox-…` に作ります。Google Play 版はアプリ同梱のローダーを使います。ビルド情報が必要な場合、[公式の同じ版](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
 
-描画が 2 回とも `OK` なら自動で Aurora を起動します。`[4/4]` が出たら Termux:X11 を開いてください。検査だけを行うにはリポジトリ内で `bash firefox.sh --check` を実行します。検査に失敗した場合、スクリプトは YouTube を開きません。
+11 と 12 は、描画が 2 回とも `OK` ならセーフモードで起動します。Termux に `[4/4]` が出たら Termux:X11 を開きます。11 では必要なときに Dock からブラウザを開いてください。12 は [YouTube 互換モード](#youtube-のタブが落ちるとき) で Firefox を自動で開きます。
 
-専用の PRoot を使う範囲はこのコマンドから起動したセッション全体です。[YouTube 互換モード](#youtube-のタブが落ちるとき) で `--no-sysvipc` も指定します。次回も同じ方法で開くには `cd ~/termux-aurora && bash firefox.sh` を使います。ログアウト後に `aurora` だけで起動すると通常版に戻ります。通常の `aurora net --firefox` は引き続き標準の PRoot を検査します。
+専用の PRoot と `--no-sysvipc` はこのセッション全体に適用されます。ログアウト後に `aurora` だけで起動すると通常版に戻ります。メニューの 10 と `aurora net --firefox` は標準の PRoot を検査するため、専用版が動いていても `FONT` と出る場合があります。
 
 Firefox はファイルを開く際、別のプロセスにアクセス許可を問い合わせます。Termux 版 PRoot がこのときの信号を先に処理する [既知の問題](https://github.com/termux/proot/issues/139) があり、フォント一覧を取得できても文字を描けないことがあります。パッチは Firefox が処理する番号付きの信号をアプリ側に届けます。Firefox のサンドボックスとサイト分離の設定は変えません。
 
@@ -350,6 +360,8 @@ Galaxy Fold の PRoot では Codex の初期画面が開いても、コマンド
 1. 「AI 開発」で Debian の `~/Projects` 以下にあるプロジェクトを一つ選び、「Codex ファイル」を押します。Termux から `aurora dev files` を実行するか、フォルダが未選択の場合は、専用の `~/Projects/AuroraFiles` が開きます。
 2. 画面のパスを確認して `y` で開始します。初回は Codex にログインします。空のフォルダなら「project_propose で hello.py に、今日の日付を表示する Python プログラムを新規提案して」と頼んでみてください。
 3. `/exit` で Codex を終了すると、Aurora がファイルごとに差分を表示します。`y` を入力したファイルだけ保存します。Enter で見送った案や、異常終了した回の案は残りません。実行やテストには「ここで Bash を開く」を使います。
+
+保存時に元のファイルが変わっていた場合は、上書きせずに別名で残すか確認します。表示された保存先を確認して `copy` と入力すると、同じフォルダに `aurora-draft-` で始まるテキストファイルとして変更案を残せます。Enter だけなら破棄します。別名で保存しても、元のファイルには反映していないため、終了時に件数を表示します。
 
 このモードでは Codex のシェルを無効にして読み取り専用のサンドボックスを指定します。Aurora は標準入出力でローカルのファイルツールと接続します。待ち受けポートを開いたり、Codex の設定ファイルを書き換えたりしません。選択したフォルダの内容は AI に送られ得るので、共有できるファイルだけを入れてください。
 

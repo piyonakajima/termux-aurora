@@ -90,8 +90,13 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 7 | [症状別の対処手順](#困ったとき) | `aurora help` |
 | 8 | [テレビに画面全体を映す](docs/guide.md#テレビに画面全体を映す) | `aurora cast` |
 | 9 | Debian から YouTube と Wikipedia への接続を検査 | `aurora net` |
+| 10 | 標準の PRoot で Firefox の文字描画を検査 | `aurora net --firefox` |
+| 11 | Firefox 対応デスクトップだけを起動 | `bash firefox.sh --desktop` |
+| 12 | Firefox 対応デスクトップで YouTube も開く | `bash firefox.sh` |
 
-2、3、4 はセーフモードで起動します。Termux に `[4/4]` と出たら自分で Termux:X11 を開いてください。メニューを閉じるには 0 を入力します。
+11 と 12 は描画検査が両方とも `FONT` になる ARM64 端末向けです。PRoot 5.1.107.80 が必要です。初回に端末上で [専用の PRoot](docs/guide.md#描画検査で両方とも-font-になる場合) をビルドします。
+
+2、3、4、11、12 はセーフモードで起動します。Termux に `[4/4]` と出たら自分で Termux:X11 を開いてください。メニューを閉じるには 0 を入力します。
 
 ## 操作
 
@@ -132,6 +137,8 @@ Dock の下の点は起動中の印です。通常モードでは、ポインタ
 
 Termux:X11 の「Preferences → Output → Display resolution mode」で `native` を選ぶと、X11 の解像度が画面に追従します。Aurora は X11 の幅と高さを見て、メニューバーや Dock を調整します。画面が欠けたままなら、右上のコントロールセンターで「画面に合わせる」を選んでください。
 
+Fold を開いたりキーボードを閉じたりして画面が広がると、Aurora が縮めたウインドウを元の大きさに戻します。自分で位置やサイズを変えた場合は、その操作を優先します。
+
 横幅が狭くなると Aurora は上部のメニューを減らし、Dock のアイコンがすべて入るように縮めます。[検索途中の文字は開閉後も残ります](docs/cover-search.png)。上の縦長の画像は 420 × 860 の軽量モードです。
 
 </details>
@@ -152,7 +159,7 @@ YouTube はコンパスの右隣の赤い再生ボタンから開きます。普
 
 `aurora net` で YouTube が `HTTP 200` でもタブが落ちる場合は、[Firefox の名前解決と文字描画を個別に確認](docs/guide.md#名前解決と文字描画を別々に試す) できます。Termux の別タブで `aurora net --firefox` を実行すると、外部のページを開かずにテスト文字を描きます。
 
-両方とも `FONT` になる ARM64 端末で PRoot 5.1.107.80 を使っている場合は、[Firefox 用の起動スクリプト](docs/guide.md#描画検査で両方とも-font-になる場合) を試せます。Termux 標準の PRoot はそのまま残ります。
+両方とも `FONT` になる ARM64 端末で PRoot 5.1.107.80 を使っている場合は、[Firefox 用の起動スクリプト](docs/guide.md#描画検査で両方とも-font-になる場合) を試せます。起動メニューの 11 ならデスクトップだけ、12 なら YouTube も開きます。Termux 標準の PRoot はそのまま残ります。
 
 ログアウト後に `aurora youtube --compat` で [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を試せます。以前の履歴やログイン状態は引き継ぎません。
 

@@ -51,7 +51,9 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 
 ## Startup and troubleshooting
 
-Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `cast`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
+Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well.
+
+Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `cast`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
 
 ## Desktop controls
 
@@ -68,6 +70,8 @@ Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube
 | Change the wallpaper or Dock size | Tap the switches at the top right |
 | Toggle the on-screen keyboard | Use Android's Back gesture in Termux:X11 |
 
+When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora restores floating windows it had moved or shrunk. Moving or resizing a window yourself cancels its restoration.
+
 ## Coding tools
 
 Git, OpenSSH client, ripgrep and tmux are included. Close the desktop and Debian shells, [update Aurora](#back-up-and-update), then run this in Termux to add Claude Code, Codex CLI and cmux TUI.
@@ -80,7 +84,7 @@ To install one package, append `claude`, `codex` or `cmux` to `aurora dev instal
 
 Use `aurora dev doctor` to check CLI versions. Run `aurora dev verify` in Termux to open both CLIs in temporary terminals and test a local file read with `codex sandbox`. Startup can require internet access. This check needs no login and sends no prompts. An exit code of 3 means both requested screens opened but the sandbox read failed. Keep the sandbox enabled. Android may limit command execution under PRoot.
 
-If `codex sandbox` fails but `codex files` passes, select one folder under Debian’s `~/Projects` and tap **Codex ファイル**. The Termux shortcut `aurora dev files` opens `~/Projects/AuroraFiles`. The CLI runs with a read-only sandbox and its shell tool disabled. A local stdio MCP server offers listing, reading and drafting changes. Share only files suitable for AI processing. After `/exit`, inspect each diff and enter `y` to save it. Skipped drafts are discarded. Run tests and Git commands manually. See the [file mode limits](guide.md#codex-ファイルモード).
+If `codex sandbox` fails but `codex files` passes, select one folder under Debian’s `~/Projects` and tap **Codex ファイル**. The Termux shortcut `aurora dev files` opens `~/Projects/AuroraFiles`. The CLI runs with a read-only sandbox and its shell tool disabled. A local stdio MCP server offers listing, reading and drafting changes. Share only files suitable for AI processing. After `/exit`, inspect each diff and enter `y` to save it. If the original changed, enter `copy` at the conflict prompt to keep the draft as a separate text file in the same folder. Press Enter to discard it. Aurora reports changes it could not apply to the original even if you kept a separate copy. Run tests and Git commands manually. See the [file mode limits](guide.md#codex-ファイルモード).
 
 After signing in to each CLI, `aurora dev live` asks the models to read separate random values from temporary files and compares their answers. Codex uses the read-only file tool for this check. Entering `y` starts real requests that may consume quota or incur charges. Append `claude` or `codex` to either command to check only that tool. Never post login links or credentials.
 
@@ -128,9 +132,9 @@ To launch straight from Termux, run `aurora youtube` with Aurora stopped. This s
 
 To check Firefox's own resolver, open `about:networking#dnslookuptool`, enter `www.youtube.com` and click Resolve. Check the IPs column. Compare with `aurora net --dns`, which checks Debian's resolver for YouTube, its image host and Wikipedia. Neither covers all streaming hosts.
 
-`aurora net --firefox` renders a fixed `data:` page in two temporary headless profiles, first with the default font list and then with sharing off. It tests pixels in the generated page, without capturing your screen or using your browsing history. A `FONT` failure means Firefox could not use a font even on a page that needs no DNS lookup. A pass does not test X11 or streaming.
+`aurora net --firefox` renders a fixed `data:` page in two temporary headless profiles, first with the default font list and then with sharing off. It tests pixels in the generated page, without capturing your screen or using your browsing history. A `FONT` failure means Firefox could not use a font even on a page that needs no DNS lookup. If both checks fail with `FONT`, Aurora checks whether Debian can read DejaVu Sans and Noto Sans CJK. A pass does not test X11 or streaming.
 
-If both checks return `FONT` on ARM64 with Termux PRoot 5.1.107.80, log out of Aurora, then run `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh`. For the checks alone use `bash firefox.sh --check`. The first run may need the Termux packages `clang`, `make` and `gawk`. The launcher builds a private PRoot from pinned Termux sources, allowing Firefox's own sandbox broker to receive its tagged signals. On Google Play builds it uses the APK loader and may retrieve the matching official metadata after verification. If both checks pass, it starts a YouTube compatibility session with System V IPC emulation off. The separate PRoot applies to the entire session. Launch `aurora` normally to use the original. Do not downgrade other versions. [Linux ARM64 checks](https://github.com/piyonakajima/termux-aurora/actions/runs/52489540843/job/162383922773) cover local VP9 playback. YouTube on Android still needs a device check.
+If both checks return `FONT` on ARM64 with Termux PRoot 5.1.107.80, log out of Aurora, then run `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh`. To leave the browser closed on startup use `bash firefox.sh --desktop`. For the checks alone use `bash firefox.sh --check`. The first run may need the Termux packages `clang`, `make` and `gawk`. The launcher builds a private PRoot from pinned Termux sources, allowing Firefox's own sandbox broker to receive its tagged signals. On Google Play builds it uses the APK loader and may retrieve the matching official metadata after verification. Both desktop modes require two passing checks and turn off System V IPC emulation for the session. The separate PRoot applies to the entire session. Launch `aurora` normally to use the original. Do not downgrade other versions. [Linux ARM64 checks](https://github.com/piyonakajima/termux-aurora/actions/runs/52489540843/job/162383922773) cover local VP9 playback. YouTube on Android still needs a device check.
 
 If YouTube responds with HTTP 200 but its tab crashes, log out and try `aurora youtube --compat`. This uses a separate Firefox profile in `~/.config/aurora/firefox-youtube-compat`, turns off font list sharing and reduces JavaScript optimizations and shared memory use without changing the sandbox or site isolation settings. Pages may load more slowly. Test a short video while signed out. If a tab still crashes, share only the lines starting with `Firefox 診断` in Termux. Run `aurora youtube` after logout to return to your original profile.
 
