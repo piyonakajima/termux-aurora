@@ -19,6 +19,15 @@ check_launcher() {
 }
 check_launcher
 
+step='Termux の依存パッケージ'
+install_error() {
+    local status=$?
+    printf '\n%s で停止しました（終了コード %d）。\n' "$step" "$status" >&2
+    printf '空き容量とネット接続、直前のメッセージを確認してください。\n  cd %q && bash start.sh help install\n' "$src" >&2
+    exit "$status"
+}
+trap install_error ERR
+
 # Do not run package upgrades under a live desktop or another installer.
 # A first install may still need the package which provides flock.
 command -v flock >/dev/null || pkg install -y util-linux
@@ -41,6 +50,7 @@ trap cleanup EXIT
 
 # Check ownership without executing a single command inside an unknown container.
 marker=aurora:/etc/aurora-termux-v1
+step='Debian 環境の準備'
 containers=$(proot-distro list --quiet)
 if grep -Fxq aurora <<<"$containers"; then
     proot-distro copy "$marker" "$staging/owner" 2>/dev/null &&
@@ -54,7 +64,9 @@ else
     proot-distro copy "$staging/owner" "$marker"
 fi
 
+step='Debian のパッケージとデスクトップの検査'
 proot-distro login aurora --isolated --bind "$src/desktop:/mnt" -- /bin/bash /mnt/provision.sh
+step='起動コマンドの配置'
 {
     printf '#!%s/bin/bash\n' "$PREFIX"
     tail -n +2 "$src/bin/aurora"
@@ -63,3 +75,4 @@ chmod 755 "$staging/launcher"
 check_launcher
 mv -fT -- "$staging/launcher" "$launcher"
 printf '\n準備ができました。Termux:X11 の APK を入れたら、Termux で aurora を実行してください。\n'
+printf '起動方法を選ぶには次のコマンドを実行してください。\n  cd %q && bash start.sh\n' "$src"

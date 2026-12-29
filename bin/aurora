@@ -23,8 +23,81 @@ aurora dev doctor   開発ツールの起動とバージョンを確認
 aurora dev tmux|claude|codex|cmux   今のタブで Debian のツールを起動
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
-aurora doctor   インストール状態を確認
+aurora doctor   インストール、動作中の画面と音声を確認
+aurora help     症状別の解決手順を表示
 HELP
+}
+
+# Remain usable from the checkout even without a working Termux or Debian install.
+troubleshoot() {
+    case ${1:-} in
+        '') cat <<'TEXT'
+困ったときは症状に合わせて次のコマンドを実行してください。
+  aurora help install    コマンドがない、更新できない
+  aurora help black      黒い画面、起動が止まる
+  aurora help fold       画面が半分、文字が小さい
+  aurora help browser    Firefox が落ちる、YouTube が開かない
+  aurora help audio      音が出ない
+  aurora help dev        AI ツール、tmux、ログイン
+  aurora help server     画面を使わずに動かしたい
+起動中の診断は Termux の別タブで aurora doctor を実行します。
+詳しい手順  https://github.com/piyonakajima/termux-aurora/blob/main/docs/guide.md
+TEXT
+            ;;
+        install) cat <<'TEXT'
+Termux で clone 先に移動します。標準の場所なら次のコマンドです。
+  cd "$HOME/termux-aurora" && bash start.sh doctor
+起動中の Aurora と Debian シェルを終了してから更新します。
+  git pull --ff-only && bash install.sh
+同名の管理外環境やファイルがある場合は、削除せず所有者と保存内容を確認してください。
+TEXT
+            ;;
+        black) cat <<'TEXT'
+Termux に戻り、最初のタブで最後に表示された番号を確認します。
+  [1/4]  Android に Termux:X11 の APK があるか確認します。
+  [2/4] [3/4]  自動復旧を待ちます。別タブで aurora doctor を実行できます。
+  [4/4]  Android のアプリ一覧から Termux:X11 を開きます。
+表示できない場合は作業を保存してログアウトし、次の起動を試します。
+  aurora --safe --dpi 144
+すでにセーフモードで黒い場合は aurora doctor で X11 と Dock の有無を調べます。
+終了操作ができないときの Ctrl+C は未保存の作業を失う場合があります。
+TEXT
+            ;;
+        fold) cat <<'TEXT'
+左上の山 → 画面に合わせる。別の Termux タブで aurora doctor を実行し解像度を確認します。
+画面の幅が変わらないときは Termux:X11 の Preferences → Output → Display resolution mode を native にします。
+文字が小さければ次回は aurora --safe --dpi 144 を試してください。
+TEXT
+            ;;
+        browser) cat <<'TEXT'
+タブが落ちたら、左上の山かコンパスの右クリックから「Firefox（互換）」を開きます。
+YouTube は Dock の赤い再生ボタンです。ログアウト後に aurora youtube でも起動できます。
+動画が重ければ画質を 360p に下げてください。音の確認は aurora help audio です。
+TEXT
+            ;;
+        audio) cat <<'TEXT'
+動画の再生中に Termux の別タブで aurora doctor を実行します。
+「再生中」なら Android のメディア音量と Bluetooth の接続先を、「待機中」ならタブと動画のミュートを確認します。
+未接続なら作業を保存してログアウトし、次を実行します。
+  pkg install pulseaudio && aurora youtube
+TEXT
+            ;;
+        dev) cat <<'TEXT'
+  aurora dev doctor
+未導入や起動できないツールは、ログアウト後に個別に導入できます。
+  aurora dev install codex
+codex の代わりに claude または cmux も指定できます。tmux は bash install.sh に含まれます。
+Codex の認証画面が出ないときは AI 開発 → ここで Bash を開く → codex login --device-auth を試します。
+認証情報はログや Issue に貼らないでください。
+TEXT
+            ;;
+        server) cat <<'TEXT'
+画面を開かずに Debian を使うには aurora shell、作業を分割するには aurora dev tmux を実行します。
+どちらもサーバーを自動公開しません。Android の省電力機能で処理が止まる場合があります。
+TEXT
+            ;;
+        *) echo '項目が見つかりません。aurora help で一覧を確認してください。' >&2; return 2 ;;
+    esac
 }
 
 mode=desktop
@@ -39,6 +112,8 @@ guest_options=()
 xargs_extra=()
 case ${1:-} in
     -h|--help) usage; exit 0 ;;
+    help) (( $# <= 2 )) || die 'aurora help の後に症状を1つ指定します。'
+          troubleshoot "${2:-}"; exit 0 ;;
     dev)
         shift
         mode=dev
@@ -117,7 +192,9 @@ android_browser() {
 case $mode in
     chrome|youtube-android) android_browser "$mode"; exit ;;
 esac
-command -v proot-distro >/dev/null || die 'proot-distro がありません。bash install.sh を再実行してください。'
+for cmd in proot-distro flock; do
+    command -v "$cmd" >/dev/null || die "$cmd がありません。aurora help install を確認してください。"
+done
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
 if [[ $mode == devcli && ${dev_args[0]:-} == install ]]; then
     flock -xn 9 || die '作業を保存して Aurora と Debian シェルを終了してから、もう一度実行してください。'
@@ -132,7 +209,7 @@ check_owner() (
     proot-distro copy aurora:/etc/aurora-termux-v1 "$dir/owner" 9>&- 2>/dev/null &&
         [[ -f $dir/owner && ! -L $dir/owner && $(<"$dir/owner") == 'aurora-termux-v1' ]]
 )
-check_owner || die 'Aurora の Debian 環境を確認できません。bash install.sh を再実行してください。'
+check_owner || die 'Aurora の Debian 環境を確認できません。aurora help install を実行してください。'
 
 socket=$PREFIX/tmp/.X11-unix/X1
 display_lock=$PREFIX/tmp/.aurora-display.lock
@@ -192,6 +269,11 @@ case $mode in
             check_display=(--)
         fi
         "${login[@]}" "${check_display[@]}" /bin/bash /opt/aurora/doctor.sh 9>&- || result=1
+        if (( result )); then
+            echo '診断で問題を検出しました。aurora help で症状別の手順を確認できます。' >&2
+        else
+            echo '診断した項目は正常です。画面が黒い場合は aurora help black を確認してください。'
+        fi
         exit "$result"
         ;;
 esac
@@ -213,6 +295,7 @@ if [[ -e $socket || -L $socket ]]; then
     # Android may leave the socket behind after a forced stop. Only X11
     # should replace it, and only if no server is listening on this path.
     old_socket=$(stat -c '%d:%i:%z' -- "$socket")
+    command -v python3 >/dev/null || die '既存の X11 ソケットを調べるには Termux で pkg install python を実行してください。'
     python3 - "$socket" <<'PY' || die 'X11 の :1 が使用中です。ほかの X11 セッションを終了してください。'
 import socket, sys
 with socket.socket(socket.AF_UNIX) as client:
@@ -406,10 +489,26 @@ if [[ -n $ready_dir ]]; then
         fi
         if (( SECONDS >= deadline )); then
             printf '自動切り替えを見送ります。[4/4] が出たら Termux:X11 を開いてください。\n' >&2
-            printf '[3/4] で止まる場合は、終了後に aurora --safe --dpi %s を試してください。\n' "$dpi" >&2
+            printf '別の Termux タブで aurora doctor を実行できます。終了後は aurora --safe --dpi %s を試してください。\n' "$dpi" >&2
             break
         fi
         sleep 0.2
     done
 fi
-wait "$guest_pid"
+status=0
+wait "$guest_pid" || status=$?
+case $status in
+    0|129|130|143) ;;
+    *)
+        printf 'Aurora が終了しました（終了コード %d）。\n' "$status" >&2
+        case $status in
+            137) echo '強制終了されました。ほかのアプリを閉じ、空きメモリや省電力設定を確認してください。' >&2 ;;
+            139) echo 'プロセスが異常終了しました。Termux で aurora doctor を実行してください。' >&2 ;;
+        esac
+        if (( safe )); then
+            echo '次に aurora doctor と aurora help black を実行し、直前の [1/4]〜[4/4] の番号を確認してください。' >&2
+        else
+            printf '次に aurora --safe --dpi %d を試してください。詳しい手順は aurora help black で確認できます。\n' "$dpi" >&2
+        fi ;;
+esac
+exit "$status"

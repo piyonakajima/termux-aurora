@@ -18,6 +18,11 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
     sed -i -e 's/\[\[ -S \$socket \]\]/[[ -p $socket ]]/g' \
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
+# Help remains available before installation and cannot launch system commands.
+for topic in "" black install fold browser audio dev server; do
+    env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
+done
+if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
 touch "$repo/desktop/provision.sh"
 ln -s "$(command -v bash)" "$PREFIX/bin/bash"
 cd "$repo"
@@ -263,6 +268,8 @@ expect_failure bash install.sh
 [[ ! -e $PREFIX/owner && ! -e $launcher ]]
 rm "$PREFIX/container"
 MOCK_PROVISION=1 expect_failure bash install.sh
+grep -q 'bash start.sh help install' "$tmp/output"
+grep -q 'Debian のパッケージとデスクトップの検査' "$tmp/output"
 [[ -e $PREFIX/owner && ! -e $launcher ]]
 bash install.sh >/dev/null
 bash install.sh >/dev/null
@@ -305,6 +312,12 @@ expect_failure aurora
 [[ -f $socket ]]
 rm "$socket"
 MOCK_XFAIL=1 expect_failure aurora
+MOCK_SESSION=137 expect_failure aurora --manual --dpi 132
+grep -F '終了コード 137' "$tmp/output"
+grep -F 'aurora --safe --dpi 132' "$tmp/output"
+MOCK_SESSION=139 expect_failure aurora --safe
+grep -F 'aurora help black' "$tmp/output"
+if grep -Fq '次に aurora --safe' "$tmp/output"; then exit 1; fi
 if [[ -z ${MOCK_FIFO:-} ]]; then
     python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$socket"
 fi

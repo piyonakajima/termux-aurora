@@ -444,7 +444,8 @@ geometry_check 420 "$bar"
 geometry_check 420 "$desktop"
 sleep .6
 if xdotool search --onlyvisible --name '^Aurora Stage$'; then exit 1; fi
-check_tile 0 42 420 374
+# Work height is 860 - 42 - (33 + 20 + 18) = 747. The top gets 373.
+check_tile 0 42 420 373
 wait_window '^Aurora Search$'
 scrot -o .screens/cover-search.png
 xdotool key Escape
