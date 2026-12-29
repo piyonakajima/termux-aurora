@@ -1,0 +1,115 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+@define-color theme_bg_color #f6f6fa;
+@define-color theme_fg_color #212126;
+@define-color theme_selected_bg_color #087bf2;
+@define-color theme_selected_fg_color #fff;
+@define-color borders #d8d8de;
+
+window.background, dialog.background { background-color: @theme_bg_color; }
+headerbar, .titlebar:not(headerbar), menubar, toolbar, statusbar {
+  background: @theme_bg_color;
+  color: @theme_fg_color;
+  text-shadow: none;
+  border-color: @borders;
+  box-shadow: none;
+}
+headerbar, .titlebar:not(headerbar) {
+  border-radius: 11px 11px 0 0;
+  min-height: 36px;
+  padding: 0 9px;
+}
+.maximized headerbar, .tiled headerbar, .fullscreen headerbar { border-radius: 0; }
+headerbar .title { font-weight: 600; color: #2a2a32; }
+headerbar .title:backdrop { color: #93939a; }
+decoration {
+  border-radius: 11px;
+  box-shadow: 0 8px 21px rgba(12, 16, 26, .23), 0 0 0 1px rgba(12, 16, 26, .13);
+}
+decoration:backdrop {
+  box-shadow: 0 4px 13px rgba(12, 16, 26, .12), 0 0 0 1px rgba(12, 16, 26, .11);
+}
+button, entry, spinbutton, notebook > header > tabs > tab { border-radius: 7px; }
+entry:focus {
+  border-color: @theme_selected_bg_color;
+  box-shadow: 0 0 0 2px rgba(8, 123, 242, .22);
+}
+button.suggested-action, button.suggested-action:hover, .view:selected:focus,
+treeview.view:selected:focus, iconview:selected:focus, row:selected:focus, entry selection {
+  background: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+  border-color: @theme_selected_bg_color;
+  text-shadow: none;
+}
+button.suggested-action:hover { background: #0065dc; }
+toolbar { padding: 3px 6px; border-bottom: 1px solid @borders; }
+toolbar button:not(:checked):not(:active), headerbar button.flat {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+toolbar button:not(:checked):not(:active):hover, headerbar button.flat:hover {
+  background: rgba(35, 37, 57, .08);
+}
+toolbar button:checked, toolbar button:active { background: #dedfe7; }
+statusbar { border-top: 1px solid @borders; color: #66666e; }
+.sidebar, .sidebar .view, treeview.sidebar, .sidebar viewport, .sidebar list {
+  background: #efeff5;
+  color: #32323a;
+  border-color: @borders;
+}
+.sidebar .view, treeview.sidebar { -GtkTreeView-vertical-separator: 9; }
+.sidebar .view:selected, .sidebar .view:selected:focus, treeview.sidebar:selected,
+treeview.sidebar:selected:focus, .sidebar row:selected, .sidebar row:selected:focus {
+  color: #16161b;
+  background: #dcdde6;
+  border-radius: 6px;
+}
+.sidebar .view:hover:not(:selected), treeview.sidebar:hover:not(:selected) {
+  background: #e7e8f0;
+}
+menubar > menuitem, menu menuitem {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  text-shadow: none;
+}
+menu, .context-menu, popover {
+  color: @theme_fg_color;
+  background: rgba(250, 250, 253, .97);
+  border: 1px solid rgba(46, 43, 57, .15);
+  border-radius: 11px;
+  padding: 5px;
+}
+menu menuitem:hover, menubar > menuitem:hover, modelbutton.flat:hover {
+  color: #fff;
+  background: @theme_selected_bg_color;
+  border-radius: 6px;
+}
+menu menuitem:disabled { color: #98989e; }
+menu separator { background: @borders; margin: 4px 8px; min-height: 1px; }
+
+/* GTK draws its own controls on client-side decorated windows. The icon
+   stays in the accessibility tree and appears on hover or keyboard focus. */
+headerbar button.titlebutton:not(.appmenu),
+.titlebar button.titlebutton:not(.appmenu) {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0 2px;
+  border-radius: 50%;
+  border: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .11);
+  -gtk-icon-shadow: none;
+  color: #252529;
+}
+.titlebar button.titlebutton.close, headerbar button.titlebutton.close { background: #ff5f57; }
+.titlebar button.titlebutton.minimize, headerbar button.titlebutton.minimize { background: #ffbd2e; }
+.titlebar button.titlebutton.maximize, headerbar button.titlebutton.maximize { background: #28c840; }
+.titlebar button.titlebutton:not(.appmenu):backdrop,
+headerbar button.titlebutton:not(.appmenu):backdrop { background: #d4d4d9; }
+button.titlebutton:not(.appmenu) image { opacity: 0; }
+button.titlebutton:not(.appmenu):hover image,
+button.titlebutton:not(.appmenu):focus image { opacity: .72; }

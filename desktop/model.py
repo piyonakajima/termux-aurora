@@ -1,0 +1,75 @@
+"""Shared constants and layout calculations. These work without X11."""
+from dataclasses import dataclass
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+HOME = Path.home()
+CONFIG = HOME / ".config" / "aurora"
+FOLDERS = ("デスクトップ", "ダウンロード", "書類", "ピクチャ", "ミュージック", "ビデオ")
+WALLS = ("海岸", "夜の海岸")
+
+
+@dataclass(frozen=True)
+class App:
+    icon: str
+    name: str
+    command: tuple[str, ...] = ()
+    classes: tuple[str, ...] = ()
+    keywords: str = ""
+
+
+APPS = (
+    App("files", "ファイル", ("thunar",), ("thunar",), "finder フォルダ"),
+    App("search", "アプリを検索", keywords="spotlight launchpad"),
+    App("browser", "Firefox", ("firefox-esr",), ("firefox", "firefox-esr"), "ブラウザ web"),
+    App("photos", "写真", ("ristretto",), ("ristretto",), "写真 ビューア"),
+    App("calendar", "カレンダー", keywords="calendar 日付"),
+    App("notes", "メモ", ("mousepad",), ("mousepad",), "editor テキストエディタ"),
+    App("terminal", "ターミナル", ("xfce4-terminal",), ("xfce4-terminal",), "端末 bash"),
+    App("settings", "設定", ("xfce4-settings-manager",), ("xfce4-settings-manager",), "settings"),
+    App("trash", "ゴミ箱", ("thunar", "trash:///"), keywords="trash ごみ箱"),
+)
+BY_ICON = {a.icon: a for a in APPS}
+
+
+def dock_metrics(width, height, dpi, compact):
+    """Fit every launch target, even after a Fold changes orientation."""
+    size = round((48 if compact else 64) * dpi / 110)
+    size = min(size, max(20, height // 7), 94)
+    gap = 10 if width >= 640 else 4
+    size = max(16, min(size, (width - 46) // len(APPS) - gap))
+    cell = size + gap
+    return size, cell, len(APPS) * cell + 32, size + 20
+
+
+def app_for(class_name):
+    key = (class_name or "").lower()
+    return next((a for a in APPS if key in a.classes), None)
+
+
+def results(entries, term):
+    words = term.casefold().split()
+    found = [e for e in entries if all(w in e[1] for w in words)]
+    if words:
+        found.sort(key=lambda e: not e[0].casefold().startswith(words[0]))
+    return found
+
+
+def wallpaper(night):
+    svg = (BASE / "coast.svg").read_text()
+    if night:
+        colors = {
+            "#414cba": "#09123b", "#aa89f2": "#35306f", "#ffb6b8": "#633f9f",
+            "#ffcc8b": "#ad5ba5", "#fff6c7": "#ffc8ac", "#fff891": "#ffa46b",
+            "#ffae87": "#f373a5", "#ff5369": "#282c75", "#ff7e67": "#af469d",
+            "#ffd773": "#ff94ad", "#ec145c": "#241858", "#ff335c": "#6b36a2",
+            "#ffa165": "#ff4d82", "#972378": "#110f42", "#d82e8b": "#4634a4",
+            "#ff6184": "#7744fc", "#d2faff": "#95f3ff", "#60d2ff": "#27c8da",
+            "#4680fb": "#1f62c6", "#60ceff": "#1793bb", "#317af9": "#1964b8",
+            "#3034bb": "#162274", "#1286f8": "#085494", "#3349e6": "#0f318b",
+            "#151365": "#060e3a", "#1c105c": "#08092a", "#0c1587": "#081344",
+            "#1c34b2": "#0b1c6a",
+        }
+        for before, after in colors.items():
+            svg = svg.replace(before, after)
+    return svg.encode()

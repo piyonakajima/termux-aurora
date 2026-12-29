@@ -1,0 +1,543 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1440" height="960" viewBox="0 0 1440 960" xml:lang="ja"
+     font-family="Noto Sans CJK JP, Hiragino Sans, Meiryo, sans-serif">
+<title>Aurora デスクトップのイメージ</title>
+
+<defs>
+  <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+  <filter id="soft" x="-25%" y="-50%" width="150%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+
+  <defs>
+    <linearGradient id="folderblue" x2="0" y2="1">
+      <stop stop-color="#87e0ff"/><stop offset=".16" stop-color="#67cbff"/><stop offset="1" stop-color="#2995ee"/>
+    </linearGradient>
+  </defs>
+  <g id="folder">
+    <path fill="#135391" opacity=".14" d="M0 20H76V57Q76 63 70 63H6Q0 63 0 57Z"/>
+    <path fill="#278bd7" d="M0 8Q0 2 6 2H26C31 2 32 8 37 8H70Q76 8 76 14V55H0Z"/>
+    <rect x="3" y="12" width="70" height="32" rx="4" fill="#f9feff" stroke="#a8d1eb"/>
+    <rect y="16" width="76" height="45" rx="5" fill="url(#folderblue)" stroke="#287cb3" stroke-opacity=".31"/>
+    <path d="M2 18Q3 17 6 17H70Q73 17 74 18" stroke="#c6f3ff" fill="none"/>
+  </g>
+  <g id="magnifier" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none">
+    <circle cx="8" cy="8" r="5.7"/><path d="M12.5 12.5l5 5"/>
+  </g>
+  <g id="house"><path d="M1 9L10 1L19 9M3 8V18H8V12H12V18H17V8"/></g>
+  <clipPath id="window"><rect width="820" height="484" rx="11"/></clipPath>
+</defs>
+<g transform="translate(0 0) scale(0.75)">
+
+  <defs>
+    <linearGradient id="coast-sky" x1="0.45" y1="0" x2="0.55" y2="0.8">
+      <stop stop-color="#414cba"/><stop offset=".32" stop-color="#aa89f2"/>
+      <stop offset=".56" stop-color="#ffb6b8"/><stop offset=".76" stop-color="#ffcc8b"/><stop offset="1" stop-color="#fff6c7"/>
+    </linearGradient>
+    <radialGradient id="coast-sun" cx=".78" cy=".55" r=".6"><stop stop-color="#fff891"/><stop offset=".46" stop-color="#ffae87" stop-opacity=".7"/><stop offset="1" stop-color="#ff9ab4" stop-opacity="0"/></radialGradient>
+    <linearGradient id="coast-melon" x1="0.1" y1="0.3" x2=".76" y2=".46"><stop stop-color="#ff5369"/><stop offset=".58" stop-color="#ff7e67"/><stop offset="1" stop-color="#ffd773"/></linearGradient>
+    <linearGradient id="coast-poppy" x1=".09" y1=".45" x2=".89" y2=".45"><stop stop-color="#ec145c"/><stop offset=".5" stop-color="#ff335c"/><stop offset="1" stop-color="#ffa165"/></linearGradient>
+    <linearGradient id="coast-violet" x1=".24" y1=".1" x2=".72" y2=".6"><stop stop-color="#972378"/><stop offset=".48" stop-color="#d82e8b"/><stop offset="1" stop-color="#ff6184"/></linearGradient>
+    <linearGradient id="coast-ice" x1=".9" y1=".07" x2=".44" y2=".8"><stop stop-color="#d2faff"/><stop offset=".45" stop-color="#60d2ff"/><stop offset="1" stop-color="#4680fb"/></linearGradient>
+    <linearGradient id="coast-surf" x1=".75" y1="0" x2=".42" y2=".72"><stop stop-color="#60ceff"/><stop offset=".45" stop-color="#317af9"/><stop offset="1" stop-color="#3034bb"/></linearGradient>
+    <linearGradient id="coast-tide" x1="1" y1=".22" x2="0" y2=".6"><stop stop-color="#1286f8"/><stop offset=".54" stop-color="#3349e6"/><stop offset="1" stop-color="#151365"/></linearGradient>
+    <linearGradient id="coast-night" x1="0" y1=".43" x2=".95" y2=".65"><stop stop-color="#1c105c"/><stop offset=".64" stop-color="#0c1587"/><stop offset="1" stop-color="#1c34b2"/></linearGradient>
+  </defs>
+  <path fill="url(#coast-sky)" d="M0 0H1920V1280H0Z"/>
+  <path fill="url(#coast-sun)" d="M0 0H1920V1280H0Z"/>
+  <path fill="url(#coast-melon)" d="M0 44C224 162 364 173 545 399S816 731 1214 628Q1520 552 1920 798V1280H0Z"/>
+  <path fill="url(#coast-poppy)" d="M0 208C296 363 459 309 669 575S1024 778 1454 686L1666 1280H0Z"/>
+  <path fill="url(#coast-violet)" d="M0 315C302 377 416 504 590 685C735 838 920 734 1249 805L1412 1280H0Z"/>
+  <path fill="url(#coast-ice)" d="M1920 149C1678 187 1621 297 1426 437C1230 579 1058 460 818 669S484 1069 0 738V1280H1920Z"/>
+  <path fill="url(#coast-surf)" d="M1920 224C1641 326 1532 627 1268 645C1014 663 928 612 723 801S279 993 0 735V1280H1920Z"/>
+  <path fill="url(#coast-tide)" d="M1920 322C1809 421 1668 685 1385 743C1112 799 1004 677 773 858S360 1089 0 726V1280H1920Z"/>
+  <path fill="url(#coast-night)" d="M0 619C303 817 471 1102 877 962C1264 829 1518 1124 1920 644V1280H0Z"/>
+</g>
+
+<rect width="1440" height="34" fill="#000" fill-opacity=".18"/>
+<g transform="translate(17 6) scale(0.22916666666666666)">
+<path fill="#ffffff" d="M4 76L37 20Q40 15 43 20L51 34L43 48L39 41L20 76ZM29 76L61 21Q64 16 67 21L94 76H78L63 44L45 76ZM54 76L63 60L70 76Z"/>
+</g>
+<g fill="white" font-size="14" font-weight="bold">
+  <text x="53" y="22">Thunar</text><text x="141" y="22">ファイル</text><text x="223" y="22">移動</text><text x="277" y="22">表示</text><text x="331" y="22">ウインドウ</text><text x="426" y="22">ヘルプ</text>
+  <g transform="translate(1210 8) scale(0.75)">
+<g fill="none" stroke="#ffffff" stroke-width="2.35" stroke-linecap="round">
+    <circle cx="10" cy="10" r="7.5"/><path d="M15.5 15.5L22 22"/>
+  </g>
+</g>
+  <g transform="translate(1247 7) scale(0.8333333333333334)">
+<rect x="2" y="2.5" width="20" height="7" rx="3.5" fill="none" stroke="#fff" stroke-width="1.7"/>
+  <circle cx="6" cy="6" r="2" fill="#fff"/>
+  <path fill="#fff" fill-rule="evenodd" d="M5.5 13.5h13a4.25 4.25 0 010 8.5h-13a4.25 4.25 0 010-8.5M15.5 17.75a2.75 2.75 0 105.5 0 2.75 2.75 0 10-5.5 0"/>
+</g>
+  <text x="1421" y="22" text-anchor="end">12月29日(火) 12:35</text>
+</g>
+
+<g transform="translate(310 193)" fill="#26262d" font-size="15">
+  <rect y="17" width="820" height="484" rx="12" fill="#080325" opacity=".30" filter="url(#shadow)"/>
+  <rect y="3" width="820" height="484" rx="11" fill="#140b29" opacity=".20" filter="url(#soft)"/>
+  <g clip-path="url(#window)">
+    <rect width="820" height="484" fill="#f6f6fa"/>
+    <g stroke="#000" stroke-opacity=".14">
+      <circle cx="23" cy="18" r="7" fill="#ff5f57"/>
+      <circle cx="47" cy="18" r="7" fill="#ffbd2e"/>
+      <circle cx="71" cy="18" r="7" fill="#28c840"/>
+    </g>
+    <text x="410" y="23" text-anchor="middle" font-weight="bold">aurora</text>
+    <g fill="none" stroke="#555560" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+      <path d="M31 50L23 58L31 66"/><path d="M62 50L70 58L62 66" opacity=".42"/>
+      <path d="M96 57L104 49L112 57M104 50V67"/>
+      <use xlink:href="#house" x="135" y="48"/>
+      <rect x="175" y="42" width="548" height="32" rx="7" fill="#fff" stroke="#d8d8de" stroke-width="1"/>
+      <use xlink:href="#magnifier" x="741" y="48" color="#555560"/>
+      <rect x="781" y="50" width="6" height="6" rx="1"/><rect x="792" y="50" width="6" height="6" rx="1"/>
+      <rect x="781" y="61" width="6" height="6" rx="1"/><rect x="792" y="61" width="6" height="6" rx="1"/>
+    </g>
+    <text x="191" y="63" fill="#494952">/home/aurora/</text>
+    <rect x="188" y="82" width="632" height="374" fill="#fff"/>
+
+  <rect y="82" width="188" height="374" fill="#efeff5"/>
+  <path d="M188 82V456" stroke="#d8d8de"/>
+  <text x="17" y="108" fill="#81818b" font-size="13" font-weight="bold">場所</text>
+  <rect x="9" y="118" width="170" height="32" rx="6" fill="#dcdde6"/>
+    <g transform="translate(21 124)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M1 9L10 1L19 9M3 8V18H8V12H12V18H17V8"/></g>
+      <text x="31" y="15">aurora</text>
+    </g>
+    <g transform="translate(21 158)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="1" y="2" width="18" height="13" rx="2"/><path d="M10 15v3M6 18h8"/></g>
+      <text x="31" y="15">デスクトップ</text>
+    </g>
+    <g transform="translate(21 192)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="10" cy="10" r="9"/><path d="M10 5v10M6 11l4 4 4-4"/></g>
+      <text x="31" y="15">ダウンロード</text>
+    </g>
+    <g transform="translate(21 226)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 1H12L17 6V19H3ZM12 1V6H17M6 10H14M6 14H14"/></g>
+      <text x="31" y="15">書類</text>
+    </g>
+    <g transform="translate(21 260)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="1" y="2" width="18" height="16" rx="2"/><circle cx="6" cy="7" r="1.5"/><path d="M2 16L7 11L10 14L15 8L19 13"/></g>
+      <text x="31" y="15">ピクチャ</text>
+    </g>
+    <g transform="translate(21 294)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M8 15V4L18 2V13M8 7L18 5"/><ellipse cx="5" cy="15.5" rx="3" ry="2.6"/><ellipse cx="15" cy="13.5" rx="3" ry="2.6"/></g>
+      <text x="31" y="15">ミュージック</text>
+    </g>
+    <g transform="translate(21 328)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="1" y="4" width="12" height="12" rx="2"/><path d="M13 8L19 5V15L13 12"/></g>
+      <text x="31" y="15">ビデオ</text>
+    </g>
+    <g transform="translate(21 362)">
+      <g stroke="#087bf2" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M2 5H18M4 5L5 18H15L16 5M7 5V2H13V5M8 8V15M12 8V15"/></g>
+      <text x="31" y="15">ゴミ箱</text>
+    </g>
+
+  <g transform="translate(313 122)">
+    <use xlink:href="#folder" x="-38"/>
+    <text text-anchor="middle" y="86">ダウンロード</text>
+  </g>
+  <g transform="translate(504 122)">
+    <use xlink:href="#folder" x="-38"/>
+    <text text-anchor="middle" y="86">デスクトップ</text>
+  </g>
+  <g transform="translate(695 122)">
+    <use xlink:href="#folder" x="-38"/>
+    <text text-anchor="middle" y="86">書類</text>
+  </g>
+  <g transform="translate(313 265)">
+    <use xlink:href="#folder" x="-38"/>
+    <text text-anchor="middle" y="86">ビデオ</text>
+  </g>
+  <g transform="translate(504 265)">
+    <use xlink:href="#folder" x="-38"/>
+    <text text-anchor="middle" y="86">ピクチャ</text>
+  </g>
+  <g transform="translate(695 265)">
+    <use xlink:href="#folder" x="-38"/>
+    <text text-anchor="middle" y="86">ミュージック</text>
+  </g>
+    <path d="M0 82H820M0 456H820" stroke="#d8d8de"/>
+    <text x="204" y="475" font-size="13" fill="#66666e">6 個のフォルダー</text>
+  </g>
+  <rect width="820" height="484" rx="11" stroke="#282338" stroke-opacity=".26" fill="none"/>
+</g>
+
+<g transform="translate(376 864)">
+  <rect x="0" y="4" width="688" height="84" rx="24" fill="#00001f" fill-opacity=".18" filter="url(#soft)"/>
+  <rect width="688" height="84" rx="24" fill="white" fill-opacity=".32" stroke="white" stroke-opacity=".48"/>
+  <path d="M603 14V70" stroke="#18224a" stroke-opacity=".38"/>
+  <g transform="translate(10 6) scale(0.6666666666666666)">
+<defs>
+    <path id="files-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="files-mask"><use xlink:href="#files-tile"/></clipPath>
+    <linearGradient id="files-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6cdcfe"/>
+      <stop offset="50%" stop-color="#1aa0ff"/>
+      <stop offset="100%" stop-color="#1060df"/>
+    </linearGradient>
+    <linearGradient id="files-fold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="50%" stop-color="#f4faff"/>
+      <stop offset="100%" stop-color="#c4e4fa"/>
+    </linearGradient>
+    <linearGradient id="files-shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0077cc"/>
+      <stop offset="100%" stop-color="#013f8a"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#files-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#files-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#files-tile" fill="url(#files-base)"/>
+  <g clip-path="url(#files-mask)">
+
+    <path fill="url(#files-shade)" opacity=".38" d="M58 4C50 16 44 34 43 50L55 50Q52 75 60 94H95V2Z"/>
+    <path fill="url(#files-fold)" d="M61 4C54 15 48 32 47 47Q47 48 48 48H59C57 64 58 78 65 93H95V2Z"/>
+    <path d="M26 29v9M71 29v9M22 58C31 70 54 76 74 57" fill="none" stroke="#122d45" stroke-width="4.8" stroke-linecap="round"/>
+    <path d="M22 61C31 73 54 79 74 60" fill="none" stroke="white" stroke-width="1.2" opacity=".5"/>
+    <use xlink:href="#files-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(84 6) scale(0.6666666666666666)">
+<defs>
+    <path id="search-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="search-mask"><use xlink:href="#search-tile"/></clipPath>
+    <linearGradient id="search-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fafbfd"/>
+      <stop offset="50%" stop-color="#e1e6eb"/>
+      <stop offset="100%" stop-color="#b8bcc6"/>
+    </linearGradient>
+    <linearGradient id="search-c0" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff957f"/>
+      <stop offset="100%" stop-color="#ff3e4f"/>
+    </linearGradient>
+    <linearGradient id="search-c1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe674"/>
+      <stop offset="100%" stop-color="#ffad0b"/>
+    </linearGradient>
+    <linearGradient id="search-c2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#89f48a"/>
+      <stop offset="100%" stop-color="#19bc5c"/>
+    </linearGradient>
+    <linearGradient id="search-c3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5de6fb"/>
+      <stop offset="100%" stop-color="#0797e9"/>
+    </linearGradient>
+    <linearGradient id="search-c4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#81a4ff"/>
+      <stop offset="100%" stop-color="#285df5"/>
+    </linearGradient>
+    <linearGradient id="search-c5" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c898fc"/>
+      <stop offset="100%" stop-color="#9254e9"/>
+    </linearGradient>
+    <linearGradient id="search-c6" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fc88be"/>
+      <stop offset="100%" stop-color="#ed328a"/>
+    </linearGradient>
+    <linearGradient id="search-c7" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffbe56"/>
+      <stop offset="100%" stop-color="#ff7723"/>
+    </linearGradient>
+    <linearGradient id="search-c8" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9fa9b4"/>
+      <stop offset="100%" stop-color="#394252"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#search-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#search-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#search-tile" fill="url(#search-base)"/>
+  <g clip-path="url(#search-mask)">
+
+    <rect x="15" y="15" width="20" height="20" rx="5.5" fill="url(#search-c0)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="38" y="15" width="20" height="20" rx="5.5" fill="url(#search-c1)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="61" y="15" width="20" height="20" rx="5.5" fill="url(#search-c2)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="15" y="38" width="20" height="20" rx="5.5" fill="url(#search-c3)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="38" y="38" width="20" height="20" rx="5.5" fill="url(#search-c4)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="61" y="38" width="20" height="20" rx="5.5" fill="url(#search-c5)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="15" y="61" width="20" height="20" rx="5.5" fill="url(#search-c6)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="38" y="61" width="20" height="20" rx="5.5" fill="url(#search-c7)" stroke="#ffffff" stroke-opacity=".38"/>
+    <rect x="61" y="61" width="20" height="20" rx="5.5" fill="url(#search-c8)" stroke="#ffffff" stroke-opacity=".38"/>
+    <use xlink:href="#search-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(158 6) scale(0.6666666666666666)">
+<defs>
+    <path id="browser-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="browser-mask"><use xlink:href="#browser-tile"/></clipPath>
+    <linearGradient id="browser-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <radialGradient id="browser-ocean" cx="36%" cy="22%" r="86%">
+      <stop offset="0%" stop-color="#60e9ff"/>
+      <stop offset="33%" stop-color="#04b3ff"/>
+      <stop offset="67%" stop-color="#0b67ea"/>
+      <stop offset="100%" stop-color="#143bcc"/>
+    </radialGradient>
+    <linearGradient id="browser-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bac2d0"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#browser-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#browser-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#browser-tile" fill="url(#browser-base)"/>
+  <g clip-path="url(#browser-mask)">
+
+    <circle cx="48" cy="48" r="40" fill="url(#browser-rim)"/>
+    <circle cx="48" cy="48" r="38" fill="url(#browser-ocean)"/>
+    <g stroke="#fff" stroke-linecap="round">
+    <g transform="rotate(0 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(10 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(20 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(30 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(40 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(50 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(60 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(70 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(80 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(90 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(100 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(110 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(120 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(130 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(140 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(150 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(160 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(170 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(180 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(190 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(200 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(210 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(220 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(230 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(240 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(250 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(260 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(270 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(280 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(290 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(300 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(310 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(320 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(330 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(340 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(350 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    </g>
+    <g transform="rotate(40 48 48)">
+      <path fill="#051c5e" opacity=".41" d="M50 13L59 49 50 85 41 49Z"/>
+      <path fill="#fe3745" d="M48 11L57 48H39Z"/>
+      <path fill="#be1530" d="M48 11V48H57Z"/>
+      <path fill="#fff" d="M39 48H57L48 85Z"/>
+      <path fill="#d8e5ee" d="M48 48H57L48 85Z"/>
+      <circle cx="48" cy="48" r="3.6" fill="#fcfcfc"/>
+      <circle cx="48" cy="48" r="2.1" fill="#4e6388"/>
+    </g>
+    <use xlink:href="#browser-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(232 6) scale(0.6666666666666666)">
+<defs>
+    <path id="photos-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="photos-mask"><use xlink:href="#photos-tile"/></clipPath>
+    <linearGradient id="photos-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <linearGradient id="photos-p0" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5d73"/>
+      <stop offset="100%" stop-color="#eb2949"/>
+    </linearGradient>
+    <linearGradient id="photos-p1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffcc3c"/>
+      <stop offset="100%" stop-color="#ff8a02"/>
+    </linearGradient>
+    <linearGradient id="photos-p2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a4e835"/>
+      <stop offset="100%" stop-color="#56bd39"/>
+    </linearGradient>
+    <linearGradient id="photos-p3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#45e1cc"/>
+      <stop offset="100%" stop-color="#0aafb5"/>
+    </linearGradient>
+    <linearGradient id="photos-p4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6596ff"/>
+      <stop offset="100%" stop-color="#0c68ee"/>
+    </linearGradient>
+    <linearGradient id="photos-p5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ed78f7"/>
+      <stop offset="100%" stop-color="#aa43e3"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#photos-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#photos-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#photos-tile" fill="url(#photos-base)"/>
+  <g clip-path="url(#photos-mask)">
+
+    <g transform="rotate(10 48 48)">
+    <g transform="rotate(0 48 48)"><path d="M16.82 30A36 36 0 0 1 48 12L54.5 36.74H41.5Z" fill="url(#photos-p0)"/></g>
+    <g transform="rotate(60 48 48)"><path d="M16.82 30A36 36 0 0 1 48 12L54.5 36.74H41.5Z" fill="url(#photos-p1)"/></g>
+    <g transform="rotate(120 48 48)"><path d="M16.82 30A36 36 0 0 1 48 12L54.5 36.74H41.5Z" fill="url(#photos-p2)"/></g>
+    <g transform="rotate(180 48 48)"><path d="M16.82 30A36 36 0 0 1 48 12L54.5 36.74H41.5Z" fill="url(#photos-p3)"/></g>
+    <g transform="rotate(240 48 48)"><path d="M16.82 30A36 36 0 0 1 48 12L54.5 36.74H41.5Z" fill="url(#photos-p4)"/></g>
+    <g transform="rotate(300 48 48)"><path d="M16.82 30A36 36 0 0 1 48 12L54.5 36.74H41.5Z" fill="url(#photos-p5)"/></g>
+    </g>
+    <use xlink:href="#photos-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(306 6) scale(0.6666666666666666)">
+<defs>
+    <path id="calendar-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="calendar-mask"><use xlink:href="#calendar-tile"/></clipPath>
+    <linearGradient id="calendar-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <linearGradient id="calendar-banner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff6a65"/>
+      <stop offset="100%" stop-color="#f42834"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#calendar-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#calendar-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#calendar-tile" fill="url(#calendar-base)"/>
+  <g clip-path="url(#calendar-mask)">
+
+    <path fill="url(#calendar-banner)" d="M3 3H93V29H3Z"/>
+    <g stroke="#fff" stroke-width="4.5" stroke-linecap="round">
+      <path d="M28 13V20M48 13V20M68 13V20"/>
+    </g>
+    <text x="48" y="78" fill="#131521" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="54" text-anchor="middle">29</text>
+    <use xlink:href="#calendar-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(380 6) scale(0.6666666666666666)">
+<defs>
+    <path id="notes-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="notes-mask"><use xlink:href="#notes-tile"/></clipPath>
+    <linearGradient id="notes-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <linearGradient id="notes-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe376"/>
+      <stop offset="50%" stop-color="#ffc32f"/>
+      <stop offset="100%" stop-color="#ffb416"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#notes-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#notes-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#notes-tile" fill="url(#notes-base)"/>
+  <g clip-path="url(#notes-mask)">
+
+    <path d="M4 29H92" stroke="#db8d07" stroke-width="2.8" opacity=".48"/>
+    <path d="M4 3H92V29H4Z" fill="url(#notes-top)"/>
+    <path d="M4 34H92" stroke="#9fa3af" stroke-width="1.2" stroke-dasharray="2.2 2.2"/>
+    <path d="M4 47H92M4 60H92M4 73H92M4 86H92" stroke="#b7bfd1" stroke-width="1.2"/>
+    <path d="M4 48.3H92M4 61.3H92M4 74.3H92M4 87.3H92" stroke="#fff" stroke-width="1.3" opacity=".8"/>
+    <use xlink:href="#notes-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(454 6) scale(0.6666666666666666)">
+<defs>
+    <path id="terminal-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="terminal-mask"><use xlink:href="#terminal-tile"/></clipPath>
+    <linearGradient id="terminal-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dee2eb"/>
+      <stop offset="50%" stop-color="#868c97"/>
+      <stop offset="100%" stop-color="#d3d7db"/>
+    </linearGradient>
+    <linearGradient id="terminal-screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#343940"/>
+      <stop offset="50%" stop-color="#1f2125"/>
+      <stop offset="100%" stop-color="#0c0c0f"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#terminal-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#terminal-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#terminal-tile" fill="url(#terminal-base)"/>
+  <g clip-path="url(#terminal-mask)">
+
+    <use xlink:href="#terminal-tile" transform="translate(4 4) scale(.917)" fill="url(#terminal-screen)" stroke="#636772" stroke-width="1.5"/>
+    <g stroke-linecap="round" stroke-linejoin="round" stroke-width="5.8" fill="none">
+      <path d="M24 29L43 46 24 63" stroke="#fff"/>
+      <path d="M48 64H71" stroke="#f8f8fa"/>
+    </g>
+    <use xlink:href="#terminal-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(528 6) scale(0.6666666666666666)">
+<defs>
+    <path id="settings-tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="settings-mask"><use xlink:href="#settings-tile"/></clipPath>
+    <linearGradient id="settings-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6f7fa"/>
+      <stop offset="50%" stop-color="#cfd2d8"/>
+      <stop offset="100%" stop-color="#a8adb5"/>
+    </linearGradient>
+    <linearGradient id="settings-metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="33%" stop-color="#bdc3cc"/>
+      <stop offset="67%" stop-color="#f4f4f6"/>
+      <stop offset="100%" stop-color="#a8afbb"/>
+    </linearGradient>
+    <linearGradient id="settings-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#818996"/>
+      <stop offset="100%" stop-color="#f7f9ff"/>
+    </linearGradient>
+    <radialGradient id="settings-core" cx="36%" cy="22%" r="86%">
+      <stop offset="0%" stop-color="#363b43"/>
+      <stop offset="100%" stop-color="#0f1018"/>
+    </radialGradient>
+  </defs>
+  <use xlink:href="#settings-tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#settings-tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#settings-tile" fill="url(#settings-base)"/>
+  <g clip-path="url(#settings-mask)">
+
+    <circle cx="48" cy="48" r="39" fill="url(#settings-rim)"/>
+    <circle cx="48" cy="48" r="36.4" fill="url(#settings-core)"/>
+    <circle cx="48" cy="48" r="33.5" fill="none" stroke="#79808b" stroke-width="5" stroke-dasharray="1.8 2.1"/>
+    <g fill="url(#settings-metal)" stroke="#6e7482" stroke-width=".7" stroke-linejoin="round">
+      <path fill-rule="evenodd" d="M40.4 24.5L43.3 23.8L44.0 17.3L52.0 17.3L52.7 23.8L55.6 24.5L58.4 25.6L62.8 20.8L69.3 25.5L66.1 31.2L68.0 33.5L69.6 36.0L76.0 34.7L78.5 42.4L72.5 45.0L72.7 48.0L72.5 51.0L78.5 53.6L76.0 61.3L69.6 60.0L68.0 62.5L66.1 64.8L69.3 70.5L62.8 75.2L58.4 70.4L55.6 71.5L52.7 72.2L52.0 78.7L44.0 78.7L43.3 72.2L40.4 71.5L37.6 70.4L33.2 75.2L26.7 70.5L29.9 64.8L28.0 62.5L26.4 60.0L20.0 61.3L17.5 53.6L23.5 51.0L23.3 48.0L23.5 45.0L17.5 42.4L20.0 34.7L26.4 36.0L28.0 33.5L29.9 31.2L26.7 25.5L33.2 20.8L37.6 25.6ZM48 30a18 18 0 1 1 0 36a18 18 0 1 1 0-36Z"/>
+      <circle cx="48" cy="48" r="12" stroke="#565d69"/>
+    </g>
+    <circle cx="48" cy="48" r="20.7" fill="none" stroke="#fff" opacity=".7" stroke-width="1.4"/>
+    <circle cx="48" cy="48" r="7" fill="#232732"/>
+    <circle cx="48" cy="48" r="4.7" fill="#6a6f77"/>
+    <use xlink:href="#settings-tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</g>
+<g transform="translate(614 6) scale(0.6666666666666666)">
+<defs>
+    <linearGradient id="trash-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#edf2fd"/>
+      <stop offset="100%" stop-color="#c4ccda"/>
+    </linearGradient>
+    <linearGradient id="trash-plastic" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#abb7c8"/>
+      <stop offset="25%" stop-color="#f9fcff"/>
+      <stop offset="50%" stop-color="#e5ecf7"/>
+      <stop offset="75%" stop-color="#d5deea"/>
+      <stop offset="100%" stop-color="#abb7c8"/>
+    </linearGradient>
+    <linearGradient id="trash-inside" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8d97ae"/>
+      <stop offset="100%" stop-color="#d0d8ec"/>
+    </linearGradient>
+  </defs>
+
+  <ellipse cx="48" cy="85" rx="26" ry="8" fill="#161b2d" opacity=".24"/>
+  <path d="M15 16H81L74 84C73 94 23 94 22 84Z" fill="url(#trash-plastic)" fill-opacity=".83" stroke="#ffffff" stroke-width="1.4"/>
+  <path d="M21 21L27 81C28 87 68 87 69 81L75 21" fill="none" stroke="#fff" stroke-width="3" opacity=".52"/>
+  <path d="M31 29L35 79M42 30L43 81M54 30L53 81M65 29L61 79" stroke-width="3" stroke="#909fb5" opacity=".38" stroke-linecap="round"/>
+  <path d="M12 16L13 21C15 33 81 33 83 21L84 16Z" fill="url(#trash-rim)"/>
+  <ellipse cx="48" cy="16" rx="36" ry="11" fill="#fff"/>
+  <ellipse cx="48" cy="16" rx="31.5" ry="7.7" fill="url(#trash-inside)" stroke="#b0bbcc"/>
+</g>
+  <circle cx="42" cy="76" r="2.6" fill="#172039"/>
+</g>
+</svg>

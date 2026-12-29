@@ -1,0 +1,142 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Aurora managed launcher v1
+set -euo pipefail
+
+die() { printf 'Aurora  %s\n' "$*" >&2; exit 1; }
+usage() {
+    cat <<'HELP'
+aurora [--lite] [--legacy] [--bgra] [--dpi 90〜192]
+  --lite     描画の負荷を軽減
+  --legacy   カーソルしか表示されない場合の互換描画
+  --bgra     赤と青が入れ替わる場合の色補正
+  --dpi      表示の密度を指定（標準は 110）
+aurora shell    Debian の一般ユーザーでシェルを開く
+aurora root     Debian の管理用シェルを開く
+aurora doctor   インストール状態を確認
+HELP
+}
+
+mode=desktop
+dpi=110
+lite=0
+xargs_extra=()
+case ${1:-} in
+    -h|--help) usage; exit 0 ;;
+    shell|root|doctor)
+        mode=$1
+        shift
+        (( $# == 0 )) || die 'サブコマンドに引数は付けられません。'
+        ;;
+esac
+while (( $# )); do
+    case $1 in
+        --lite) lite=1 ;;
+        --legacy) xargs_extra+=(-legacy-drawing) ;;
+        --bgra) xargs_extra+=(-force-bgra) ;;
+        --dpi)
+            [[ ${2:-} =~ ^[1-9][0-9]{1,2}$ ]] && (( $2 >= 90 && $2 <= 192 )) ||
+                die 'DPI は 90 から 192 の整数を指定してください。'
+            dpi=$2
+            shift
+            ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+[[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
+command -v proot-distro >/dev/null || die 'proot-distro がありません。bash install.sh を再実行してください。'
+exec 9>>"$PREFIX/tmp/.aurora-install.lock"
+flock -sn 9 || die 'インストールが終了してから起動してください。'
+
+# Never open an unrelated container if the original was later removed and replaced.
+check_owner() (
+    dir=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX") || exit 1
+    trap 'rm -f -- "$dir/owner"; rmdir -- "$dir"' EXIT
+    proot-distro copy aurora:/etc/aurora-termux-v1 "$dir/owner" 2>/dev/null &&
+        [[ -f $dir/owner && ! -L $dir/owner && $(<"$dir/owner") == 'aurora-termux-v1' ]]
+)
+check_owner || die 'Aurora の Debian 環境を確認できません。bash install.sh を再実行してください。'
+
+socket=$PREFIX/tmp/.X11-unix/X1
+login=(proot-distro login aurora --isolated --user aurora)
+case $mode in
+    shell) exec "${login[@]}" ;;
+    root) exec proot-distro login aurora --isolated --user root ;;
+    doctor)
+        result=0
+        printf 'Termux  %s\n' "$(uname -m)"
+        command -v termux-x11 || { printf 'termux-x11 コマンドがありません。\n'; result=1; }
+        if ! pm path com.termux.x11 2>/dev/null | grep -q '^package:'; then
+            printf 'Termux:X11 アプリを確認できません。Android でインストール状態を確認してください。\n'
+        fi
+        if [[ -S $socket ]]; then
+            printf 'X11 の :1 にソケットがあります。\n'
+        else
+            printf 'X11 の :1 は停止中です。\n'
+        fi
+        "${login[@]}" -- /bin/bash /opt/aurora/doctor.sh || result=1
+        exit "$result"
+        ;;
+esac
+
+command -v termux-x11 >/dev/null || die 'termux-x11 がありません。bash install.sh を再実行してください。'
+exec 8>>"$PREFIX/tmp/.aurora-display.lock"
+flock -n 8 || die 'Aurora はすでに起動しています。Termux:X11 を開いてください。'
+old_socket=
+if [[ -e $socket || -L $socket ]]; then
+    [[ -S $socket && ! -L $socket ]] || die 'X11 の :1 用のパスを別のファイルが使用中です。'
+    # Android may leave the socket behind after a forced stop. Only X11
+    # should replace it, and only if no server is listening on this path.
+    old_socket=$(stat -c '%d:%i:%z' -- "$socket")
+    python3 - "$socket" <<'PY' || die 'X11 の :1 が使用中です。ほかの X11 セッションを終了してください。'
+import socket, sys
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(1)
+    try:
+        client.connect(sys.argv[1])
+    except (FileNotFoundError, ConnectionRefusedError):
+        sys.exit(0)
+    sys.exit(1)
+PY
+fi
+
+# A non-detached proot-distro login execs proot with the same PID.
+# Never signal other sessions, even when they use the same container.
+xpid=
+guest_pid=
+stop_session() {
+    trap '' INT TERM HUP
+    if [[ -n $guest_pid ]] && jobs -pr | grep -Fxq "$guest_pid"; then
+        if ! proot-distro kill "$guest_pid" 2>/dev/null; then
+            # A signal may arrive before proot registers the session.
+            if jobs -pr | grep -Fxq "$guest_pid"; then kill "$guest_pid" 2>/dev/null || :; fi
+        fi
+        wait "$guest_pid" 2>/dev/null || :
+    fi
+    if [[ -n $xpid ]] && jobs -pr | grep -Fxq "$xpid"; then
+        kill "$xpid" 2>/dev/null || :
+        wait "$xpid" 2>/dev/null || :
+    fi
+}
+trap stop_session EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+unset TERMUX_X11_XSTARTUP
+TMPDIR="$PREFIX/tmp" termux-x11 :1 -nolisten tcp -dpi "$dpi" "${xargs_extra[@]}" 8>&- 9>&- &
+xpid=$!
+for ((i=0; i<150; i++)); do
+    kill -0 "$xpid" 2>/dev/null || die 'X11 が終了しました。Termux:X11 の APK が入っているか確認してください。'
+    if [[ -S $socket ]] && [[ -z $old_socket || $(stat -c '%d:%i:%z' -- "$socket") != "$old_socket" ]]; then
+        break
+    fi
+    sleep 0.1
+done
+(( i < 150 )) || die 'X11 の準備が 15 秒以内に完了しませんでした。aurora doctor を実行してください。'
+am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity 8>&- 9>&- ||
+    printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
+"${login[@]}" --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE="$lite" AURORA_DPI="$dpi" \
+    /bin/bash /opt/aurora/start.sh <&0 &
+guest_pid=$!
+wait "$guest_pid"

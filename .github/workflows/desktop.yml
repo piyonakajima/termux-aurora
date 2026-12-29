@@ -1,0 +1,29 @@
+name: Desktop checks
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'bin/**', 'install.sh', 'tests/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trixie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tests/host.sh
+      - name: Provision Debian and exercise the desktop on Xvfb
+        run: |
+          docker run --name aurora-check -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh
+      - name: Get test screenshots and logs
+        if: always()
+        run: docker cp aurora-check:/home/aurora/screens ./screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-check
+          path: screens/
+          retention-days: 7

@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+: "${DISPLAY:?Termux の aurora コマンドから起動してください。}"
+export LANG=ja_JP.UTF-8 LC_ALL=ja_JP.UTF-8 TZ=Asia/Tokyo
+export XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11 GDK_BACKEND=x11
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+export XDG_DATA_HOME="$HOME/.local/share"
+export NO_AT_BRIDGE=1
+unset DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
+cd "$HOME"
+xdpyinfo >/dev/null || { echo "X11 $DISPLAY に接続できません。" >&2; exit 1; }
+mkdir -p "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+# A private runtime directory per login also avoids stale D-Bus sockets after a crash.
+XDG_RUNTIME_DIR=$(mktemp -d /tmp/aurora-session.XXXXXXXX)
+export XDG_RUNTIME_DIR
+trap 'rm -rf -- "$XDG_RUNTIME_DIR"' EXIT
+python3 /opt/aurora/defaults.py
+dbus-run-session -- /bin/bash /opt/aurora/session.sh

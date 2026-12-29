@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="96" height="96" viewBox="0 0 96 96">
+  <defs>
+    <path id="tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="mask"><use xlink:href="#tile"/></clipPath>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe376"/>
+      <stop offset="50%" stop-color="#ffc32f"/>
+      <stop offset="100%" stop-color="#ffb416"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#tile" fill="url(#base)"/>
+  <g clip-path="url(#mask)">
+
+    <path d="M4 29H92" stroke="#db8d07" stroke-width="2.8" opacity=".48"/>
+    <path d="M4 3H92V29H4Z" fill="url(#top)"/>
+    <path d="M4 34H92" stroke="#9fa3af" stroke-width="1.2" stroke-dasharray="2.2 2.2"/>
+    <path d="M4 47H92M4 60H92M4 73H92M4 86H92" stroke="#b7bfd1" stroke-width="1.2"/>
+    <path d="M4 48.3H92M4 61.3H92M4 74.3H92M4 87.3H92" stroke="#fff" stroke-width="1.3" opacity=".8"/>
+    <use xlink:href="#tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</svg>

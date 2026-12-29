@@ -1,0 +1,222 @@
+"""Widgets for the X11 desktop, including the keyboard-driven application picker."""
+import datetime
+from functools import lru_cache, partial
+import subprocess
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkX11", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango
+from model import APPS, BASE, results
+
+
+def svg(data, width, height):
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.set_size(width, height)
+    loader.write(data)
+    loader.close()
+    return loader.get_pixbuf()
+
+
+@lru_cache(maxsize=56)
+def icon(name, size, day=None):
+    data = (BASE / "icons" / (name + ".svg")).read_bytes()
+    if day is not None:
+        data = data.replace(b">29<", f">{day}<".encode())
+    return svg(data, size, size)
+
+
+def tile(name, size):
+    day = datetime.date.today().day if name == "calendar" else None
+    return icon(name, size, day)
+
+
+def style(widget, name, enabled):
+    context = widget.get_style_context()
+    if enabled:
+        context.add_class(name)
+    else:
+        context.remove_class(name)
+
+
+def background(window):
+    screen = window.get_screen()
+    visual = screen.get_rgba_visual()
+    if visual:
+        window.set_visual(visual)
+    style(window, "solid", not visual or not screen.is_composited())
+
+
+def panel(name, desktop=False):
+    win = Gtk.Window(title="Aurora " + name)
+    win.set_name(name)
+    win.set_type_hint(Gdk.WindowTypeHint.DESKTOP if desktop else Gdk.WindowTypeHint.DOCK)
+    win.set_decorated(False)
+    win.set_skip_taskbar_hint(True)
+    win.set_skip_pager_hint(True)
+    win.set_accept_focus(False)
+    win.set_focus_on_map(False)
+    win.set_keep_above(not desktop)
+    win.set_keep_below(desktop)
+    win.stick()
+    if not desktop:
+        background(win)
+    return win
+
+
+def reserve(win, width, top=0, bottom=0):
+    # Describe the available work area to Xfwm. A maximized editor stays
+    # above the dock and below the menu bar.
+    base = [0, 0, top, bottom]
+    values = base + [0, 0, 0, 0, 0, width - 1, 0, width - 1]
+    xid = str(win.get_window().get_xid())
+    args = ["xprop", "-id", xid]
+    for key, data in [("_NET_WM_STRUT", base), ("_NET_WM_STRUT_PARTIAL", values)]:
+        args.extend(["-f", key, "32c", "-set", key, ", ".join(map(str, data))])
+    subprocess.run(args, check=False)
+
+
+def select_menu(anchor, entries, above=False):
+    menu = Gtk.Menu()
+    for entry in entries:
+        if entry is None:
+            item = Gtk.SeparatorMenuItem()
+        else:
+            label, action = entry
+            item = Gtk.MenuItem.new_with_label(label)
+            if action:
+                item.connect("activate", lambda _, callback=action: callback())
+            else:
+                item.set_sensitive(False)
+        menu.append(item)
+    menu.show_all()
+    anchor.popup = menu
+    a, b = Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST
+    menu.popup_at_widget(anchor, b if above else a, a if above else b, Gtk.get_current_event())
+
+
+def message(text, details, confirm=False):
+    dialog = Gtk.MessageDialog(text=text, message_type=Gtk.MessageType.QUESTION if confirm
+                               else Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.NONE)
+    dialog.format_secondary_text(details)
+    if confirm:
+        dialog.add_button("キャンセル", Gtk.ResponseType.CANCEL)
+    dialog.add_button("ログアウト" if confirm else "OK", Gtk.ResponseType.OK)
+    dialog.set_position(Gtk.WindowPosition.CENTER)
+    dialog.set_keep_above(True)
+    answer = dialog.run()
+    dialog.destroy()
+    return answer == Gtk.ResponseType.OK
+
+
+class Picker:
+    def __init__(self, launch):
+        self.launch = launch
+        self.window = win = Gtk.Window(title="Aurora Search")
+        win.set_name("spot")
+        win.set_keep_above(True)
+        win.set_skip_taskbar_hint(True)
+        win.set_decorated(False)
+        win.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        background(win)
+        win.connect("delete-event", lambda *_: win.hide_on_delete())
+        win.connect("focus-out-event", lambda *_: win.hide())
+        win.connect("key-press-event", self.key)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        body.set_border_width(12)
+        self.entry = Gtk.Entry(placeholder_text="アプリケーションを検索")
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "edit-find-symbolic")
+        self.entry.connect("changed", self.refresh)
+        body.pack_start(self.entry, False, False, 0)
+        self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        body.pack_start(self.rows, False, False, 0)
+        win.add(body)
+        self.entries = []
+        self.matches = []
+        self.limit = 6
+
+    def toggle(self):
+        if self.window.is_visible():
+            self.window.hide()
+            return
+        self.entries = [(a.name, " ".join((a.name, a.icon, *a.command, a.keywords)).casefold(),
+                         tile(a.icon, 32), partial(self.launch, a))
+                        for a in APPS if a.icon != "search"]
+        for app in sorted(Gio.AppInfo.get_all(), key=lambda a: a.get_display_name()):
+            if not app.should_show():
+                continue
+            label = app.get_display_name()
+            key = (label + " " + (app.get_executable() or "")).casefold()
+            self.entries.append((label, key, app.get_icon(), partial(self.start, app)))
+        screen = self.window.get_screen()
+        width, height = screen.get_width(), screen.get_height()
+        self.limit = min(7, max(1, (height - 166) // 44))
+        self.entry.set_text("")
+        self.refresh()
+        self.window.set_size_request(min(610, width - 36), -1)
+        self.window.set_resizable(False)
+        self.window.show_all()
+        self.window.move(max(0, (width - self.window.get_size()[0]) // 2),
+                         max(40, (height - self.window.get_size()[1]) // 3))
+        self.window.present()
+        self.entry.grab_focus()
+
+    def start(self, app):
+        try:
+            app.launch([], Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error as exc:
+            message("起動できませんでした", str(exc))
+
+    def refresh(self, *_):
+        self.matches = results(self.entries, self.entry.get_text())
+        self.index = 0
+        self.render()
+
+    def render(self):
+        for widget in self.rows.get_children():
+            widget.destroy()
+        if not self.matches:
+            empty = Gtk.Label(label="一致するアプリがありません")
+            empty.set_name("empty")
+            self.rows.add(empty)
+        offset = max(0, self.index - self.limit + 1)
+        for i, (title, _, image, action) in enumerate(
+                self.matches[offset:offset+self.limit], offset):
+            row = Gtk.Button()
+            row.set_can_focus(False)
+            box = Gtk.Box(spacing=10)
+            if isinstance(image, GdkPixbuf.Pixbuf):
+                pic = Gtk.Image.new_from_pixbuf(image)
+            elif image:
+                pic = Gtk.Image.new_from_gicon(image, Gtk.IconSize.LARGE_TOOLBAR)
+                pic.set_pixel_size(32)
+            else:
+                pic = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
+            box.add(pic)
+            label = Gtk.Label(label=title, xalign=0)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(24)
+            box.pack_start(label, True, True, 0)
+            row.add(box)
+            row.connect("clicked", lambda _, fn=action: self.choose(fn))
+            style(row, "current", i == self.index)
+            self.rows.add(row)
+        self.rows.show_all()
+
+    def choose(self, action):
+        self.window.hide()
+        action()
+
+    def key(self, _, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.window.hide()
+        elif event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down) and self.matches:
+            step = 1 if event.keyval == Gdk.KEY_Down else -1
+            self.index = (self.index + step) % len(self.matches)
+            self.render()
+        elif event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and self.matches:
+            self.choose(self.matches[self.index][3])
+        else:
+            return False
+        return True

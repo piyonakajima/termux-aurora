@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="96" height="96" viewBox="0 0 96 96">
+  <defs>
+    <path id="tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="mask"><use xlink:href="#tile"/></clipPath>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <linearGradient id="banner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff6a65"/>
+      <stop offset="100%" stop-color="#f42834"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#tile" fill="url(#base)"/>
+  <g clip-path="url(#mask)">
+
+    <path fill="url(#banner)" d="M3 3H93V29H3Z"/>
+    <g stroke="#fff" stroke-width="4.5" stroke-linecap="round">
+      <path d="M28 13V20M48 13V20M68 13V20"/>
+    </g>
+    <text x="48" y="78" fill="#131521" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="54" text-anchor="middle">29</text>
+    <use xlink:href="#tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</svg>

@@ -1,0 +1,31 @@
+#desktop { background: #232783; }
+#bar, #dock, #spot { background: transparent; box-shadow: none; }
+#bar { background-color: rgba(16,19,53,.21); border-bottom: 1px solid rgba(255,255,255,.12); }
+#bar.solid { background-color: #303970; }
+#dock { background-color: rgba(234,242,255,.34); border: 1px solid rgba(255,255,255,.48); border-radius: 23px; }
+#dock.solid { background-color: #b8c1ea; border-radius: 0; }
+#dock button, #bar button, #spot button {
+    background: transparent; padding: 0; border: none; box-shadow: none; margin: 0;
+    min-height: 0; min-width: 0; text-shadow: none; -gtk-icon-shadow: none;
+}
+#bar button, #bar label {
+    color: white; font-family: "Noto Sans", "Noto Sans CJK JP", sans-serif;
+    font-size: 14px; font-weight: 500;
+}
+#bar button { padding: 0 10px; border-radius: 5px; }
+#bar button:hover, #bar button:active { background: rgba(255,255,255,.22); }
+#bar #app label { font-weight: 700; }
+#bar.narrow button { padding: 0 6px; }
+#bar.narrow label { font-size: 13px; }
+#dock button:active image { opacity:.66; }
+#dock #line { background: rgba(11,14,55,.28); min-width: 1px; }
+#dock #dot { background: rgba(8,10,30,.82); border-radius: 4px; }
+#spot { background: rgba(249,250,255,.97); border: 1px solid rgba(255,255,255,.69); border-radius: 20px; }
+#spot.solid { background: #f7f7fc; border-radius: 0; }
+#spot entry { padding: 8px; background: transparent; border: none; box-shadow: none; font-size: 21px; }
+#spot button { border-radius: 9px; padding: 4px 10px; }
+#spot label { font-size: 15px; }
+#spot button:hover { background-color: #e3e5ef; }
+#spot button.current { background: #1576ec; }
+#spot button.current label { color: white; }
+#spot #empty { color: #747480; margin: 14px; }

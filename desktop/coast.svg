@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1280" viewBox="0 0 1920 1280" preserveAspectRatio="xMidYMid slice">
+  <title>Coast</title>
+  <defs>
+    <linearGradient id="sky" x1="0.45" y1="0" x2="0.55" y2="0.8">
+      <stop stop-color="#414cba"/><stop offset=".32" stop-color="#aa89f2"/>
+      <stop offset=".56" stop-color="#ffb6b8"/><stop offset=".76" stop-color="#ffcc8b"/><stop offset="1" stop-color="#fff6c7"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".78" cy=".55" r=".6"><stop stop-color="#fff891"/><stop offset=".46" stop-color="#ffae87" stop-opacity=".7"/><stop offset="1" stop-color="#ff9ab4" stop-opacity="0"/></radialGradient>
+    <linearGradient id="melon" x1="0.1" y1="0.3" x2=".76" y2=".46"><stop stop-color="#ff5369"/><stop offset=".58" stop-color="#ff7e67"/><stop offset="1" stop-color="#ffd773"/></linearGradient>
+    <linearGradient id="poppy" x1=".09" y1=".45" x2=".89" y2=".45"><stop stop-color="#ec145c"/><stop offset=".5" stop-color="#ff335c"/><stop offset="1" stop-color="#ffa165"/></linearGradient>
+    <linearGradient id="violet" x1=".24" y1=".1" x2=".72" y2=".6"><stop stop-color="#972378"/><stop offset=".48" stop-color="#d82e8b"/><stop offset="1" stop-color="#ff6184"/></linearGradient>
+    <linearGradient id="ice" x1=".9" y1=".07" x2=".44" y2=".8"><stop stop-color="#d2faff"/><stop offset=".45" stop-color="#60d2ff"/><stop offset="1" stop-color="#4680fb"/></linearGradient>
+    <linearGradient id="surf" x1=".75" y1="0" x2=".42" y2=".72"><stop stop-color="#60ceff"/><stop offset=".45" stop-color="#317af9"/><stop offset="1" stop-color="#3034bb"/></linearGradient>
+    <linearGradient id="tide" x1="1" y1=".22" x2="0" y2=".6"><stop stop-color="#1286f8"/><stop offset=".54" stop-color="#3349e6"/><stop offset="1" stop-color="#151365"/></linearGradient>
+    <linearGradient id="night" x1="0" y1=".43" x2=".95" y2=".65"><stop stop-color="#1c105c"/><stop offset=".64" stop-color="#0c1587"/><stop offset="1" stop-color="#1c34b2"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1920V1280H0Z"/>
+  <path fill="url(#sun)" d="M0 0H1920V1280H0Z"/>
+  <path fill="url(#melon)" d="M0 44C224 162 364 173 545 399S816 731 1214 628Q1520 552 1920 798V1280H0Z"/>
+  <path fill="url(#poppy)" d="M0 208C296 363 459 309 669 575S1024 778 1454 686L1666 1280H0Z"/>
+  <path fill="url(#violet)" d="M0 315C302 377 416 504 590 685C735 838 920 734 1249 805L1412 1280H0Z"/>
+  <path fill="url(#ice)" d="M1920 149C1678 187 1621 297 1426 437C1230 579 1058 460 818 669S484 1069 0 738V1280H1920Z"/>
+  <path fill="url(#surf)" d="M1920 224C1641 326 1532 627 1268 645C1014 663 928 612 723 801S279 993 0 735V1280H1920Z"/>
+  <path fill="url(#tide)" d="M1920 322C1809 421 1668 685 1385 743C1112 799 1004 677 773 858S360 1089 0 726V1280H1920Z"/>
+  <path fill="url(#night)" d="M0 619C303 817 471 1102 877 962C1264 829 1518 1124 1920 644V1280H0Z"/>
+</svg>

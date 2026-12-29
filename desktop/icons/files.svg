@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="96" height="96" viewBox="0 0 96 96">
+  <defs>
+    <path id="tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="mask"><use xlink:href="#tile"/></clipPath>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6cdcfe"/>
+      <stop offset="50%" stop-color="#1aa0ff"/>
+      <stop offset="100%" stop-color="#1060df"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="50%" stop-color="#f4faff"/>
+      <stop offset="100%" stop-color="#c4e4fa"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0077cc"/>
+      <stop offset="100%" stop-color="#013f8a"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#tile" fill="url(#base)"/>
+  <g clip-path="url(#mask)">
+
+    <path fill="url(#shade)" opacity=".38" d="M58 4C50 16 44 34 43 50L55 50Q52 75 60 94H95V2Z"/>
+    <path fill="url(#fold)" d="M61 4C54 15 48 32 47 47Q47 48 48 48H59C57 64 58 78 65 93H95V2Z"/>
+    <path d="M26 29v9M71 29v9M22 58C31 70 54 76 74 57" fill="none" stroke="#122d45" stroke-width="4.8" stroke-linecap="round"/>
+    <path d="M22 61C31 73 54 79 74 60" fill="none" stroke="white" stroke-width="1.2" opacity=".5"/>
+    <use xlink:href="#tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</svg>

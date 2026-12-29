@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="96" height="96" viewBox="0 0 96 96">
+  <defs>
+    <path id="tile" d="M48 4C66 4 75 4 82 9Q87 12 89.5 18C92 24 92 33 92 48S92 72 89.5 78Q87 84 82 87C75 92 66 92 48 92S21 92 14 87Q9 84 6.5 78C4 72 4 63 4 48S4 24 6.5 18Q9 12 14 9C21 4 30 4 48 4Z"/>
+    <clipPath id="mask"><use xlink:href="#tile"/></clipPath>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="50%" stop-color="#f7f9fa"/>
+      <stop offset="100%" stop-color="#d8dce2"/>
+    </linearGradient>
+    <radialGradient id="ocean" cx="36%" cy="22%" r="86%">
+      <stop offset="0%" stop-color="#60e9ff"/>
+      <stop offset="33%" stop-color="#04b3ff"/>
+      <stop offset="67%" stop-color="#0b67ea"/>
+      <stop offset="100%" stop-color="#143bcc"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bac2d0"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" y="2.5" fill="#151c2f" opacity=".17"/>
+  <use xlink:href="#tile" y="1" fill="#151c2f" opacity=".28"/>
+  <use xlink:href="#tile" fill="url(#base)"/>
+  <g clip-path="url(#mask)">
+
+    <circle cx="48" cy="48" r="40" fill="url(#rim)"/>
+    <circle cx="48" cy="48" r="38" fill="url(#ocean)"/>
+    <g stroke="#fff" stroke-linecap="round">
+    <g transform="rotate(0 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(10 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(20 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(30 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(40 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(50 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(60 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(70 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(80 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(90 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(100 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(110 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(120 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(130 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(140 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(150 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(160 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(170 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(180 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(190 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(200 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(210 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(220 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(230 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(240 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(250 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(260 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(270 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(280 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(290 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(300 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(310 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(320 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(330 48 48)"><path d="M48 13v5.5" stroke-width="1.8"/></g>
+    <g transform="rotate(340 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    <g transform="rotate(350 48 48)"><path d="M48 13v2.3" stroke-width="1.15"/></g>
+    </g>
+    <g transform="rotate(40 48 48)">
+      <path fill="#051c5e" opacity=".41" d="M50 13L59 49 50 85 41 49Z"/>
+      <path fill="#fe3745" d="M48 11L57 48H39Z"/>
+      <path fill="#be1530" d="M48 11V48H57Z"/>
+      <path fill="#fff" d="M39 48H57L48 85Z"/>
+      <path fill="#d8e5ee" d="M48 48H57L48 85Z"/>
+      <circle cx="48" cy="48" r="3.6" fill="#fcfcfc"/>
+      <circle cx="48" cy="48" r="2.1" fill="#4e6388"/>
+    </g>
+    <use xlink:href="#tile" stroke="#fff" stroke-width="2" opacity=".50" fill="none"/>
+  </g>
+</svg>

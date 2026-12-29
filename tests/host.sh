@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Runs on Linux with Bash, Python 3, util-linux and coreutils. No Android or network required.
+set -euo pipefail
+src=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+tmp=$(mktemp -d /tmp/aurora-test.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+export PREFIX=$tmp/usr HOME=$tmp/home PATH=$tmp/usr/bin:$PATH
+repo="$tmp/Aurora with spaces"
+mkdir -p "$PREFIX/bin" "$PREFIX/tmp/.X11-unix" "$repo/desktop" "$repo/bin" "$HOME"
+cp "$src/install.sh" "$repo"
+cp "$src/bin/aurora" "$repo/bin"
+# Some CI sandboxes prohibit AF_UNIX. In that case model socket readiness
+# with a FIFO, changing only the file-type predicate in the disposable copy.
+if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/null; then
+    export MOCK_FIFO=1
+    sed -i 's/\[\[ -S \$socket \]\]/[[ -p $socket ]]/g' "$repo/bin/aurora"
+fi
+touch "$repo/desktop/provision.sh"
+ln -s "$(command -v bash)" "$PREFIX/bin/bash"
+cd "$repo"
+cat >"$PREFIX/bin/pkg" <<'MOCK'
+#!/usr/bin/env bash
+echo "pkg $*" >>"$PREFIX/log"
+MOCK
+cat >"$PREFIX/bin/proot-distro" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+echo "pd $*" >>"$PREFIX/log"
+case "$1 $2" in
+    'install --help') echo '--name' ;;
+    'login --help') echo "${MOCK_OPTIONS:---isolated --shared-x11}" ;;
+    'list --quiet') echo unrelated; if [[ -e $PREFIX/container ]]; then echo aurora; fi ;;
+    'install --name')
+        [[ $3 == aurora && $4 == debian:trixie && ! -e $PREFIX/container ]]
+        touch "$PREFIX/container"
+        ;;
+    'copy aurora:/etc/aurora-termux-v1') cp "$PREFIX/owner" "$3" ;;
+    'copy '*)
+        [[ $3 == aurora:/etc/aurora-termux-v1 ]]
+        cp "$2" "$PREFIX/owner"
+        ;;
+    'kill '*)
+        [[ -f $PREFIX/session && $2 == "$(<"$PREFIX/session")" ]]
+        kill "$2"
+        ;;
+    'login aurora')
+        case ${!#} in
+            /mnt/provision.sh)
+                [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $# == 8 ]]
+                exit "${MOCK_PROVISION:-0}"
+                ;;
+            /opt/aurora/start.sh)
+                [[ -e $PREFIX/tmp/.X11-unix/X1 ]]
+                if [[ -n ${MOCK_STAY:-} ]]; then
+                    echo "$$" >"$PREFIX/session"
+                    exec sleep 20
+                fi
+                exit "${MOCK_SESSION:-0}"
+                ;;
+            /opt/aurora/doctor.sh|root|aurora) ;;
+            *) exit 2 ;;
+        esac
+        ;;
+    *) exit 2 ;;
+esac
+MOCK
+cat >"$PREFIX/bin/termux-x11" <<'MOCK'
+#!/usr/bin/env python3
+import os, signal, socket, sys
+from pathlib import Path
+prefix = Path(os.environ['PREFIX'])
+assert os.environ['TMPDIR'] == str(prefix / 'tmp')
+assert 'TERMUX_X11_XSTARTUP' not in os.environ
+with (prefix / 'log').open('a') as log:
+    print('x11', *sys.argv[1:], file=log)
+if 'MOCK_XFAIL' in os.environ:
+    sys.exit(3)
+path = prefix / 'tmp/.X11-unix/X1'
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+if 'MOCK_FIFO' in os.environ:
+    os.mkfifo(path)
+else:
+    sock = socket.socket(socket.AF_UNIX)
+    if path.is_socket():
+        path.unlink()  # model X11 reclaiming a stale socket
+    sock.bind(str(path))
+    sock.listen()
+try:
+    signal.pause()
+finally:
+    path.unlink()
+MOCK
+cat >"$PREFIX/bin/am" <<'MOCK'
+#!/usr/bin/env bash
+echo "am $*" >>"$PREFIX/log"
+MOCK
+cat >"$PREFIX/bin/pm" <<'MOCK'
+#!/usr/bin/env bash
+echo 'package:/data/app/com.termux.x11/base.apk'
+MOCK
+chmod +x "$PREFIX/bin/"{termux-x11,am,pm,pkg,proot-distro}
+expect_failure() {
+    if "$@" >"$tmp/output" 2>&1; then
+        printf 'Unexpected success: %s\n' "$*" >&2
+        exit 1
+    fi
+}
+logged() { grep -Fqx -- "$*" "$PREFIX/log" || { cat "$PREFIX/log" >&2; exit 1; }; }
+launcher="$PREFIX/bin/aurora"
+printf 'unrelated\n' >"$launcher"
+expect_failure bash install.sh
+[[ $(<"$launcher") == unrelated && ! -e $PREFIX/log ]]
+rm "$launcher"
+MOCK_OPTIONS=--shared-tmp expect_failure bash install.sh
+[[ ! -e $PREFIX/container ]]
+touch "$PREFIX/container"
+expect_failure bash install.sh
+[[ ! -e $PREFIX/owner && ! -e $launcher ]]
+rm "$PREFIX/container"
+MOCK_PROVISION=1 expect_failure bash install.sh
+[[ -e $PREFIX/owner && ! -e $launcher ]]
+bash install.sh >/dev/null
+bash install.sh >/dev/null
+[[ $(grep -c '^pd install --name' "$PREFIX/log") == 1 ]]
+[[ $(head -n 1 "$launcher") == "#!$PREFIX/bin/bash" ]]
+aurora root
+aurora shell
+aurora doctor >/dev/null
+logged 'pd login aurora --isolated --user root'
+logged 'pd login aurora --isolated --user aurora'
+logged 'pd login aurora --isolated --user aurora -- /bin/bash /opt/aurora/doctor.sh'
+for bad in 89 193 0x60 -1 foo '90+1' '091' ''; do expect_failure aurora --dpi "$bad"; done
+expect_failure aurora --dpi
+expect_failure aurora --invalid
+expect_failure aurora shell --lite
+[[ $(grep -c '^x11 ' "$PREFIX/log" || :) == 0 ]]
+socket="$PREFIX/tmp/.X11-unix/X1"
+touch "$socket"
+expect_failure aurora
+[[ -f $socket ]]
+rm "$socket"
+MOCK_XFAIL=1 expect_failure aurora
+if [[ -z ${MOCK_FIFO:-} ]]; then
+    python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$socket"
+fi
+TERMUX_X11_XSTARTUP=unrelated aurora --legacy --bgra --lite --dpi 144
+logged 'x11 :1 -nolisten tcp -dpi 144 -legacy-drawing -force-bgra'
+logged 'am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity'
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=1 AURORA_DPI=144 /bin/bash /opt/aurora/start.sh'
+[[ ! -e $socket ]]
+MOCK_SESSION=42 expect_failure aurora
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=110 /bin/bash /opt/aurora/start.sh'
+[[ ! -e $socket ]]
+MOCK_STAY=1 aurora --dpi 90 &
+host_pid=$!
+for ((i=0;i<100;i++)); do [[ -s $PREFIX/session ]] && break; sleep 0.05; done
+[[ -s $PREFIX/session ]]
+expect_failure aurora
+expect_failure bash install.sh
+kill -TERM "$host_pid"
+status=0
+wait "$host_pid" || status=$?
+[[ $status == 143 && ! -e $socket ]]
+logged "pd kill $(<"$PREFIX/session")"
+echo 'unrelated' >"$PREFIX/owner"
+expect_failure aurora
+expect_failure bash install.sh
+[[ $(<"$PREFIX/owner") == unrelated ]]
+printf 'Host tests passed.\n'

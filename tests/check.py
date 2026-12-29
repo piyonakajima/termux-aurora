@@ -1,0 +1,74 @@
+"""Run using Debian's /usr/bin/python3. No Android or display required."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "desktop"))
+
+from model import BASE, FOLDERS, APPS, dock_metrics, results, wallpaper, app_for
+from defaults import setup
+from ui import Gtk, GdkPixbuf, icon, svg
+
+
+class TestDesktop(unittest.TestCase):
+    def test_fold(self):
+        for width, height in [(320, 640), (395, 970), (820, 640), (1920, 1080),
+                              (2208, 1768), (1920, 360), (1080, 2400)]:
+            for dpi in [90, 110, 144, 192]:
+                for compact in (False, True):
+                    size, cell, w, h = dock_metrics(width, height, dpi, compact)
+                    self.assertLessEqual(w, width - 10)
+                    self.assertLessEqual(h + 60, height)
+                    self.assertGreaterEqual(size, 24)
+                    self.assertGreater(cell, size)
+        for night in (True, False):
+            self.assertEqual(svg(wallpaper(night), 360, 240).get_width(), 360)
+
+    def test_picker(self):
+        entries = [(a.name, f"{a.name} {a.icon} {a.keywords}".casefold()) for a in APPS]
+        self.assertEqual(results(entries, "FINDER")[0][0], "ファイル")
+        self.assertEqual(results(entries, "ターミナル")[0][0], "ターミナル")
+        self.assertEqual(results(entries, "ブラウザ WEB")[0][0], "Firefox")
+        self.assertEqual(app_for("Thunar").icon, "files")
+        self.assertIsNone(app_for(None))
+
+    def test_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            setup(home)
+            for name in FOLDERS:
+                self.assertTrue((home / name).is_dir())
+            xml = list(home.rglob("*.xml"))
+            self.assertEqual(len(xml), 5)
+            for path in xml:
+                self.assertEqual(ET.parse(path).getroot().get("name"), path.stem)
+            bookmark = home / ".config/gtk-3.0/bookmarks"
+            bookmark.write_text("file:///tmp")
+            setup(home)
+            self.assertEqual(bookmark.read_text(), "file:///tmp")
+
+    def test_assets(self):
+        for path in (BASE / "icons").glob("*.svg"):
+            icon(path.stem, 64)
+        for day in range(1, 32):
+            icon("calendar", 48, day)
+        for css in [BASE / "shell.css", BASE / "theme/gtk.css"]:
+            Gtk.CssProvider().load_from_data(b"\n".join(
+                line for line in css.read_bytes().splitlines() if not line.startswith(b"@import")))
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind in ("theme", "folders"):
+                subprocess.run([sys.executable, BASE / kind / "build.py", Path(tmp) / kind],
+                               check=True)
+            files = list(Path(tmp).rglob("*.xpm"))
+            self.assertEqual(len(files), 60)
+            for path in files + list(Path(tmp).rglob("*.svg")):
+                GdkPixbuf.Pixbuf.new_from_file(str(path))
+        ET.parse(ROOT / "docs/preview.svg")
+
+
+if __name__ == "__main__":
+    unittest.main()
