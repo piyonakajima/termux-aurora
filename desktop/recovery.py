@@ -13,7 +13,7 @@ from model import APPS, BASE, BY_ICON, CONFIG, dock_metrics, results, wallpaper
 FONT = "Noto Sans CJK JP"
 DPI = int(os.getenv("AURORA_DPI", "110"))
 XTERM = ("xterm", "-class", "XTerm", "-fa", "DejaVu Sans Mono", "-fs", "12",
-         "-bg", "#191b2e", "-fg", "#ecefff", "-ib", "12", "-geometry", "76x21")
+         "-bg", "#191b2e", "-fg", "#ecefff", "-b", "12", "-geometry", "76x21")
 
 
 def render(data, w, h):

@@ -66,10 +66,14 @@ For a foldable's inner display, try an X11 width of 1280 to 1440 pixels. Aurora 
 | --- | --- |
 | Slow rendering | `aurora --lite` to disable transparency and Dock magnification |
 | Small text | `aurora --dpi 144` to raise the default of 110. Valid values range from 90 to 192 |
-| Black screen with a cursor | `aurora --legacy` |
+| Startup slows down when Android switches apps | `aurora --manual` keeps Termux visible. Open Termux:X11 when you see `[4/4]` |
+| Startup stalls at `[3/4]` | `aurora --safe` starts a smaller desktop using Tk and Openbox. Wait for `[4/4]` in Termux |
+| Black screen with a cursor after `[4/4]` | `aurora --legacy` |
 | Red and blue swapped | `aurora --bgra` |
 
-You can combine flags, for example `aurora --lite --dpi 120`. If you only see a cursor, swipe in from the left edge in Termux, tap **New session** and run `aurora doctor`. It checks whether X11 can see the menu bar and Dock. The original session stays occupied while Aurora runs. If you cannot log out through the menu, pressing Ctrl + C in that original session can end the desktop and discard unsaved work. Once the prompt returns, try `aurora --legacy --lite`.
+You can combine flags, for example `aurora --lite --dpi 120`. If you only see a cursor, swipe in from the left edge in Termux, tap **New session** and run `aurora doctor`. It checks whether X11 can see the menu bar and Dock. The original session stays occupied while Aurora runs. If you cannot log out through the menu, pressing Ctrl + C in that original session can end the desktop and discard unsaved work.
+
+Safe mode uses the same Debian home and includes `--manual` and `--legacy`. The Dock opens xterm for a terminal. Search covers the built-in apps. Window tracking and the global search shortcut are available in the regular desktop. To switch back, log out from the mountain menu and run `aurora`.
 
 <details>
 <summary><strong>What gets installed?</strong></summary>
