@@ -46,15 +46,22 @@ Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます�
 
 ![セーフモードのメニュー。Firefox と「画面に合わせる」を選べる](safe.png)
 
-[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52448857271) です。画面の幅によってアイコンの大きさが変わります。
+[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) です。画面の幅によってアイコンの大きさが変わります。
 
-セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。通常版に戻すには、左上からログアウトして `aurora` を実行します。
+セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。右上のコントロールセンターと、起動中のアプリを示す Dock の点も使えます。ステージとウインドウの二分割は通常モード専用です。通常版に戻すには、左上からログアウトして `aurora` を実行します。
 
 ### Fold を開くと右側が黒い
 
-セーフモードでは X11 に現在の画面サイズを問い合わせます。サイズが変わると、壁紙とメニューバーを描き直し、Dock を中央に移します。
+どちらのモードでも X11 に画面の実寸を問い合わせます。開閉中の一瞬のサイズに反応しないよう、同じ値を続けて読み取ってから画面を描き直します。画面外に残った通常のウインドウも、表示範囲に収まるように移動・縮小します。アプリが最小サイズを指定していると、横幅を縮めきれないことがあります。
 
-左上の山のアイコンから「画面に合わせる」を押すと、X11 が認識している幅と高さが表示されます。狭い幅のままなら、Termux:X11 の「Preferences → Output → Display resolution mode」を [`native` に設定](https://github.com/termux/termux-x11/blob/master/lorie/src/main/res/xml/preferences.xml) します。通常の起動では Termux:X11 の解像度設定を変更しません。
+<p align="center">
+  <a href="controls.png"><img src="controls.png" width="51%" alt="通常モードのコントロールセンター"></a>
+  <a href="safe-controls.png"><img src="safe-controls.png" width="47.81%" alt="セーフモードのコントロールセンター"></a>
+</p>
+
+右上のスイッチを押すと、コントロールセンターに現在の表示モードと解像度が出ます。モードは X11 の縦横比と画面サイズから決めています。ヒンジの角度は読み取りません。通常モードでは、カバー画面のような縦長の表示でも左上のアプリ名からウインドウ操作を選べます。
+
+左上の山のアイコンから「画面に合わせる」を押すと、X11 が認識している幅と高さが表示されます。狭い幅のままなら、Termux:X11 の「Preferences → Output → Display resolution mode」を [`native` に設定](https://github.com/termux/termux-x11/blob/master/lorie/src/main/res/xml/preferences.xml) します。通常の起動では Termux:X11 の設定は変更しません。
 
 ### 文字やアイコンがぼやける
 
@@ -68,11 +75,19 @@ aurora --safe --hidpi
 
 アプリの文字が小さければ、次の起動時に `aurora --safe --hidpi --dpi 168` と指定します。 `--dpi` は文字の大きさを変えます。解像度を変えずに文字を大きくするには `aurora --safe --dpi 144` を使います。
 
+### ステージと二分割
+
+通常モードで右上のスイッチを押し、「ステージ」をオンにしてからアプリを開きます。左側のカードを選ぶと、そのウインドウが手前に出ます。カードにはアプリのアイコンとタイトルを使います。ウインドウの中身を撮影したり、画像を保存したりする処理はありません。
+
+ステージは横幅800ピクセル以上、高さ480ピクセル以上で、カバー画面と判定されないときに表示されます。狭くすると自動で隠れ、広げると戻ります。画面に残すアプリを左右または上下に並べるには、左上のアプリ名を押して配置を選んでください。
+
+夜の壁紙、小さい Dock、ステージの設定を Debian の `~/.config/aurora` に保存します。夜の壁紙と Dock の設定はセーフモードと共有します。
+
 ### ブラウザの起動
 
-セーフモードでは、Dock の左から3番目のコンパスを押すと Firefox ESR が起動します。すでに開いている場合は、そのウインドウを手前に出します。
+どちらのモードでも、Dock の左から3番目のコンパスを押すと Firefox ESR が起動します。すでに開いている場合は、そのウインドウを手前に出します。
 
-Firefox の画面が出る前にコンパスをもう一度押すか、右クリックすると、軽量ブラウザの Links2 が開きます。Firefox の終了や起動の遅れで12秒たってもウインドウが見つからない場合も、Links2 を開きます。起動中の Firefox は強制終了しないため、あとから開くことがあります。
+Firefox の画面が出る前にコンパスをもう一度押すと、軽量ブラウザの Links2 が開きます。通常モードはコンパスの右クリックから「軽量ブラウザで開く」を選べます。セーフモードでは右クリックですぐに開きます。Firefox が途中で終了した場合や、12秒たってもウインドウが見つからない場合も、Links2 を開きます。起動中の Firefox は強制終了しないため、あとから開くことがあります。
 
 ![Firefox で開いた Aurora Start と検索欄](browser.png)
 
@@ -139,6 +154,8 @@ exit
 
 | 変更箇所 | ソース |
 | --- | --- |
+| Fold の表示判定とウインドウの位置 | [layout.py](../desktop/layout.py) ・ [xscreen.py](../desktop/xscreen.py) |
+| ステージとコントロールセンター | [stage.py](../desktop/stage.py) ・ [controls.py](../desktop/controls.py) |
 | 壁紙の曲線 | [coast.svg](../desktop/coast.svg) |
 | 夜の配色、Dock の並びとサイズ | [model.py](../desktop/model.py) |
 | パネル、検索画面、Dock のスタイル | [shell.css](../desktop/shell.css) |
@@ -153,11 +170,17 @@ exit
 
 `bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
 
+[仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。
+
 Docker がある Linux マシンでは、Debian の仮想ディスプレイで画面サイズの切り替えや 2048 × 1800 のメニュー操作をテストできます。[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーから新しいタブにページを読み込み、JavaScript で描いたピクセルの色を確認します。Android 版 Chrome の起動と YouTube の動画再生は実機で確認してください。
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh
 ```
+
+## 設計の参考にしたプロジェクト
+
+[mac-desktop](https://github.com/Robxmai/mac-desktop) のウインドウ切り替え、[MacDesk-X11](https://github.com/Jorgeprdz/MacDesk-X11) の画面変更への対応、[Foldiux](https://github.com/Ezmanw/Foldiux) の画面に合わせた操作配置を参考に、Aurora の GTK と Tk で実装しています。[PrimeBook](https://github.com/bhuvan0x/Termux-Debian-XFCE-X11) と [UbuntuX](https://github.com/techydude-ubuntux/UbuntuX) の Dock やテーマの切り替えも比較しました。これらのインストールは不要です。
 
 ## バックアップと削除
 

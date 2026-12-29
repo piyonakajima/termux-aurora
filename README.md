@@ -19,11 +19,11 @@
   <a href="docs/README.en.md">English</a>
 </p>
 
-[![Aurora のデスクトップ。上部の日本語メニュー、左上に赤・黄・緑のボタンが並ぶ Thunar と半透明の Dock](docs/desktop.png)](docs/desktop.png)
+[![Aurora のデスクトップ。左側のステージ、上部の日本語メニュー、左上に赤・黄・緑のボタンが並ぶ Thunar と半透明の Dock](docs/desktop.png)](docs/desktop.png)
 
-Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。下の Dock から Firefox を開いたり、虫眼鏡からターミナルを探したり。ウインドウを最大化しても、Dock と上のメニューは手元に残ります。
+Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。右上のスイッチから「ステージ」をオンにすると、画面の左端に開いているウインドウが並びます。Galaxy Fold を閉じて縦長の画面に切り替えると、ステージが隠れて作業スペースが広がります。
 
-スクリーンショットは [Debian の仮想ディスプレイで撮影](https://github.com/piyonakajima/termux-aurora/actions/runs/52441755754) しました。Android 実機での動作は検証中です。
+スクリーンショットは [Debian の仮想ディスプレイで撮影](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) しました。Android 実機での動作は検証中です。
 
 ## インストール
 
@@ -72,7 +72,13 @@ Android が Super キーを受け取る場合は、<kbd>Ctrl</kbd> + <kbd>Alt</k
 <details>
 <summary><strong>Dock、壁紙、ウインドウの使い方</strong></summary>
 
-Dock の下に点が付いたアプリは起動中です。アイコンを右クリックすると、そのアプリのウインドウを選べます。右上のスイッチで Dock の大きさと壁紙を変更できます。
+[![右上のコントロールセンターで壁紙、Dock、ステージを変更](docs/controls.png)](docs/controls.png)
+
+Dock の下の点は起動中の印です。通常モードでは、ポインターを近づけるとアイコンが順に拡大します。右クリックでウインドウを選べます。
+
+右上のコントロールセンターで、夜の壁紙や小さい Dock に切り替えられます。通常モードの「ステージ」は初期設定ではオフです。オンにすると、アプリのアイコンとウインドウ名を左側に表示します。青い点は作業中、黄色い線は最小化中の印です。
+
+アプリを2つ並べるには、左上のアプリ名を押し、片方を「左半分に配置」、もう片方を「右半分に配置」にします。作業スペースが縦長のときは上下に分けられます。
 
 上の「ファイル」「移動」などは Aurora 共通のメニューです。Thunar 独自のメニューは、ウインドウ左上の三本線から開きます。
 
@@ -81,21 +87,21 @@ Dock の下に点が付いたアプリは起動中です。アイコンを右ク
 <details>
 <summary><strong>Fold の内側と外側で使うには</strong></summary>
 
-Termux:X11 の「Preferences → Output → Display resolution mode」で `native` を選ぶと、X11 の解像度が画面に追従します。 `aurora --safe` で開いたあとに画面の右半分が黒くなったら、左上の山のアイコンから「画面に合わせる」を選んでください。
+Termux:X11 の「Preferences → Output → Display resolution mode」で `native` を選ぶと、X11 の解像度が画面に追従します。Aurora は X11 の幅と高さを見て、メニューバーや Dock を調整します。画面が欠けたままなら、右上のコントロールセンターで「画面に合わせる」を選んでください。
 
-横幅が狭くなると Aurora は上部のメニューを減らし、9 個の Dock アイコンが入るように縮めます。上の縦長の画像は 420 × 860 の軽量モードです。
+横幅が狭くなると Aurora は上部のメニューを減らし、9 個の Dock アイコンが入るように縮めます。[検索途中の文字は開閉後も残ります](docs/cover-search.png)。上の縦長の画像は 420 × 860 の軽量モードです。
 
 </details>
 
 <details>
-<summary><strong>セーフモードでブラウザを使う</strong></summary>
+<summary><strong>ブラウザを使う</strong></summary>
 
 <p align="center">
   <a href="docs/safe.png"><img src="docs/safe.png" alt="セーフモードのメニュー" width="48%"></a>
   <a href="docs/browser.png"><img src="docs/browser.png" alt="Firefox の起動画面" width="48%"></a>
 </p>
 
-Dock の左から3番目のコンパスは Firefox ESR です。起動中にもう一度押すと軽量ブラウザの Links2 に切り替わります。
+通常・セーフモードともに、Dock の左から3番目のコンパスで Firefox を開きます。起動中にもう一度押すか、12秒待っても画面が出なければ軽量ブラウザの Links2 が開きます。詳しくは [ブラウザの起動](docs/guide.md#ブラウザの起動) を参照してください。
 
 YouTube を Android 版 Chrome で開くには、ログアウト後に Termux で `aurora --safe --android` を実行します。左上の山のアイコンから「YouTube（Android）」を選ぶと、Android の Chrome に切り替わります。[Firefox のタブが落ちるとき](docs/guide.md#firefox-のタブが落ちるとき) も参照してください。
 

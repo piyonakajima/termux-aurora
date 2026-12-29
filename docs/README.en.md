@@ -19,11 +19,11 @@
   <a href="#contribute">Contribute</a>
 </p>
 
-![Thunar on Aurora with a translucent Dock, a Japanese menu bar and a coastal wallpaper](desktop.png)
+![Thunar on Aurora with the Stage window switcher, a translucent Dock, a Japanese menu bar and a coastal wallpaper](desktop.png)
 
 Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
 
-The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. These screenshots come from [a virtual X11 display on Debian](https://github.com/piyonakajima/termux-aurora/actions/runs/52441755754). The full startup sequence on Galaxy hardware is still under test.
+The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. These screenshots come from [a virtual X11 display on Debian](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680). The full startup sequence on Galaxy hardware is still under test.
 
 ## Quick start
 
@@ -65,6 +65,10 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
   <a href="browser.png"><img src="browser.png" alt="Aurora Start in Firefox" width="48%"></a>
 </p>
 
+Set **Preferences → Output → Display resolution mode → native** in Termux:X11. Aurora uses the X11 viewport dimensions and aspect ratio to adjust the Dock, touch targets and menu bar. The phone’s hinge sensor is not required.
+
+In the regular desktop, open [Control Center](controls.png) at the top right and enable **ステージ** (Stage). Tap an app card on the left to restore a window. The strip hides on narrow cover displays and comes back when space allows. Click the app name on the menu bar to tile windows side by side or vertically. Both desktops remember your wallpaper and Dock size.
+
 If the desktop looks blurry after unfolding, log out and try `aurora --safe --hidpi`. This saves native resolution and nearest filtering in Termux:X11, including for future sessions. Restore your previous values in Preferences → Output. The default DPI is 144 with `--hidpi` and 110 otherwise. Use `--dpi` to override it.
 
 | Symptom | Restart from Termux with |
@@ -78,15 +82,15 @@ If the desktop looks blurry after unfolding, log out and try `aurora --safe --hi
 
 You can combine flags, for example `aurora --lite --dpi 120`. If you only see a cursor, swipe in from the left edge in Termux, tap **New session** and run `aurora doctor`. It checks whether X11 can see the menu bar and Dock. The original session stays occupied while Aurora runs. If you cannot log out through the menu, pressing Ctrl + C in that original session can end the desktop and discard unsaved work.
 
-In safe mode the menu bar and Dock follow the live X11 screen size. If only the left half fills after unfolding, click the mountain icon and select **画面に合わせる** (Fit to screen). If the X11 width is still small, check **Preferences → Output → Display resolution mode → native** in Termux:X11.
+Both desktops follow the live X11 screen size. If only the left half fills after unfolding, click the mountain icon and select **画面に合わせる** (Fit to screen). If the X11 width is still small, check **Preferences → Output → Display resolution mode → native** in Termux:X11.
 
-The compass opens Firefox ESR in safe mode. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
+The compass opens Firefox ESR in both modes. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
 
 Aurora applies the [PRoot-Distro shared memory workaround](https://github.com/termux/proot-distro/releases/tag/v5.10.3) for Firefox. If a tab still crashes, try `aurora --safe --hidpi --android`. Open the mountain menu and choose **YouTube（Android）** or **Chrome（Android）**. These switch to Chrome on Android. If nothing opens, run `aurora youtube` or `aurora chrome` in a new Termux session.
 
 While `--android` is active, guest processes can ask Termux to open Google or YouTube. The launcher accepts only those two fixed destinations. It does not forward URLs or clipboard contents from Debian.
 
-Safe mode uses the same Debian home and includes `--manual` and `--legacy`. The Dock opens xterm for a terminal. Search covers the built-in apps. Window tracking and the global search shortcut are available in the regular desktop. To switch back, log out from the mountain menu and run `aurora`.
+Safe mode uses the same Debian home and includes `--manual` and `--legacy`. The Dock opens xterm for a terminal. Search covers the built-in apps. The regular desktop adds Stage, window tiling and a global search shortcut. To switch back, log out from the mountain menu and run `aurora`.
 
 <details>
 <summary><strong>What gets installed?</strong></summary>
