@@ -44,6 +44,9 @@ def tile(name, size, day=0):
 class Desktop:
     def __init__(self):
         self.root = tk.Tk(className="Aurora")
+        # Tk converts negative pixel sizes to points before handing them
+        # to Xft. Match xrdb even when X11 reports a different physical DPI.
+        self.root.tk.call("tk", "scaling", DPI / 72)
         self.android_pipe = os.environ.get("AURORA_ANDROID")
         self.android_available = bool(self.android_pipe)
         self.children = []
@@ -188,15 +191,21 @@ class Desktop:
         scale = min(self.view.scale, self.w / 300)
         mid = self.view.bar // 2
         self.full_date = self.w >= 505 * scale
-        self.find_x = self.w - round((214 if self.full_date else 124) * scale)
+        # Reserve enough space for the widest clock before placing buttons.
+        # Xft can substitute a different font depending on the device.
+        clock_font = (FONT, -round(14 * scale))
+        sample = "12月28日(水) 23:59" if self.full_date else "23:59"
+        clock_width = int(self.bar.tk.call("font", "measure", clock_font, sample))
         self.spacing = round(44 * scale)
+        padding = round((214 if self.full_date else 124) * scale)
+        self.find_x = self.w - max(padding, clock_width + round(78 * scale))
         self.control_x = self.find_x + self.spacing
         self.home_end = round(122 * scale)
         self.bar.create_text(round(48 * scale), mid, anchor="w", text="Aurora", fill="white",
                              font=(FONT, -round(15 * scale), "bold"))
         self.bar.create_text(self.w - round(12 * scale), mid, anchor="e",
                              text=datetime.now().strftime("%H:%M"), tags="clock",
-                             fill="white", font=(FONT, -round(14 * scale)))
+                             fill="white", font=clock_font)
         self.shortcuts = []
         x = self.home_end
         for label, key in [("ファイル", "files"), ("ブラウザ", "browser"), ("ターミナル", "terminal")]:

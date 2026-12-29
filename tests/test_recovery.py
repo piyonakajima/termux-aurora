@@ -23,6 +23,7 @@ class TestRecovery(unittest.TestCase):
         self.enterContext(patch("recovery.CONFIG", self.cfg))
         with patch.dict(sys.modules, {"xscreen": None}):
             self.desktop = Desktop()
+        self.desktop.bar.tk.call.return_value = 38
 
     def test_panels_fit(self):
         d = self.desktop
@@ -40,6 +41,16 @@ class TestRecovery(unittest.TestCase):
                     menu = Menu(d, Mock(), controls)
                     self.assertLess(menu.items[-1][0] + menu.row, h - d.view.bar)
                     menu.close()
+
+    def test_native_clock_reserves_room_for_fallback_fonts(self):
+        d = self.desktop
+        d.root.tk.call.assert_called_with("tk", "scaling", 110 / 72)
+        d.dimensions = (2048, 1800)
+        d.bar.tk.call.return_value = 350
+        d.layout()
+        clock_left = d.w - round(12 * d.view.scale) - 350
+        self.assertLessEqual(d.control_x + d.spacing // 2, clock_left)
+        self.assertLess(d.shortcuts[-1][1], d.find_x - d.spacing // 2)
 
     def test_control_center_persists_flags(self):
         d = self.desktop
