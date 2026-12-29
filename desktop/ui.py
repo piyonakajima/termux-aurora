@@ -1,4 +1,4 @@
-"""Widgets for the X11 desktop, including the keyboard-driven application picker."""
+"""Widgets for the X11 desktop, including the application picker."""
 import datetime
 from functools import lru_cache, partial
 import subprocess
@@ -9,7 +9,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkX11", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango
-from model import APPS, BASE, results
+from model import APPS, BASE, SEARCH_APPS, results
 
 
 def svg(data, width, height):
@@ -150,11 +150,21 @@ class Picker:
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         body.set_border_width(12)
         self.entry = Gtk.Entry(placeholder_text="アプリケーションを検索")
+        self.entry.set_width_chars(8)
         self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "edit-find-symbolic")
-        self.entry.connect("changed", self.refresh)
+        self.entry.set_icon_activatable(Gtk.EntryIconPosition.PRIMARY, False)
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "window-close-symbolic")
+        self.entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "検索を閉じる")
+        self.entry.connect("icon-release", lambda *_: win.hide())
+        self.changed_id = self.entry.connect("changed", self.refresh)
         body.pack_start(self.entry, False, False, 0)
         self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        body.pack_start(self.rows, False, False, 0)
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroll.set_kinetic_scrolling(True)
+        self.scroll.set_overlay_scrolling(False)
+        self.scroll.add(self.rows)
+        body.pack_start(self.scroll, True, True, 0)
         win.add(body)
         self.entries = []
         self.matches = []
@@ -167,7 +177,7 @@ class Picker:
             return
         self.entries = [(a.name, " ".join((a.name, a.icon, *a.command, a.keywords)).casefold(),
                          tile(a.icon, 32), partial(self.launch, a))
-                        for a in APPS if a.icon != "search"]
+                        for a in SEARCH_APPS if a.icon != "search"]
         known = {a.command[0] for a in APPS if a.command}
         for app in sorted(Gio.AppInfo.get_all(), key=lambda a: a.get_display_name()):
             if not app.should_show() or (app.get_executable() or "").split("/")[-1] in known:
@@ -175,7 +185,8 @@ class Picker:
             label = app.get_display_name()
             key = (label + " " + (app.get_executable() or "")).casefold()
             self.entries.append((label, key, app.get_icon(), partial(self.start, app)))
-        self.entry.set_text("")
+        with self.entry.handler_block(self.changed_id):
+            self.entry.set_text("")
         self.matches = self.entries
         self.index = 0
         self.position()
@@ -187,7 +198,7 @@ class Picker:
         self.scale = min(self.scale, max(1, height / 490))
         self.limit = min(7, max(1, int((height - 150 * self.scale) / (44 * self.scale))))
         self.render()
-        self.window.set_size_request(min(round(610 * self.scale), width - 36), -1)
+        self.window.set_size_request(max(1, min(round(610 * self.scale), width - 36)), -1)
         self.window.set_resizable(False)
         self.window.show_all()
         # Use the new requisition; the previous allocation may be from the inner display.
@@ -208,15 +219,16 @@ class Picker:
     def render(self):
         for widget in self.rows.get_children():
             widget.destroy()
+        height = round(44 * self.scale)
+        self.scroll.set_min_content_height(height * max(1, min(len(self.matches), self.limit)))
         if not self.matches:
             empty = Gtk.Label(label="一致するアプリがありません")
             empty.set_name("empty")
             self.rows.add(empty)
-        offset = max(0, self.index - self.limit + 1)
-        for i, (title, _, image, action) in enumerate(
-                self.matches[offset:offset+self.limit], offset):
+        for i, (title, _, image, action) in enumerate(self.matches):
             row = Gtk.Button()
             row.set_can_focus(False)
+            row.set_size_request(-1, height)
             box = Gtk.Box(spacing=10)
             size = round(32 * self.scale)
             if isinstance(image, GdkPixbuf.Pixbuf):
@@ -237,6 +249,13 @@ class Picker:
             style(row, "current", i == self.index)
             self.rows.add(row)
         self.rows.show_all()
+        GLib.idle_add(self.reveal)
+
+    def reveal(self):
+        if self.matches and self.window.is_visible():
+            rect = self.rows.get_children()[self.index].get_allocation()
+            self.scroll.get_vadjustment().clamp_page(rect.y, rect.y + rect.height)
+        return False
 
     def choose(self, action):
         self.window.hide()
@@ -245,10 +264,17 @@ class Picker:
     def key(self, _, event):
         if event.keyval == Gdk.KEY_Escape:
             self.window.hide()
-        elif event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down) and self.matches:
-            step = 1 if event.keyval == Gdk.KEY_Down else -1
-            self.index = (self.index + step) % len(self.matches)
-            self.render()
+        elif self.matches and event.keyval in (
+                Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
+            step = 1 if event.keyval in (Gdk.KEY_Down, Gdk.KEY_Page_Down) else -1
+            rows = self.rows.get_children()
+            style(rows[self.index], "current", False)
+            if event.keyval in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
+                self.index = max(0, min(len(rows) - 1, self.index + step * self.limit))
+            else:
+                self.index = (self.index + step) % len(rows)
+            style(rows[self.index], "current", True)
+            self.reveal()
         elif event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and self.matches:
             self.choose(self.matches[self.index][3])
         else:

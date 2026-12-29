@@ -33,6 +33,7 @@ class StageTests(unittest.TestCase):
     @patch("stage.Card")
     def test_reserve_only_for_visible_windows(self, card, reserve):
         stage = Stage.__new__(Stage)
+        stage.reserve_panel = reserve
         stage.window, stage.wm, stage.box = Mock(), Mock(), Mock()
         stage.schedule_fit, stage.focus = Mock(), Mock()
         stage.left, stage.pending, stage.cards = 0, 0, {}

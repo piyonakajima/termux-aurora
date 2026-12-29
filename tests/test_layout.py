@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
-from layout import StableSize, profile, fit_rect
+from layout import StableSize, profile, fit_rect, split_rect
 from model import dock_metrics
 
 
@@ -36,6 +36,15 @@ class FoldTests(unittest.TestCase):
         self.assertEqual(fit_rect((100, 75, 800, 500), 1440, 960, 34, 102, 128), (128, 75, 800, 500))
         frame = (380, 170, 608, 480)
         self.assertEqual(fit_rect(frame, 1440, 960, 34, 102, 128), frame)
+
+    def test_split_follows_longer_axis_and_excludes_panels(self):
+        for area, halves in (
+            ((1441, 960, 34, 102, 128), ((128, 34, 656, 824), (784, 34, 657, 824))),
+            ((420, 861, 42, 70, 0), ((0, 42, 420, 374), (0, 416, 420, 375))),
+            ((900, 960, 34, 102, 128), ((128, 34, 772, 412), (128, 446, 772, 412))),
+        ):
+            for second in (False, True):
+                self.assertEqual(split_rect(*area, second), halves[second])
 
 
 if __name__ == "__main__":

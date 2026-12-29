@@ -31,6 +31,7 @@ class Screen:
             Browsers.COMPAT: {Browsers.COMPAT},
             Browsers.YOUTUBE: {Browsers.YOUTUBE},
         }[kind]
+        minimized = None
         for xid in reversed(clients.value):
             win = self.connection.create_resource_object("window", xid)
             try:
@@ -40,17 +41,34 @@ class Screen:
                     continue
                 if not classes.intersection(names):
                     continue
-                if raise_window:
-                    event = protocol.event.ClientMessage(window=win, client_type=self.activate,
-                                                         data=(32, [2, X.CurrentTime, 0, 0, 0]))
-                    self.root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
-                    self.connection.flush()
-                    return True
+                # Firefox dialogs, PiP and utility windows can share WM_CLASS
+                # with the browser. Prefer a visible top-level browser frame.
+                types = win.get_full_property(self.atoms["WM_WINDOW_TYPE"], Xatom.ATOM)
+                if types and self.atoms["WM_WINDOW_TYPE_NORMAL"] not in types.value:
+                    continue
+                if win.get_wm_transient_for():
+                    continue
                 if win.get_attributes().map_state == X.IsViewable:
+                    if raise_window:
+                        self._activate(win)
                     return True
-            except error.BadWindow:  # A client closed while we were looking at the list.
+                if minimized is None:
+                    state = win.get_full_property(self.atoms["WM_STATE"], Xatom.ATOM)
+                    if state and self.atoms["WM_STATE_HIDDEN"] in state.value:
+                        minimized = win
+            except (error.BadWindow, error.BadDrawable):
                 continue
+        if minimized is not None:
+            if raise_window:
+                self._activate(minimized)
+            return True
         return False
+
+    def _activate(self, win):
+        event = protocol.event.ClientMessage(window=win, client_type=self.activate,
+                                             data=(32, [2, X.CurrentTime, 0, 0, 0]))
+        self.root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+        self.connection.flush()
 
     def reserve(self, xid, width, top=0, bottom=0, left=0, height=0):
         win = self.connection.create_resource_object("window", int(xid))

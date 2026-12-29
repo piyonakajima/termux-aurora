@@ -1,5 +1,6 @@
 """Exercise the recovery desktop without a live X server or a user profile."""
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -121,6 +122,7 @@ class TestRecovery(unittest.TestCase):
         d.screen.size.side_effect = [(1080, 2300), (1080, 400), (1080, 1300), (1080, 1300)]
         d.tick()
         d.picker = Mock()
+        d.picker.rows.curselection.return_value = (2,)
         d.tick()
         d.tick()
         self.assertEqual(d.h, 2300)
@@ -128,7 +130,90 @@ class TestRecovery(unittest.TestCase):
         self.assertEqual(d.h, 1300)
         d.picker.destroy.assert_not_called()
         d.picker.geometry.assert_called_once()
+        d.picker.rows.see.assert_called_once_with(2)
         d.screen.fit_windows.assert_called_with(d.w, d.h, d.view.bar, d.regions[-1][-1] + 18)
+
+    def test_picker_touch_swipe_blank_tap_and_launch(self):
+        d = self.desktop
+        d.dimensions = (420, 860)
+        d.layout()
+        d.launch = Mock()
+        widgets = {name: self.enterContext(patch("recovery.tk." + name))
+                   for name in ("Listbox", "Frame", "Button", "Entry", "StringVar")}
+        rows = widgets["Listbox"].return_value
+        rows.curselection.return_value = ()
+        rows.winfo_width.return_value = 300
+        rows.bbox.return_value = (0, 0, 130, 32)
+        rows.nearest.return_value = 0
+        widgets["StringVar"].return_value.get.return_value = "terminal"
+        d.search()
+        events = {key: callback for key, callback in (args.args for args in rows.bind.call_args_list)}
+        rows.curselection.return_value = (0,)
+        tap = Mock(x=15, y=20)
+        blank = Mock(x=15, y=140)
+        query = widgets["StringVar"].return_value
+        refresh = query.trace_add.call_args.args[1]
+        query.get.return_value = "no such app"
+        refresh()
+        events["<Button-1>"](tap)
+        events["<ButtonRelease-1>"](tap)
+        d.launch.assert_not_called()
+        query.get.return_value = "terminal"
+        refresh()
+        events["<Button-1>"](blank)
+        events["<ButtonRelease-1>"](blank)
+        events["<Button-1>"](tap)
+        events["<B1-Motion>"](blank)
+        events["<ButtonRelease-1>"](tap)
+        rows.yview_scroll.assert_called()
+        d.launch.assert_not_called()
+        events["<Button-1>"](tap)
+        # Cancelling an in-flight press on resize prevents a spurious launch.
+        d.dimensions = (720, 205)
+        d.layout()
+        events["<ButtonRelease-1>"](tap)
+        d.launch.assert_not_called()
+        geom = d.picker.geometry.call_args.args[0]
+        w, h, x, y = map(int, re.findall(r'\d+', geom))
+        self.assertLessEqual(x + w, d.w)
+        self.assertLessEqual(y + h, d.regions[-1][2])
+        events["<Button-1>"](tap)
+        events["<ButtonRelease-1>"](tap)
+        self.assertEqual(d.launch.call_args.args[0].icon, "terminal")
+        self.assertIsNone(d.picker)
+        query.trace_remove.assert_called_once_with("write", query.trace_add.return_value)
+
+    def test_menu_scroll_and_fold_do_not_select_an_action(self):
+        d = self.desktop
+        d.dimensions = (640, 180)
+        d.android_available = True
+        d.layout()
+        d.launch = Mock()
+        d.logout = Mock()
+        with patch("popover.symbol"), patch("recovery.tile"):
+            d.menu = menu = Menu(d, Mock(), controls=False)
+            menu.canvas.canvasy.side_effect = lambda y: y
+            self.assertGreater(menu.content, menu.height)
+            menu.press(Mock(y=120))
+            menu.release(Mock(y=25))
+            menu.canvas.yview_moveto.assert_called()
+            menu.key(Mock(keysym="End"))
+            self.assertEqual(menu.selected, len(menu.items) - 1)
+            d.dimensions = (1080, 2400)
+            d.layout()
+            menu.window.destroy.assert_called_once()
+            self.assertEqual(d.menu.selected, len(menu.items) - 1)
+            self.assertEqual(d.menu.content, d.menu.height)
+        d.launch.assert_not_called()
+        d.logout.assert_not_called()
+
+    def test_ready_is_once_even_before_first_paint(self):
+        d = self.desktop
+        with patch("recovery.notify_ready") as ready:
+            for dims in [(1080, 2400), (1080, 1040), (2208, 1768)]:
+                d.dimensions = dims
+                d.layout()
+            ready.assert_called_once()
 
 
 if __name__ == "__main__":

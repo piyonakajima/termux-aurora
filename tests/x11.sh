@@ -9,6 +9,9 @@ if [[ ${1:-} == small ]]; then
 elif [[ ${1:-} == safe ]]; then
     export DISPLAY=:93 AURORA_SAFE=1
     geometry=1280x800
+elif [[ ${1:-} == dev ]]; then
+    export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1
+    geometry=1190x1540
 elif [[ ${1:-} == youtube ]]; then
     export DISPLAY=:98 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_YOUTUBE=1
     geometry=1344x896
@@ -41,6 +44,23 @@ elif [[ ${1:-} == stalled-wm ]]; then
     printf '#!/bin/sh\nexec sleep 60\n' >"$stub/xfwm4"
     chmod +x "$stub/xfwm4"
     export PATH="$stub:$PATH"
+elif [[ ${1:-} == stalled-panel ]]; then
+    export DISPLAY=:100 AURORA_LITE=1 AURORA_DPI=144
+    geometry=1080x2000
+    export PYTHONPATH
+    PYTHONPATH=$(mktemp -d)
+    cat >"$PYTHONPATH/sitecustomize.py" <<'PY'
+import signal, sys, time
+if sys.argv[0] == '/opt/aurora/shell.py':
+    real = signal.alarm
+    signal.alarm = lambda n: real(3 if n == 25 else n)
+    class Stall:
+        def find_spec(self, fullname, path, target=None):
+            if fullname == 'stage':
+                print('Test post-GDK stall', flush=True)
+                time.sleep(60)
+    sys.meta_path.insert(0, Stall())
+PY
 elif [[ ${1:-} == stalled-gdk ]]; then
     export DISPLAY=:97 AURORA_LITE=1 AURORA_DPI=144
     geometry=1080x2208
@@ -111,6 +131,25 @@ if [[ -n ${AURORA_READY_DIR:-} ]]; then
     rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
 fi
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == dev ]]; then
+    dev=$(wait_window '^Aurora Dev$')
+    sleep .5
+    scrot -o .screens/dev.png
+    eval "$(xdotool getwindowgeometry --shell "$dev")"
+    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*282/480))" click 1
+    timeout 12 xdotool search --sync --onlyvisible --class '^AuroraDevTerminal$'
+    for _ in {1..40}; do tmux has-session -t '=aurora' 2>/dev/null && break; sleep .2; done
+    tmux has-session -t '=aurora'
+    [[ $(tmux show-options -t '=aurora' -v mouse) == on ]]
+    [[ $(tmux display-message -p -t '=aurora:' '#{pane_current_path}') == "$HOME/Projects" ]]
+    tmux split-window -h -t '=aurora:'
+    [[ $(tmux list-panes -t '=aurora:' | wc -l) == 2 ]]
+    sleep .5
+    scrot -o .screens/dev-tmux.png
+    tmux kill-session -t '=aurora'
+    if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
+    exit 0
+fi
 if [[ ${1:-} == youtube ]]; then
     pactl list short sinks | grep -F $'\taurora\t'
     player=$(wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start')
@@ -131,9 +170,12 @@ if [[ ${1:-} == stalled-* ]]; then
     if [[ $1 == stalled-wm ]]; then
         grep -F 'Xfwm の起動を確認できません' "$log"
         if grep -Fq 'GTK を読み込みます' "$log"; then exit 1; fi
-    else
+    elif [[ $1 == stalled-gdk ]]; then
         grep -F 'Test GDK_GL=disable' "$log"
-        grep -F 'GTK の画面接続が 15 秒以内に完了しませんでした' "$log"
+        grep -F 'GTK の画面接続（15 秒）' "$log"
+    else
+        grep -F 'Test post-GDK stall' "$log"
+        grep -F 'デスクトップの準備（25 秒）' "$log"
     fi
     [[ $(grep -Fc '[4/4]' "$log") == 1 ]]
     grep -F '[4/4] セーフモード' "$log"
@@ -176,7 +218,7 @@ if [[ ${1:-} == hidpi ]]; then
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | grep -Fx 'HEIGHT=114'
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 1140
+    xdotool mousemove 230 1228
     sleep .5
     scrot -o .screens/hidpi.png
     xdotool click 1
@@ -184,7 +226,7 @@ if [[ ${1:-} == hidpi ]]; then
     [[ $msg == Y ]]
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 1052 click 1
+    xdotool mousemove 230 1140 click 1
     IFS= read -t 4 -r -N 1 -u 6 msg
     [[ $msg == C ]]
     # The compass and the top shortcut must respect --android too.
@@ -242,15 +284,18 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 130 198
     sleep .35
     scrot -o .screens/menu.png
-    xdotool mousemove 120 430 click 1
+    xdotool mousemove 120 474 click 1
     wait_window '^Aurora Status$'
     sleep .6
     dock_click 2
-    wait_window '^Aurora Search$'
+    picker=$(wait_window '^Aurora Search$')
     sleep .3
     xdotool type terminal
     sleep .25
-    xdotool key Return
+    xdotool mousemove --window "$picker" 60 220 click 1
+    sleep .2
+    wait_window '^Aurora Search$'
+    xdotool mousemove --window "$picker" 60 76 click 1
     timeout 15 xdotool search --sync --onlyvisible --class '^XTerm$'
     sleep .5
     scrot -o .screens/safe-terminal.png
@@ -289,7 +334,14 @@ if [[ $geometry == 420x860 ]]; then
     (( width <= 420 ))
     dock_click 2
     wait_window '^Aurora Search$'
-    xdotool key Escape
+    xdotool key Page_Down
+    sleep .4
+    scrot -o .screens/compact-search.png
+    xdotool type codex
+    xdotool key Return
+    wait_window '^Aurora Dev$'
+    sleep .5
+    scrot -o .screens/compact-dev.png
     ! grep -q 'Traceback (most recent call last)' .screens/"$geometry".log
     exit
 fi
@@ -352,6 +404,23 @@ frame = screen.frame(window)
 print("Left tile:", frame)
 assert frame == (128, 34, 656, 824), frame
 PYTEST
+thunar=$WINDOW
+check_tile() {
+    PYTHONPATH=/opt/aurora python3 - "$thunar" "$@" <<'PYTEST'
+import sys, time
+from xscreen import Screen
+screen = Screen()
+window = screen.connection.create_resource_object("window", int(sys.argv[1]))
+expected = tuple(map(int, sys.argv[2:]))
+for _ in range(30):
+    frame = screen.frame(window)
+    if frame == expected:
+        break
+    time.sleep(.1)
+print("Fold tile:", frame)
+assert frame == expected, (frame, expected)
+PYTEST
+}
 # A cover-width viewport hides Stage while preserving a search query.
 bar=$(wait_window '^Aurora bar$')
 desktop=$(wait_window '^Aurora desktop$')
@@ -363,6 +432,7 @@ geometry_check 420 "$bar"
 geometry_check 420 "$desktop"
 sleep .6
 if xdotool search --onlyvisible --name '^Aurora Stage$'; then exit 1; fi
+check_tile 0 42 420 374
 wait_window '^Aurora Search$'
 scrot -o .screens/cover-search.png
 xdotool key Escape
@@ -371,6 +441,7 @@ geometry_check 1440 "$bar"
 geometry_check 1440 "$desktop"
 wait_window '^Aurora Stage$'
 sleep .5
+check_tile 128 34 656 824
 dock_click 3
 wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
 xdotool mousemove 1100 837

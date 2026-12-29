@@ -4,7 +4,8 @@ import stat
 import subprocess
 from time import monotonic
 
-from model import BASE, CONFIG
+from layout import profile
+from model import BASE, CONFIG, dock_metrics
 
 START = (BASE / "start.html").as_uri()
 YOUTUBE_HOME = "https://www.youtube.com/"
@@ -70,45 +71,92 @@ class Browsers:
         self.screen = screen if self.gtk else desktop.screen
         self.pending = {}
         self.processes = {}
+        self.latest = None
+        self.probe_failed = False
+        self.notice_timer = None
 
     def window(self, kind, focus=False):
         if self.screen:
             try:
-                return self.screen.browser(kind, raise_window=focus)
-            except Exception as exc:
-                # An unavailable Xlib probe is not evidence of a failed launch.
-                print(f"ブラウザのウインドウを確認できません。{exc}")
-                self.screen = None
+                result = self.screen.browser(kind, raise_window=focus)
+                self.probe_failed = False
+                return result
+            except Exception:
+                # A window may vanish during a Fold resize. Retry on the next
+                # tick without logging X11 properties or disabling future reuse.
+                if not self.probe_failed:
+                    print("ブラウザのウインドウを確認できません。")
+                self.probe_failed = True
         return None
+
+    def dimensions(self, dpi):
+        d = self.desktop
+        w, h = (d.width, d.height) if self.gtk else (d.w, d.h)
+        # A tap can arrive before either shell's resize debounce has settled.
+        if self.screen:
+            try:
+                width, height = self.screen.size()
+                if min(width, height) >= 120:
+                    w, h = width, height
+            except Exception:
+                pass  # use the last known good dimensions
+        view = profile(w, h, dpi)
+        left = getattr(getattr(d, "stage", None), "left", 0) if self.gtk and not view.cover else 0
+        dock = dock_metrics(w, h, view.dpi, getattr(d, "compact", False))[-1]
+        room = h - view.bar - dock - 18
+        width = max(1, min(round(1100 * view.scale), w - left - 36))
+        # Keep the previous 184 px breathing room on ordinary displays. On
+        # taller panels allow extra space for the scaled bar and decorations.
+        height = max(1, min(round(760 * view.scale), max(160, h - 184), room - min(40, room // 6)))
+        return width, height, view.scale
+
+    def clear_notice(self):
+        # Do not dismiss a newer message (e.g. Fit to Screen) on completion.
+        if self.notice_timer == getattr(self.desktop, "notice_timer", None):
+            self.desktop.notice("")
+        self.notice_timer = None
 
     def open(self, kind=FIREFOX, *, new_window=False):
         d = self.desktop
-        if kind == self.LINKS and self.pending.pop(self.FIREFOX, None) is not None:
-            d.notice("")
+        if kind != self.latest and self.pending.pop(self.latest, None) is not None:
+            # Keep reaping the previous process, but don't let its timeout
+            # steal focus or launch Links over a subsequent YouTube request.
+            self.clear_notice()
+        self.latest = kind
         # Activating also unminimizes an existing window. A visibility
         # check alone would mistake a minimized Firefox for a stalled one.
         existing = self.window(kind, focus=True)
         if existing:
             if self.pending.pop(kind, None) is not None:
-                d.notice("")
-            if not new_window:
+                self.clear_notice()
+            if not new_window or kind != self.FIREFOX:
                 return
-        elif kind in self.pending or (kind in self.processes and self.processes[kind].poll() is None):
+        elif kind in self.processes:
+            status = self.processes[kind].poll()
+            if isinstance(status, int) and (status != 0 or kind not in self.pending):
+                # The user can retry a crash before the old watch timer fires.
+                self.pending.pop(kind, None)
+                del self.processes[kind]
+        if not existing and kind in self.processes:
             if kind == self.FIREFOX:
-                self.open(self.LINKS)
+                return self.open(self.LINKS)
+            elif kind not in self.pending:
+                # A live process can outlast the window check. A second
+                # --new-instance would only encounter a locked profile.
+                d.notice("ブラウザは実行中ですが、ウインドウを確認できません。", 6000)
             elif kind == self.YOUTUBE:
                 d.notice("YouTube を起動中です。")
             elif kind == self.COMPAT:
                 d.notice("Firefox（互換）は起動中です。")
             else:
                 d.notice("軽量ブラウザは起動中です。")
+            self.notice_timer = getattr(d, "notice_timer", None)
             return
-        w, h = (d.width, d.height) if self.gtk else (d.w, d.h)
         dpi = int(os.environ.get("AURORA_DPI", "110"))
-        scale = max(1, dpi / 110)
-        width = max(280, min(round(1100 * scale), w - 36))
-        height = max(160, min(round(760 * scale), h - round(184 * scale)))
+        width, height, scale = self.dimensions(dpi)
         env = os.environ.copy()
+        # Browser subprocesses do not need the shell's Android opener path.
+        env.pop("AURORA_ANDROID", None)
         if kind == self.LINKS:
             # Links' built-in bitmap fonts lack Japanese glyphs. Use the
             # Japanese face (index 0) of Debian's Noto CJK collections.
@@ -155,6 +203,7 @@ class Browsers:
         if not existing:
             self.processes[kind] = proc
             self.pending[kind] = monotonic()
+            self.notice_timer = getattr(d, "notice_timer", None)
         self.after(400, self.watch, kind, proc)
 
     def watch(self, kind, proc):
@@ -182,7 +231,7 @@ class Browsers:
             if kind == self.YOUTUBE and not os.environ.get("PULSE_SERVER"):
                 self.desktop.notice("音声出力を確認できません。Termux の起動ログを確認してください。", 8000)
             else:
-                self.desktop.notice("")
+                self.clear_notice()
         elif (status is not None and elapsed >= 1.5) or elapsed >= 12:
             self.pending.pop(kind)
             print(f"{kind} のウインドウを確認できません。終了コード {status}")

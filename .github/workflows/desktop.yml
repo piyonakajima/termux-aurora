@@ -27,3 +27,12 @@ jobs:
           name: desktop-check
           path: screens/
           retention-days: 7
+  agents-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check unprivileged CLI installs on Linux ARM64 and PRoot
+        run: docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/agents-smoke.sh

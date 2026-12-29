@@ -114,8 +114,9 @@ class Card:
 
 
 class Stage:
-    def __init__(self, wm, focus, schedule_fit):
+    def __init__(self, wm, focus, schedule_fit, reserve_panel=reserve):
         self.wm, self.focus, self.schedule_fit = wm, focus, schedule_fit
+        self.reserve_panel = reserve_panel
         self.enabled = False
         self.left = self.pending = 0
         self.cards = {}
@@ -182,7 +183,7 @@ class Stage:
             self.window.move(0, y)
             if not self.bounds or bounds[:3] != self.bounds[:3]:
                 self.left = rail
-                reserve(self.window, width, left=rail, height=height)
+                self.reserve_panel(self.window, width, left=rail, height=height)
                 self.schedule_fit()
         if active in self.cards and (active != self.active or bounds != self.bounds):
             GLib.idle_add(self.reveal)

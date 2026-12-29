@@ -1,0 +1,110 @@
+"""No display, installed AI CLI, credentials or network needed."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
+import agents
+
+
+class TestDev(unittest.TestCase):
+    def setUp(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = home
+        self.enterContext(patch.dict(os.environ, {"HOME": str(home), "AURORA_DPI": "110",
+                                                 "PATH": ".:relative::/usr/bin"}))
+        self.spawn = self.enterContext(patch("agents.subprocess.Popen"))
+
+    def gui(self, width=1280, height=800):
+        root = Mock()
+        root.winfo_screenwidth.return_value = width
+        root.winfo_screenheight.return_value = height
+        c = self.enterContext(patch("agents.tk.Canvas")).return_value
+        c.winfo_width.return_value = min(width - 24, 460)
+        c.winfo_height.return_value = min(height - 100, 480)
+        c.canvasy.side_effect = lambda y: y
+        face = self.enterContext(patch("agents.font.Font")).return_value
+        face.measure.side_effect = lambda text: len(text) * 10
+        return agents.Launcher(root)
+
+    def test_folder_is_not_a_command(self):
+        folder = self.home / "空 白 ' & $(echo text);"
+        folder.mkdir()
+        for tool in agents.TOOLS:
+            agents.launch(tool, folder, 1080, 2400, 144)
+            argv = self.spawn.call_args.args[0]
+            self.assertEqual(argv[-2:], ["--run", tool])
+            self.assertEqual(argv[0], "/usr/bin/xterm")
+            self.assertFalse(any(str(folder) in arg for arg in argv))
+            opts = self.spawn.call_args.kwargs
+            self.assertFalse(opts.get("shell", False))
+            self.assertEqual(opts["cwd"], folder)
+            self.assertEqual(opts["env"]["PWD"], str(folder))
+            search = opts["env"]["PATH"].split(":")
+            self.assertEqual(search[0], str(self.home / ".local/bin"))
+            self.assertTrue(all(os.path.isabs(p) for p in search))
+        agents.launch("bash", folder, 320, 640, 144)
+        self.assertEqual(self.spawn.call_args.args[0][-3:], ["-e", "/bin/bash", "-i"])
+
+    def test_terminal_pauses_only_on_interactive_failure(self):
+        with patch("agents.subprocess.run") as run, patch("agents.sys.stdin.isatty", return_value=True), \
+                patch("builtins.print"), patch("builtins.input", return_value="") as pause:
+            self.assertEqual(agents.run_tool("other"), 2)
+            run.assert_not_called()
+            run.return_value = subprocess.CompletedProcess([], 0)
+            self.assertEqual(agents.run_tool("codex"), 0)
+            run.assert_called_once_with(["/usr/local/bin/aurora-dev", "codex"])
+            pause.assert_not_called()
+            run.return_value = subprocess.CompletedProcess([], 7)
+            self.assertEqual(agents.run_tool("claude"), 7)
+            pause.assert_called_once()
+            run.side_effect = FileNotFoundError()
+            self.assertEqual(agents.run_tool("tmux"), 127)
+
+    def test_optional_install_and_folder_selection(self):
+        with patch("agents.shutil.which", return_value=None) as which:
+            gui = self.gui()
+            self.assertTrue((self.home / "Projects").is_dir())
+            gui.activate("cmux")
+            self.assertIn("aurora dev install", gui.message)
+            self.spawn.assert_not_called()
+            with patch("agents.filedialog.askdirectory", side_effect=["", str(self.home)]):
+                gui.activate("project")
+                self.assertEqual(gui.project, self.home / "Projects")
+                gui.activate("project")
+                self.assertEqual(gui.project, self.home)
+            which.return_value = "/usr/bin/cmux"
+            gui.activate("refresh")
+            self.spawn.assert_not_called()
+            gui.activate("cmux")
+            self.assertEqual(self.spawn.call_args.kwargs["cwd"], self.home)
+            self.assertEqual(self.spawn.call_args.args[0][-1], "cmux")
+
+    def test_targets_fit_cover_and_tiny_viewports(self):
+        for w, h in ((320, 640), (1080, 2400), (2208, 1768), (720, 320)):
+            with self.subTest(width=w, height=h):
+                gui = self.gui(w, h)
+                self.assertEqual(set(gui.targets), {*agents.TOOLS, "refresh", "project", "bash"})
+                bottom = 0
+                for left, top, right, end in gui.targets.values():
+                    self.assertTrue(0 <= left < right <= gui.canvas.winfo_width())
+                    self.assertTrue(bottom <= top < end <= gui.content)
+                    bottom = end
+                left, top, right, end = gui.targets["bash"]
+                event = Mock(x=(left+right)//2, y=(top+end)//2)
+                gui.press(event)
+                gui.drag(Mock(y=event.y - 60))
+                gui.release(event)
+                self.spawn.assert_not_called()
+                gui.press(event)
+                gui.release(event)
+                self.spawn.assert_called_once()
+                self.spawn.reset_mock()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -76,6 +76,7 @@ class Menu:
             ("browser", "軽量ブラウザ（Links2）", partial(desktop.browsers.open, Browsers.LINKS)),
             ("youtube", "YouTube（Aurora 内）", launch("youtube")),
             ("terminal", "ターミナル", launch("terminal")),
+            ("dev", "AI 開発", launch("dev")),
             ("settings", "画面に合わせる", desktop.fit_screen),
             ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
             (None, "ログアウト…", desktop.logout),
@@ -91,7 +92,7 @@ class Menu:
                 ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
                 ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
             ]
-        separators = set(range(1, len(actions))) if controls else {7, 9, len(actions) - 1}
+        separators = set(range(1, len(actions))) if controls else {8, 10, len(actions) - 1}
         inset = 19 + 12 * len(separators)
         top = desktop.view.bar
         scale = min(desktop.view.scale, (desktop.w - 4) / 298)
@@ -102,19 +103,22 @@ class Menu:
             header = min(round(85 * scale), max(45, available // 3))
         else:
             header = round(54 * scale) if available >= 330 * scale else 11
-        row = self.row = max(14, min(round((56 if controls else 44) * scale),
+        # A keyboard can leave less space than even the smallest readable
+        # rows. Allow scrolling instead of clipping the last actions.
+        row = self.row = max(22, min(round((56 if controls else 44) * scale),
                                     (available - header - inset) // len(actions)))
-        height = min(available, header + row * len(actions) + inset)
+        content = self.content = header + row * len(actions) + inset
+        height = self.height = min(available, content)
         win.geometry(f"{width}x{height}+{left}+{top}")
         c = self.canvas = tk.Canvas(win, bg="#f4f6fc", highlightthickness=0, bd=0)
         c.pack(fill="both", expand=True)
         try:
             if getattr(desktop, "wall", None):
                 c.create_image(-left, -top, image=desktop.wall, anchor="nw")
-            self.images.append(glass(width, height))
+            self.images.append(glass(width, content))
             c.create_image(0, 0, anchor="nw", image=self.images[-1])
         except Exception:
-            c.create_rectangle(8, 4, width - 8, height - 12, fill="#f4f6fc", width=0)
+            c.create_rectangle(8, 4, width - 8, content - 12, fill="#f4f6fc", width=0)
         icon_x = round(38 * scale)
         label_x = round(61 * scale)
         if controls:
@@ -165,7 +169,16 @@ class Menu:
             y += row
         c.bind("<Motion>", self.point)
         c.bind("<Leave>", lambda _: self.highlight(None))
-        c.bind("<Button-1>", self.choose)
+        if content > height:
+            c.configure(scrollregion=(0, 0, width, content))
+            c.bind("<Button-4>", lambda _: c.yview_scroll(-1, "units"))
+            c.bind("<Button-5>", lambda _: c.yview_scroll(1, "units"))
+            c.bind("<Button-1>", self.press)
+            c.bind("<B1-Motion>", self.drag)
+            c.bind("<ButtonRelease-1>", self.release)
+            self.origin = None
+        else:
+            c.bind("<Button-1>", self.choose)
         win.bind("<KeyPress>", self.key)
         win.bind("<FocusOut>", lambda _: self.close())
         win.deiconify()
@@ -188,11 +201,37 @@ class Menu:
         except Exception:
             pass  # The text actions still work if the image decoder is missing.
 
-    def point(self, event):
-        self.highlight(next((i for i, (y, *_) in enumerate(self.items)
-                             if y <= event.y < y + self.row), None))
+    def press(self, event):
+        self.origin = event.y, self.canvas.canvasy(0)
+        self.dragged = False
+        self.point(event)
 
-    def highlight(self, chosen):
+    def drag(self, event):
+        if self.origin is not None:
+            delta = self.origin[0] - event.y
+            if abs(delta) > 6 or self.dragged:
+                self.dragged = True
+                self.highlight(None)
+                self.canvas.yview_moveto((self.origin[1] + delta) / self.content)
+
+    def release(self, event):
+        if self.origin is not None:
+            self.drag(event)
+            self.origin = None
+            if not self.dragged:
+                self.choose(event)
+
+    def point(self, event):
+        pos = self.canvas.canvasy(event.y) if self.content > self.height else event.y
+        self.highlight(next((i for i, (y, *_) in enumerate(self.items)
+                             if y <= pos < y + self.row), None), reveal=False)
+
+    def highlight(self, chosen, reveal=True):
+        if reveal and chosen is not None and self.content > self.height:
+            y = self.items[chosen][0]
+            top = self.canvas.canvasy(0)
+            if y < top or y + self.row > top + self.height:
+                self.canvas.yview_moveto((y - (self.height - self.row) // 2) / self.content)
         if chosen == self.selected:
             return
         self.selected = chosen

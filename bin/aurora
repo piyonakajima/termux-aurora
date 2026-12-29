@@ -17,6 +17,10 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [-
 aurora chrome   Android 版 Chrome で Google を開く
 aurora youtube  セーフモードで Aurora を起動して内部の専用ウインドウで YouTube を開く
 aurora youtube-android  Android 版 Chrome で YouTube を開く
+aurora dev      Aurora 内で AI 開発ウインドウを開く
+aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（指定なしで全件）
+aurora dev doctor   開発ツールの起動とバージョンを確認
+aurora dev tmux|claude|codex|cmux   今のタブで Debian のツールを起動
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
 aurora doctor   インストール状態を確認
@@ -35,6 +39,24 @@ guest_options=()
 xargs_extra=()
 case ${1:-} in
     -h|--help) usage; exit 0 ;;
+    dev)
+        shift
+        mode=dev
+        if (( $# )); then
+            case $1 in
+                install)
+                    (( $# <= 2 )) || die '導入するツールは1つずつ指定してください。'
+                    if (( $# == 2 )); then
+                        case $2 in claude|codex|cmux) ;; *) die 'claude、codex、cmux のいずれかを指定してください。' ;; esac
+                    fi ;;
+                claude|codex|cmux|tmux|doctor) (( $# == 1 )) || die '追加の引数は不要です。' ;;
+                *) usage >&2; exit 2 ;;
+            esac
+            mode=devcli
+            dev_args=("$@")
+            shift "$#"
+        fi
+        ;;
     shell|root|doctor|chrome|youtube|youtube-android)
         mode=$1
         shift
@@ -60,9 +82,13 @@ while (( $# )); do
     esac
     shift
 done
-if [[ $mode == youtube ]]; then
+if [[ $mode == youtube || $mode == dev ]]; then
     safe=1; manual=1; legacy=1; dpi=144
-    guest_options+=(AURORA_OPEN_YOUTUBE=1)
+    if [[ $mode == dev ]]; then
+        guest_options+=(AURORA_OPEN_DEV=1)
+    else
+        guest_options+=(AURORA_OPEN_YOUTUBE=1)
+    fi
 fi
 if [[ -z $dpi ]]; then
     dpi=110
@@ -93,7 +119,11 @@ case $mode in
 esac
 command -v proot-distro >/dev/null || die 'proot-distro がありません。bash install.sh を再実行してください。'
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
-flock -sn 9 || die 'インストールが終了してから起動してください。'
+if [[ $mode == devcli && ${dev_args[0]:-} == install ]]; then
+    flock -xn 9 || die '作業を保存して Aurora と Debian シェルを終了してから、もう一度実行してください。'
+else
+    flock -sn 9 || die 'インストールが終了してから起動してください。'
+fi
 
 # Never open an unrelated container if the original was later removed and replaced.
 check_owner() (
@@ -105,23 +135,57 @@ check_owner() (
 check_owner || die 'Aurora の Debian 環境を確認できません。bash install.sh を再実行してください。'
 
 socket=$PREFIX/tmp/.X11-unix/X1
+display_lock=$PREFIX/tmp/.aurora-display.lock
 login=(proot-distro login aurora --isolated --user aurora)
 case $mode in
+    devcli)
+        if [[ ${dev_args[0]} == install ]]; then
+            proot-distro login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps.sh 9>&-
+        fi
+        "${login[@]}" -- /usr/local/bin/aurora-dev "${dev_args[@]}" 9>&-
+        exit 0 ;;
     shell) "${login[@]}" 9>&-; exit 0 ;;
     root) proot-distro login aurora --isolated --user root 9>&-; exit 0 ;;
     doctor)
         result=0
         printf 'Termux  %s\n' "$(uname -m)"
-        command -v termux-x11 || { printf 'termux-x11 コマンドがありません。\n'; result=1; }
+        dpkg-query -W -f='${Package}  ${Version}\n' proot-distro termux-x11-nightly pulseaudio 2>/dev/null || :
+        command -v termux-x11 >/dev/null || { printf 'termux-x11 がありません。bash install.sh を再実行してください。\n'; result=1; }
         if ! command -v pulseaudio >/dev/null || ! command -v pactl >/dev/null; then
             printf '音声出力には Termux で pkg install pulseaudio を実行してください。\n'
             result=1
         fi
-        if [[ -S $socket ]]; then
+        # A terminated process may leave a socket and directory behind. Only
+        # inspect the session whose launcher still holds the display lock.
+        active=0
+        audio_name=
+        if [[ -f $display_lock && ! -L $display_lock ]]; then
+            exec 7<"$display_lock"
+            if ! flock -sn 7; then
+                active=1
+                IFS= read -r -u 7 audio_name || audio_name=
+            fi
+            exec 7<&-
+        fi
+        if [[ -S $socket ]] && (( active )); then
             printf 'X11 の :1 にソケットがあります。\n'
             check_display=(--shared-x11 -- /usr/bin/env DISPLAY=:1)
+            if [[ $audio_name =~ ^au\.[[:alnum:]]{8}$ ]]; then
+                guest_audio=/tmp/.X11-unix/$audio_name
+                check_display+=("PULSE_SERVER=unix:$guest_audio/native" "PULSE_COOKIE=$guest_audio/cookie")
+            else
+                printf '専用の音声出力が未接続です。起動後も続く場合は Aurora を終了し、bash install.sh を再実行してください。\n'
+                result=1
+            fi
         else
-            printf 'X11 の :1 は停止中です。\n'
+            if (( active )); then
+                printf 'Aurora は起動中ですが X11 の :1 に接続できません。起動したタブのログを確認してください。\n'
+                result=1
+            elif [[ -S $socket ]]; then
+                printf 'Aurora は停止中です。:1 に既存のソケットがあるため接続を見送ります。\n'
+            else
+                printf 'Aurora は停止中です。映像と音声は起動後に別の Termux タブから確認できます。\n'
+            fi
             if ! pm path com.termux.x11 2>/dev/null | grep -q '^package:'; then
                 printf 'Android のアプリ一覧で Termux:X11 を確認してください。Termux からはインストール済みでも検出できないことがあります。\n'
             fi
@@ -133,11 +197,16 @@ case $mode in
 esac
 
 command -v termux-x11 >/dev/null || die 'termux-x11 がありません。bash install.sh を再実行してください。'
-exec 8>>"$PREFIX/tmp/.aurora-display.lock"
+[[ ! -L $display_lock && ( ! -e $display_lock || -f $display_lock ) ]] || die '画面のロックファイルを確認できません。'
+exec 8>>"$display_lock"
 if ! flock -n 8; then
+    [[ $mode != dev ]] || die '起動中の Aurora の左上の山から「AI 開発」を選んでください。'
     [[ $mode != youtube ]] || die '起動中の Aurora の Dock で赤い再生ボタンを押してください。'
     die 'Aurora はすでに起動しています。Termux:X11 を開いてください。'
 fi
+# Truncate only after acquiring the lock. A failed second launch must
+# never erase the active session's audio identifier.
+: >"$display_lock"
 old_socket=
 if [[ -e $socket || -L $socket ]]; then
     [[ -S $socket && ! -L $socket ]] || die 'X11 の :1 用のパスを別のファイルが使用中です。'
@@ -220,6 +289,7 @@ start_audio() {
 }
 stop_session() {
     trap '' INT TERM HUP
+    : >"$display_lock" || :
     stop_audio
     if [[ -n $ready_dir && -d $ready_dir && ! -L $ready_dir ]]; then
         rmdir -- "$ready_dir/ready" "$ready_dir" 2>/dev/null || :
@@ -283,7 +353,11 @@ for ((i=0; i<150; i++)); do
     sleep 0.1
 done
 (( i < 150 )) || die 'X11 の準備が 15 秒以内に完了しませんでした。aurora doctor を実行してください。'
-start_audio || printf '音声出力を開始できません。音なしで起動します。Termux で aurora doctor を実行してください。\n' >&2
+if start_audio; then
+    printf '%s\n' "${audio_dir##*/}" >&8 || :
+else
+    printf '音声出力を開始できません。音なしで起動します。Termux で aurora doctor を実行してください。\n' >&2
+fi
 if (( android )); then
     # Shared X11 is already mounted by proot-distro. No host home/storage bind.
     if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&

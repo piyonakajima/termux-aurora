@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Aurora's X11 desktop. A second activation opens the application picker."""
 import datetime
-import faulthandler
+import traceback
 from functools import partial
 import os
 import signal
@@ -20,14 +20,13 @@ if __name__ == "__main__":
 from ui import Gdk, GLib, Gtk, Pango, Picker, message, panel, reserve, select_menu
 from ui import dock_glass, style, svg, tile
 if __name__ == "__main__":
-    signal.alarm(0)
+    # Keep the native watchdog armed through Wnck, panel creation and X sync.
+    signal.alarm(25)
     if Gdk.Display.get_default() is None:
         sys.exit(75)
-    # Later diagnostics are informational only. Never time-limit a live desktop.
-    faulthandler.dump_traceback_later(25)
 from browser import Browsers
 from controls import Controls
-from layout import StableSize, profile
+from layout import StableSize, profile, split_rect
 from stage import Stage, stage_available
 from xscreen import Screen
 import gi
@@ -66,13 +65,17 @@ def spawn(*argv):
 class Desktop:
     def __init__(self, application):
         self.application = application
-        CONFIG.mkdir(exist_ok=True, parents=True)
+        try:
+            CONFIG.mkdir(exist_ok=True, parents=True)
+        except OSError:
+            print("設定フォルダーを作成できません。今回の変更は保存できない場合があります。")
         self.night = (CONFIG / 'night').exists()
         self.compact = (CONFIG / 'compact').exists()
         self.staging = (CONFIG / "staging").exists()
         self.pending = self.fit_timer = self.notice_timer = 0
         self.zoom_timer = 0
         self.sizes = StableSize()
+        self.tiles = {}
         self.screen = Gdk.Screen.get_default()
         print("  ウインドウの一覧を取得します。")
         self.wm = Wnck.Screen.get_default()
@@ -95,7 +98,7 @@ class Desktop:
         self.dock_bg = None
         self.picker = Picker(self.launch)
         self.controls = Controls(self)
-        self.stage = Stage(self.wm, self.focus, self.schedule_fit)
+        self.stage = Stage(self.wm, self.focus, self.schedule_fit, self.reserve_panel)
         self.toast = panel("notice")
         self.toast_label = Gtk.Label()
         self.toast_label.set_line_wrap(True)
@@ -135,6 +138,8 @@ class Desktop:
         size = self.dimensions()
         if self.sizes.changed(size):
             self.layout(size)
+        elif size == self.sizes.current and self.tiles and not (self.pending or self.fit_timer):
+            self.update_tiles()
         return True
 
     def schedule(self, *_):
@@ -167,7 +172,20 @@ class Desktop:
         if self.xscreen:
             self.xscreen.fit_windows(self.width, self.height, self.profile.bar,
                                      self.bottom, self.stage.left)
+        if self.tiles:
+            self.update_tiles(observe=False)
         return False
+
+    def reserve_panel(self, win, width, **edges):
+        # Avoid spawning two xprop processes per panel on every Fold resize.
+        if self.xscreen:
+            try:
+                win.get_display().sync()
+                self.xscreen.reserve(win.get_window().get_xid(), width, **edges)
+                return
+            except Exception as exc:
+                print(f"表示領域を xprop で設定します。{exc}")
+        reserve(win, width, **edges)
 
     def notice(self, text, ms=3200):
         if self.notice_timer:
@@ -240,7 +258,7 @@ class Desktop:
         if self.picker.window.is_visible():
             self.picker.position()
         self.place(self.bar, 0, 0, w, h)
-        reserve(self.bar, w, top=h)
+        self.reserve_panel(self.bar, w, top=h)
         self.make_dock()
         print(f"X11   {w} × {self.height}   {self.profile.mode}", flush=True)
 
@@ -347,7 +365,7 @@ class Desktop:
             row.pack_start(button, False, False, 0)
         self.place(self.dock, x, y, width, height)
         self.bottom = height + 18
-        reserve(self.dock, self.width, bottom=self.bottom)
+        self.reserve_panel(self.dock, self.width, bottom=self.bottom)
         self.stage.layout(self.staging, self.width, self.height, self.profile.bar, self.bottom, self.profile.dpi)
         self.schedule_fit()
         self.update()
@@ -441,10 +459,13 @@ class Desktop:
     def switch(self, option):
         flag = CONFIG / option
         value = not getattr(self, option)
-        if value:
-            flag.touch()
-        else:
-            flag.unlink(missing_ok=True)
+        try:
+            if value:
+                flag.touch()
+            else:
+                flag.unlink(missing_ok=True)
+        except OSError:
+            self.notice("設定を保存できません。今回の起動中だけ変更します。")
         setattr(self, option, value)
         if option == "night":
             self.paint()
@@ -459,6 +480,7 @@ class Desktop:
                 ("アプリを検索…", self.picker.toggle),
                 ("画面に合わせる", self.fit_screen),
                 ("YouTube", partial(self.launch, BY_ICON["youtube"])),
+                ("AI 開発", partial(self.launch, BY_ICON["dev"])),
                 ("タスクマネージャー…", partial(spawn, "xfce4-taskmanager")),
                 ("ターミナル", partial(self.launch, BY_ICON["terminal"])),
                 ("使い方", self.help), None, ("ログアウト…", self.logout)]
@@ -491,23 +513,40 @@ class Desktop:
         else:
             self.tile_frame(win, second)
 
+    def split_target(self, second):
+        return split_rect(self.width, self.height, self.profile.bar, self.bottom,
+                          self.stage.left, second)
+
+    def update_tiles(self, observe=True):
+        # Xfwm can move windows before we receive the final size of a fold.
+        # Sample manual moves only on a stable display. Clients (e.g. terminals)
+        # can round a requested size to their grid, so remember their actual frame.
+        opened = set(self.windows())
+        for win, (second, target, observed, after) in list(self.tiles.items()):
+            if win not in opened or win.is_maximized() or win.is_fullscreen():
+                del self.tiles[win]
+            elif win.is_minimized():
+                continue
+            elif self.split_target(second) != target:
+                self.tile_frame(win, second)
+            elif observe and time.monotonic() >= after:
+                frame = tuple(win.get_geometry())
+                if observed is None:
+                    self.tiles[win] = second, target, frame, after
+                elif frame != observed:
+                    del self.tiles[win]
+
     def tile_frame(self, win, second):
         if win not in self.windows() or win.is_fullscreen():
             return False
-        x, y = self.stage.left, self.profile.bar
-        width, height = self.width - x, self.height - y - self.bottom
-        if width >= height:
-            x += width // 2 if second else 0
-            width = width - width // 2 if second else width // 2
-        else:
-            y += height // 2 if second else 0
-            height = height - height // 2 if second else height // 2
+        target = self.split_target(second)
         if self.xscreen:
-            self.xscreen.place_frame(win.get_xid(), (x, y, width, height))
+            self.xscreen.place_frame(win.get_xid(), target)
         else:
             flags = Wnck.WindowMoveResizeMask
             win.set_geometry(Wnck.WindowGravity.STATIC, flags.X | flags.Y | flags.WIDTH | flags.HEIGHT,
-                             x, y, width, height)
+                             *target)
+        self.tiles[win] = second, target, None, time.monotonic() + .25
         return False
 
     def window_menu(self):
@@ -545,18 +584,25 @@ def activate(app):
     if hasattr(app, "desktop"):
         app.desktop.picker.toggle()
         return
-    css = Gtk.CssProvider()
-    css.load_from_path(str(BASE / "shell.css"))
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
-                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    app.desktop = Desktop(app)
+    try:
+        css = Gtk.CssProvider()
+        css.load_from_path(str(BASE / "shell.css"))
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        app.desktop = Desktop(app)
+    except Exception:
+        # GTK catches exceptions in signal handlers and may otherwise exit 0.
+        traceback.print_exc()
+        app.start_failed = True
+        app.quit()
+        return
     app.hold()
     GLib.idle_add(ready)
 
 
 def ready():
     Gdk.Display.get_default().sync()
-    faulthandler.cancel_dump_traceback_later()
+    signal.alarm(0)
     print("[4/4] デスクトップを作成しました。Termux:X11 を開いてください。", flush=True)
     notify_ready()
     return False
@@ -568,4 +614,5 @@ if __name__ == "__main__":
     GLib.set_prgname("Aurora")
     app = Gtk.Application(application_id="io.github.piyonakajima.TermuxAurora")
     app.connect("activate", activate)
-    sys.exit(app.run(sys.argv))
+    status = app.run(sys.argv)
+    sys.exit(75 if getattr(app, "start_failed", False) else status)

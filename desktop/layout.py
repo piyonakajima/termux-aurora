@@ -59,3 +59,16 @@ def fit_rect(rect, width, height, top, bottom, left=0):
     w = min(w, max(1, width - left))
     h = min(h, max(1, height - top - bottom))
     return (max(left, min(x, width - w)), max(top, min(y, height - bottom - h)), w, h)
+
+
+def split_rect(width, height, top, bottom, left, second):
+    """Split the current work area along its longer axis, including odd pixels."""
+    width = max(1, width - left)
+    height = max(1, height - top - bottom)
+    if width >= height:
+        half = width // 2
+        return (left + half, top, width - half, height) if second else (
+            left, top, max(1, half), height)
+    half = height // 2
+    return (left, top + half, width, height - half) if second else (
+        left, top, width, half)

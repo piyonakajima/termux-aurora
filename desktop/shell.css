@@ -22,6 +22,7 @@
 #dock #dot { background: rgba(8,10,30,.82); border-radius: 4px; }
 #spot { background: rgba(249,250,255,.97); border: 1px solid rgba(255,255,255,.69); border-radius: 20px; }
 #spot.solid { background: #f7f7fc; border-radius: 0; }
+#spot scrolledwindow, #spot viewport { background: transparent; border: none; }
 #spot entry { padding: 8px; background: transparent; border: none; box-shadow: none; font-size: 21px; }
 #spot button { border-radius: 9px; padding: 4px 10px; }
 #spot label { font-size: 15px; }

@@ -30,7 +30,10 @@ APPS = (
     App("settings", "設定", ("xfce4-settings-manager",), ("xfce4-settings-manager",), "settings"),
     App("trash", "ゴミ箱", ("thunar", "trash:///"), keywords="trash ごみ箱"),
 )
-BY_ICON = {a.icon: a for a in APPS}
+DEV = App("dev", "AI 開発", ("python3", "/opt/aurora/agents.py"), ("auroradev",),
+          "aurora dev claude code codex tmux cmux エージェント")
+SEARCH_APPS = (*APPS, DEV)
+BY_ICON = {a.icon: a for a in SEARCH_APPS}
 
 
 def dock_metrics(width, height, dpi, compact):
@@ -47,7 +50,7 @@ def dock_metrics(width, height, dpi, compact):
 
 def app_for(class_name):
     key = (class_name or "").lower()
-    return next((a for a in APPS if key in a.classes), None)
+    return next((a for a in SEARCH_APPS if key in a.classes), None)
 
 
 def results(entries, term):

@@ -9,6 +9,9 @@ apt-get install -y --no-install-recommends xvfb xdotool scrot x11-xserver-utils 
 cd /src
 /usr/bin/python3 tests/check.py
 /usr/bin/python3 -m unittest discover -s tests -p "test_*.py"
+runuser -u aurora -- bash /src/tests/upgrade.sh
+runuser -u aurora -- bash /src/tests/dev.sh
+runuser -u aurora -- bash /src/tests/x11.sh dev
 runuser -u aurora -- bash /src/tests/sound.sh
 runuser -u aurora -- bash /src/tests/x11.sh
 runuser -u aurora -- bash /src/tests/x11.sh small
@@ -17,3 +20,4 @@ runuser -u aurora -- bash /src/tests/x11.sh safe
 runuser -u aurora -- bash /src/tests/x11.sh fold
 runuser -u aurora -- bash /src/tests/x11.sh stalled-wm
 runuser -u aurora -- bash /src/tests/x11.sh stalled-gdk
+runuser -u aurora -- bash /src/tests/x11.sh stalled-panel

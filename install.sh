@@ -19,6 +19,11 @@ check_launcher() {
 }
 check_launcher
 
+# Do not run package upgrades under a live desktop or another installer.
+# A first install may still need the package which provides flock.
+command -v flock >/dev/null || pkg install -y util-linux
+exec 9>>"$PREFIX/tmp/.aurora-install.lock"
+flock -n 9 || die 'Aurora と Debian シェルを終了し、ほかのインストールが終わってから再実行してください。'
 pkg install -y x11-repo
 pkg install -y proot-distro termux-x11-nightly util-linux pulseaudio
 # Check capabilities instead of relying on the version number in a package name.
@@ -27,8 +32,6 @@ login_help=$(proot-distro login --help 2>&1)
 [[ $install_help == *--name* && $login_help == *--isolated* && $login_help == *--shared-x11* ]] ||
     die 'proot-distro 5 系の --name と --shared-x11 が必要です。Termux のパッケージを更新してください。'
 
-exec 9>>"$PREFIX/tmp/.aurora-install.lock"
-flock -n 9 || die 'Aurora を終了してから、再度インストールしてください。'
 staging=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX")
 cleanup() {
     rm -f -- "$staging/owner" "$staging/launcher"

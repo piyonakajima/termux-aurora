@@ -118,6 +118,7 @@ class TestBrowsers(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--class") + 1], Browsers.YOUTUBE)
         self.assertEqual(Path(cmd[cmd.index("--profile") + 1]), root / "firefox-youtube")
         self.assertNotIn("MOZ_X11_EGL", env)
+        self.assertNotIn("AURORA_ANDROID", env)
         self.assertEqual(env["PULSE_SERVER"], "unix:/test/native")
         self.assertEqual(env["PULSE_COOKIE"], "/test/cookie")
         prefs = (root / "firefox-youtube" / "user.js").read_text()
@@ -128,6 +129,9 @@ class TestBrowsers(unittest.TestCase):
         self.tick()
         self.spawn.assert_called_once()
         self.assertIn("YouTube", self.desktop.notice.call_args.args[0])
+        self.browser.open(Browsers.YOUTUBE)
+        self.assertNotIn("起動中", self.desktop.notice.call_args.args[0])
+        self.spawn.assert_called_once()
 
     def test_video_in_gtk_reuses_dedicated_window(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -139,6 +143,56 @@ class TestBrowsers(unittest.TestCase):
         self.browser.open(Browsers.YOUTUBE)
         self.screen.browser.assert_called_with(Browsers.YOUTUBE, raise_window=True)
         self.spawn.assert_called_once()
+
+    def test_retry_video_before_failed_process_timer_runs(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("browser.CONFIG", Path(tmp)):
+            self.browser.open(Browsers.YOUTUBE)
+            self.firefox.poll.return_value = -9
+            self.browser.open(Browsers.YOUTUBE)
+            self.assertEqual(self.spawn.call_count, 2)
+            self.tick()  # obsolete callback for the exited process
+            self.assertIn(Browsers.YOUTUBE, self.browser.pending)
+            self.screen.browser.return_value = True
+            self.browser.open(Browsers.YOUTUBE, new_window=True)
+            self.assertNotIn(Browsers.YOUTUBE, self.browser.pending)
+            self.assertEqual(self.spawn.call_count, 2)
+
+    def test_slow_firefox_cannot_launch_links_over_youtube(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("browser.CONFIG", Path(tmp)):
+            self.browser.open()
+            self.browser.open(Browsers.YOUTUBE)
+            self.desktop.notice.reset_mock()
+            self.clock.return_value = 13
+            self.tick()
+            self.assertEqual(self.spawn.call_count, 2)
+            self.desktop.notice.assert_not_called()
+            self.firefox.kill.assert_not_called()
+
+    def test_transient_x11_failure_recovers_and_preserves_newer_notice(self):
+        self.screen.browser.side_effect = [RuntimeError("temporary"), True, True]
+        self.desktop.notice_timer = 1
+        self.browser.open()
+        self.desktop.notice.reset_mock()
+        self.desktop.notice_timer = 2
+        self.tick()
+        self.assertFalse(self.browser.pending)
+        self.desktop.notice.assert_not_called()
+        self.browser.open()
+        self.spawn.assert_called_once()
+
+    def test_live_screen_before_cover_resize_and_stage_reflow(self):
+        self.screen.size.return_value = (420, 860)
+        self.desktop.stage = SimpleNamespace(left=128)
+        self.assertEqual(self.browser.dimensions(144)[0], 384)
+        self.screen.size.return_value = (1080, 2400)
+        self.assertGreater(self.browser.dimensions(144)[1], 1500)
+        self.screen.size.return_value = (1440, 960)
+        self.assertLessEqual(self.browser.dimensions(144)[0], 1440 - 128)
+        self.screen.size.return_value = (660, 190)
+        tk = SimpleNamespace(w=1440, h=960, screen=self.screen, root=Mock())
+        self.assertLess(Browsers(tk).dimensions(144)[1], 160)
+        self.screen.size.return_value = (0, 0)
+        self.assertEqual(Browsers(tk).dimensions(144)[0], 1404)
 
     def test_compat_preserves_edited_preferences(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

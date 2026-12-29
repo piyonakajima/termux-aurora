@@ -58,7 +58,9 @@ fi
 # Bound the entire check, including slow process creation in PRoot.
 check=0
 timeout -k 1s 12s bash -c '
-    until xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "0x"; do
+    until owner=$(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null) &&
+        [[ $owner =~ (0x[[:xdigit:]]+)$ ]] &&
+        xprop -id "${BASH_REMATCH[1]}" _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -Fq "window id # ${BASH_REMATCH[1]}"; do
         kill -0 "$1" 2>/dev/null || exit 1
         sleep .4
     done
@@ -84,8 +86,8 @@ echo '[3/4] GTK を読み込みます。'
 status=0
 python3 -u /opt/aurora/shell.py || status=$?
 if (( status == 128 + 14 )); then
-    recover 'GTK の画面接続が 15 秒以内に完了しませんでした。'
+    recover 'GTK の画面接続（15 秒）またはデスクトップの準備（25 秒）が時間内に完了しませんでした。'
 elif (( status == 75 )); then
-    recover 'GTK から X11 に接続できません。'
+    recover 'GTK でデスクトップを作成できません。'
 fi
 exit "$status"

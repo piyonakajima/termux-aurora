@@ -9,6 +9,8 @@ repo="$tmp/Aurora with spaces"
 mkdir -p "$PREFIX/bin" "$PREFIX/tmp/.X11-unix" "$repo/desktop" "$repo/bin" "$HOME"
 cp "$src/install.sh" "$repo"
 cp "$src/bin/aurora" "$repo/bin"
+# Exercise the live half of the guest doctor with fake X11 and sound responses.
+{ printf 'set -euo pipefail\nresult=0\n'; sed -n '/^# Query the same socket/,$p' "$src/desktop/doctor.sh"; } >"$PREFIX/live-doctor"
 # Some CI sandboxes prohibit AF_UNIX. In that case model socket readiness
 # with a FIFO, changing only the file-type predicate in the disposable copy.
 if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/null; then
@@ -119,7 +121,20 @@ case "$1 ${2:-}" in
                 fi
                 exit "${MOCK_SESSION:-0}"
                 ;;
-            /opt/aurora/doctor.sh|root|aurora) ;;
+            /opt/aurora/doctor.sh)
+                if [[ " $* " == *' DISPLAY=:1 '* ]]; then
+                    [[ -e $audio && -s $cookie && $cookie == "${audio%/*}/cookie" ]]
+                    DISPLAY=:1 PULSE_SERVER="unix:/tmp/${audio#"$PREFIX/tmp/"}" \
+                        PULSE_COOKIE="/tmp/${cookie#"$PREFIX/tmp/"}" bash "$PREFIX/live-doctor"
+                fi
+                ;;
+            /opt/aurora/dev-deps.sh)
+                [[ $4 == --user && $5 == root && $# == 8 ]]
+                exit "${MOCK_DEPS:-0}" ;;
+            install|doctor|claude|codex|cmux|tmux)
+                [[ $4 == --user && $5 == aurora && $6 == -- && $7 == /usr/local/bin/aurora-dev ]]
+                exit "${MOCK_DEV:-0}" ;;
+            root|aurora) ;;
             *) exit 2 ;;
         esac
         ;;
@@ -186,11 +201,28 @@ MOCK
 cat >"$PREFIX/bin/pactl" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
-[[ $* == 'list short sinks' && $PULSE_SERVER == unix:"${PULSE_COOKIE%/*}/native" && -s $PULSE_COOKIE ]]
-if [[ ${MOCK_AUDIO:-} == failed ]]; then exit 1; fi
-printf '0\taurora\tmodule-test\n'
+[[ $* == 'list short sinks' && $PULSE_SERVER == unix:"${PULSE_COOKIE%/*}/native" ]]
+[[ -s $PULSE_COOKIE || -s $PREFIX/tmp/${PULSE_COOKIE#/tmp/} ]]
+if [[ ${MOCK_AUDIO:-} == failed ]]; then echo "private $PULSE_COOKIE" >&2; exit 1; fi
+printf '0\taurora\tmodule-aaudio-sink.c\tprivate\tSUSPENDED\n'
 MOCK
-chmod +x "$PREFIX/bin/"{pulseaudio,pactl}
+cat >"$PREFIX/bin/dpkg-query" <<'MOCK'
+#!/usr/bin/env bash
+echo 'proot-distro  5.test'
+MOCK
+cat >"$PREFIX/bin/xprop" <<'MOCK'
+#!/usr/bin/env bash
+if [[ $1 == -root ]]; then echo 'window id # 0xa0f'; exit; fi
+[[ $2 == 0xa0f && -z ${MOCK_NO_WM:-} ]] || exit 1
+echo 'Openbox'
+MOCK
+cat >"$PREFIX/bin/xwininfo" <<'MOCK'
+#!/usr/bin/env bash
+echo 'Width: 1080'
+echo 'Height: 2400'
+echo '"Aurora bar" "Aurora dock" "private"'
+MOCK
+chmod +x "$PREFIX/bin/"{pulseaudio,pactl,dpkg-query,xprop,xwininfo}
 cat >"$PREFIX/bin/am" <<'MOCK'
 #!/usr/bin/env bash
 echo "am $*" >>"$PREFIX/log"
@@ -239,7 +271,10 @@ bash install.sh >/dev/null
 grep -q '^pkg install .* pulseaudio' "$PREFIX/log"
 aurora root
 aurora shell
-aurora doctor >/dev/null
+aurora doctor >"$tmp/inactive.log"
+grep -q '停止中' "$tmp/inactive.log"
+grep -q 'proot-distro  5.test' "$tmp/inactive.log"
+if grep -Fq "$PREFIX" "$tmp/inactive.log"; then exit 1; fi
 logged 'pd login aurora --isolated --user root'
 logged 'pd login aurora --isolated --user aurora'
 logged 'pd login aurora --isolated --user aurora -- /bin/bash /opt/aurora/doctor.sh'
@@ -247,6 +282,22 @@ for bad in 89 193 0x60 -1 foo '90+1' '091' ''; do expect_failure aurora --dpi "$
 expect_failure aurora --dpi
 expect_failure aurora --invalid
 expect_failure aurora shell --lite
+expect_failure aurora dev install 'other;id'
+expect_failure aurora dev install claude codex
+expect_failure aurora dev claude --bad-flag
+expect_failure aurora dev unknown
+MOCK_DEPS=1 expect_failure aurora dev install
+if grep -q '/usr/local/bin/aurora-dev' "$PREFIX/log"; then exit 1; fi
+aurora dev install
+logged 'pd login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps.sh'
+logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install'
+aurora dev install codex
+logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install codex'
+for sub in claude codex cmux tmux doctor; do
+    aurora dev "$sub"
+    logged "pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev $sub"
+done
+MOCK_DEV=7 expect_failure aurora dev doctor
 [[ $(grep -c '^x11 ' "$PREFIX/log" || :) == 0 ]]
 socket="$PREFIX/tmp/.X11-unix/X1"
 touch "$socket"
@@ -309,6 +360,8 @@ if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
 TERMUX__USER_ID=0 aurora chrome
 intents=$(grep -c 'android.intent.action.VIEW' "$PREFIX/log")
 TERMUX__USER_ID=0 aurora youtube
+aurora dev
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_OPEN_DEV=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 [[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == "$intents" ]]
 grep -F 'AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1' "$PREFIX/log" | grep -q 'AURORA_DPI=144'
 expect_failure aurora youtube https://example.com
@@ -322,13 +375,27 @@ host_pid=$!
 for ((i=0;i<100;i++)); do [[ -s $PREFIX/session ]] && break; sleep 0.05; done
 [[ -s $PREFIX/session ]]
 expect_failure aurora
+expect_failure aurora dev
+grep -Fq 'AI 開発' "$tmp/output"
+expect_failure aurora dev install
+packages=$(grep -c '^pkg ' "$PREFIX/log")
 expect_failure bash install.sh
-aurora doctor >/dev/null
+[[ $(grep -c '^pkg ' "$PREFIX/log") == "$packages" ]]
+aurora doctor >"$tmp/live.log" 2>&1
+grep -q 'AAudio に接続済み' "$tmp/live.log"
+grep -q 'Openbox が動作中' "$tmp/live.log"
+grep -q '1080 × 2400' "$tmp/live.log"
+MOCK_NO_WM=1 expect_failure aurora doctor
+grep -q 'マネージャーを確認できません' "$tmp/output"
+MOCK_AUDIO=failed expect_failure aurora doctor
+grep -q '音声出力に接続できません' "$tmp/output"
+if grep -E 'private|cookie|\.X11-unix|/tmp/' "$tmp/live.log" "$tmp/output"; then exit 1; fi
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 /bin/bash /opt/aurora/doctor.sh'
 kill -TERM "$host_pid"
 status=0
 wait "$host_pid" || status=$?
 [[ $status == 143 && ! -e $socket ]]
+[[ ! -s $PREFIX/tmp/.aurora-display.lock ]]
 
 # Launch in the foreground from Python so Bash does not inherit SIGINT ignored.
 # A stalled guest must not keep the launcher, display or locks alive.

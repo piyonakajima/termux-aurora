@@ -9,7 +9,7 @@ import subprocess
 import tkinter as tk
 from tkinter import messagebox
 
-from model import APPS, BASE, BY_ICON, CONFIG, app_for, dock_metrics, results, wallpaper
+from model import APPS, BASE, BY_ICON, CONFIG, SEARCH_APPS, app_for, dock_metrics, results, wallpaper
 from layout import StableSize, profile
 from browser import Browsers
 from popover import show_menu
@@ -64,6 +64,7 @@ class Desktop:
             print(f"X11 の画面サイズを直接取得できません。{exc}")
         self.browsers = Browsers(self)
         self.picker = None
+        self.ready = False
         self.date = None
         self.sizes = StableSize()
         self.dimensions = None
@@ -173,8 +174,9 @@ class Desktop:
             self.notice_timer = self.root.after(ms, self.notice, "")
 
     def layout(self):
-        if self.menu:
-            self.menu.close()
+        old_menu = self.menu
+        if old_menu:
+            old_menu.close()
         if self.paint_timer:
             self.root.after_cancel(self.paint_timer)
         self.notice("")
@@ -235,15 +237,23 @@ class Desktop:
             # Android may change the X screen when the software keyboard opens.
             # Resize the existing picker so its entry keeps the query and focus.
             self.fit_search()
+        if old_menu:
+            # Preserve a menu through a Fold/IME resize, but discard any
+            # press in flight so a moved item cannot be launched on release.
+            menu = show_menu(self, tile, old_menu.controls)
+            menu.highlight(old_menu.selected)
         self.root.update_idletasks()
         if self.screen:
             self.clients = None
             self.workarea(dh + 18)
-        if not hasattr(self, "wall"):
+        if not self.ready:
+            self.ready = True
             print("[4/4] セーフモードの画面を作成しました。Termux:X11 を開いてください。", flush=True)
             notify_ready()
             if os.environ.pop("AURORA_OPEN_YOUTUBE", None) == "1":
                 self.root.after(500, self.browsers.open, Browsers.YOUTUBE)
+            elif os.environ.pop("AURORA_OPEN_DEV", None) == "1":
+                self.root.after(500, self.launch, BY_ICON["dev"])
         print(f"X11   {self.w} × {self.h}", flush=True)
         self.paint_timer = self.root.after(120, self.paint)
 
@@ -402,13 +412,22 @@ class Desktop:
 
     def fit_search(self):
         win = self.picker
-        scale = self.view.scale
+        # A software keyboard can leave a narrow strip above the Dock.
+        # Keep the query and at least one result accessible in that strip.
+        room = self.regions[-1][2] - self.view.bar
+        scale = min(self.view.scale, max(.75, room / 175))
         width = min(round(480 * scale), self.w - 32)
-        top = self.view.bar + 36
-        height = min(round(340 * scale), max(72, self.regions[-1][2] - top - 10))
-        win.geometry(f"{width}x{height}+{(self.w-width)//2}+{max(top, (self.h-height)//3)}")
+        top = self.view.bar + min(36, max(0, room - 120))
+        height = min(round(340 * scale), self.h - top, max(86, self.regions[-1][2] - top - 10))
+        y = max(top, min((self.h-height)//3, self.regions[-1][2] - height))
+        win.geometry(f"{width}x{height}+{(self.w-width)//2}+{y}")
+        win.pressed = win.origin = None
+        win.close_button.configure(font=(FONT, -round(22 * scale)))
         win.entry.configure(font=(FONT, -round(21 * scale)))
-        win.rows.configure(font=(FONT, -round(17 * scale)))
+        win.rows.configure(font=(FONT, -round(20 * scale)))
+        selected = win.rows.curselection()
+        if selected:
+            win.rows.see(selected[0])
 
     def search(self):
         if self.picker and self.picker.winfo_exists():
@@ -417,26 +436,42 @@ class Desktop:
             return
         win = self.picker = tk.Toplevel(self.root, bg="#f7f7fc")
         win.title("Aurora Search")
-        entry = win.entry = tk.Entry(win, relief="flat", bg="#f7f7fc", fg="#171a25",
+
+        def close(_=None):
+            win.query.trace_remove("write", trace_id)
+            self.picker = None
+            win.destroy()
+
+        win.protocol("WM_DELETE_WINDOW", close)
+        header = tk.Frame(win, bg="#f7f7fc")
+        header.pack(fill="x")
+        win.close_button = tk.Button(header, text="×", command=close, relief="flat", bd=0, takefocus=False,
+                                     highlightthickness=0, bg="#f7f7fc", fg="#505a76", padx=14, pady=4)
+        win.close_button.pack(side="right")
+        win.query = tk.StringVar(win)
+        entry = win.entry = tk.Entry(header, textvariable=win.query, relief="flat", bg="#f7f7fc", fg="#171a25",
                                     highlightthickness=0, insertbackground="#1376ff")
-        entry.pack(fill="x", padx=18, pady=10, ipady=5)
+        entry.pack(side="left", expand=True, fill="x", padx=(18, 0), pady=8, ipady=5)
         tk.Frame(win, bg="#d5d8e4", height=1).pack(fill="x", padx=12)
         rows = win.rows = tk.Listbox(win, bd=0, highlightthickness=0, activestyle="none",
                                      exportselection=False, selectbackground="#1576ec",
                                      selectforeground="white", bg="#f7f7fc", fg="#171a25")
-        rows.pack(fill="both", expand=True, padx=12, pady=10)
+        rows.pack(fill="both", expand=True, padx=12, pady=5)
         self.fit_search()
         entries = [(a.name, " ".join((a.name, a.keywords, a.icon, *a.command)).casefold(), a)
-                   for a in APPS if a.icon != "search"]
+                   for a in SEARCH_APPS if a.icon != "search"]
 
-        def refresh(event=None):
-            if event and event.keysym in ("Up", "Down"):
-                return
+        def refresh(*_):
+            win.pressed = win.origin = None
             rows.delete(0, "end")
-            rows.items = results(entries, entry.get())
+            rows.items = results(entries, win.query.get())
             for name, _, _ in rows.items:
                 rows.insert("end", "  " + name)
-            rows.selection_set(0)
+            if rows.items:
+                rows.selection_set(0)
+                rows.see(0)
+            else:
+                rows.insert("end", "  見つかりません")
 
         def move(event):
             if rows.items:
@@ -447,17 +482,61 @@ class Desktop:
                 rows.see(index)
             return "break"
 
-        def choose(_):
-            if rows.curselection():
+        def choose(_=None):
+            if rows.items and rows.curselection():
                 app = rows.items[rows.curselection()[0]][2]
-                win.destroy()
+                close()
                 self.launch(app)
+            return "break"
+
+        def hit(event):
+            # Tk's nearest() also returns the last item below the list.
+            if not rows.items or not 0 <= event.x < rows.winfo_width():
+                return None
+            index = rows.nearest(event.y)
+            box = rows.bbox(index)
+            if box and box[1] <= event.y < box[1] + box[3]:
+                return index
+
+        def press(event):
+            win.pressed = hit(event)
+            win.origin = event.x, event.y
+            win.scroll_y = event.y
+            if win.pressed is not None:
+                rows.selection_clear(0, "end")
+                rows.selection_set(win.pressed)
+            return "break"
+
+        def drag(event):
+            if win.origin is None:
+                return "break"
+            dx, dy = event.x - win.origin[0], event.y - win.origin[1]
+            if max(abs(dx), abs(dy)) > 8 * self.view.scale:
+                win.pressed = None
+            box = rows.bbox(rows.nearest(0))
+            if box and abs(event.y - win.scroll_y) >= box[3]:
+                steps = int((win.scroll_y - event.y) / box[3])
+                rows.yview_scroll(steps, "units")
+                win.scroll_y -= steps * box[3]
+            return "break"
+
+        def release(event):
+            drag(event)
+            index, win.pressed = win.pressed, None
+            win.origin = None
+            if index is not None and hit(event) == index:
+                choose()
+            return "break"
+
         entry.bind("<Up>", move)
         entry.bind("<Down>", move)
-        entry.bind("<KeyRelease>", refresh)
-        rows.bind("<ButtonRelease-1>", choose)
+        trace_id = win.query.trace_add("write", refresh)
+        rows.bind("<Button-1>", press)
+        rows.bind("<B1-Motion>", drag)
+        rows.bind("<ButtonRelease-1>", release)
         win.bind("<Return>", choose)
-        win.bind("<Escape>", lambda _: win.destroy())
+        win.bind("<KP_Enter>", choose)
+        win.bind("<Escape>", close)
         refresh()
         entry.focus_force()
 

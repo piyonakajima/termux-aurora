@@ -5,6 +5,7 @@ export LANG=ja_JP.UTF-8 LC_ALL=ja_JP.UTF-8 TZ=Asia/Tokyo
 export XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11 GDK_BACKEND=x11
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 export XDG_DATA_HOME="$HOME/.local/share"
+export PATH="$PATH:$HOME/.local/bin"
 export NO_AT_BRIDGE=1 GIO_USE_VOLUME_MONITOR=unix
 # Older Termux PRoot-Distro builds lack the Firefox shared-memory workaround
 # added by upstream in 5.10.3. Keep the browser content sandbox enabled.
