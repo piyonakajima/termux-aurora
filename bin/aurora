@@ -11,7 +11,7 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [-
   --manual   Termux を手前に残し、起動後に手動で Termux:X11 を開く
   --safe     Openbox と Tk で起動（--manual と --legacy を含む）
   --hidpi    Termux:X11 の表示設定を native / nearest に保存し、標準 DPI を 144 に変更
-  --android  セーフモードに Android 版 Chrome と YouTube のメニューを追加
+  --android  セーフモードでコンパスと「ブラウザ」から Android 版 Chrome を開く
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora chrome   Android 版 Chrome で Google を開く

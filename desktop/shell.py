@@ -368,7 +368,8 @@ class Desktop:
             return False
         if app.icon == "browser":
             entries = [("新しいウインドウ", partial(self.browsers.open, new_window=True)),
-                       ("軽量ブラウザで開く", partial(self.browsers.open, True))]
+                       ("Firefox（互換）", partial(self.browsers.open, Browsers.COMPAT)),
+                       ("軽量ブラウザで開く", partial(self.browsers.open, Browsers.LINKS))]
         else:
             entries = [("新しく開く", partial(spawn, *app.command))]
         entries.extend((w.get_name(), partial(self.focus, w)) for w in self.windows(app))

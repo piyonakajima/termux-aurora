@@ -59,8 +59,8 @@ class TestDesktop(unittest.TestCase):
                 browser.open()
             self.assertIn("firefox-esr", popen.call_args.args[0])
             with patch("browser.monotonic", return_value=elapsed):
-                browser.check(False)
-                browser.check(False)
+                browser.check(Browsers.FIREFOX)
+                browser.check(Browsers.FIREFOX)
             self.assertEqual(popen.call_count, 2)
             self.assertEqual(popen.call_args.args[0][0], "links2")
             self.assertFalse(popen.return_value.kill.called)
@@ -72,7 +72,7 @@ class TestDesktop(unittest.TestCase):
         browser = Browsers(desktop)
         browser.open()
         browser.open()
-        self.assertNotIn(False, browser.pending)
+        self.assertNotIn(Browsers.FIREFOX, browser.pending)
         self.assertEqual(popen.call_args.args[0][0], "links2")
         desktop.screen.browser.return_value = True
         browser.open()

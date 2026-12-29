@@ -2,6 +2,7 @@
 from functools import lru_cache, partial
 import tkinter as tk
 
+from browser import Browsers
 from model import BY_ICON
 
 FONT = "Noto Sans CJK JP"
@@ -71,6 +72,7 @@ class Menu:
             ("search", "アプリを検索", desktop.search),
             ("files", "ファイル", launch("files")),
             ("browser", "Firefox", launch("browser")),
+            ("browser", "Firefox（互換）", partial(desktop.browsers.open, Browsers.COMPAT)),
             ("terminal", "ターミナル", launch("terminal")),
             ("settings", "画面に合わせる", desktop.fit_screen),
             ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
@@ -87,7 +89,7 @@ class Menu:
                 ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
                 ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
             ]
-        separators = set(range(1, len(actions))) if controls else {4, 6, len(actions) - 1}
+        separators = set(range(1, len(actions))) if controls else {5, 7, len(actions) - 1}
         inset = 19 + 12 * len(separators)
         top = desktop.view.bar
         scale = min(desktop.view.scale, (desktop.w - 4) / 298)

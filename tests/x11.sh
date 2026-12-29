@@ -76,7 +76,7 @@ if [[ ${1:-} == hidpi ]]; then
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | grep -Fx 'HEIGHT=114'
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 876
+    xdotool mousemove 230 964
     sleep .5
     scrot -o .screens/hidpi.png
     xdotool click 1
@@ -84,9 +84,35 @@ if [[ ${1:-} == hidpi ]]; then
     [[ $msg == Y ]]
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 788 click 1
+    xdotool mousemove 230 876 click 1
     IFS= read -t 4 -r -N 1 -u 6 msg
     [[ $msg == C ]]
+    # The compass and the top shortcut must respect --android too.
+    for point in "810 1729" "496 42"; do
+        read -r x y <<<"$point"
+        xdotool mousemove "$x" "$y" click 1
+        IFS= read -t 4 -r -N 1 -u 6 msg
+        [[ $msg == C ]]
+    done
+    xdotool mousemove 46 42 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 230 500 click 1
+    compat=$(wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start')
+    sleep .8
+    xprop -id "$compat" WM_CLASS | grep -i aurora-compat
+    test -f "$HOME/.config/aurora/firefox-compat/user.js"
+    scrot -o .screens/compat.png
+    python3 /src/tests/page.py
+    xdotool mousemove 46 42 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 230 412 click 1
+    regular=$(wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start')
+    [[ $regular != "$compat" ]]
+    xdotool mousemove 46 42 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 230 500 click 1
+    sleep .5
+    [[ $(xdotool getactivewindow) == "$compat" ]]
     if grep -Eq 'Traceback|画像を読み込めません|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0
 fi
@@ -117,7 +143,7 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 130 198
     sleep .35
     scrot -o .screens/menu.png
-    xdotool mousemove 120 298 click 1
+    xdotool mousemove 120 342 click 1
     wait_window '^Aurora Status$'
     sleep .6
     xdotool mousemove 412 744 click 1

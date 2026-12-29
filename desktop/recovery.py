@@ -208,8 +208,9 @@ class Desktop:
                              fill="white", font=clock_font)
         self.shortcuts = []
         x = self.home_end
-        for label, key in [("ファイル", "files"), ("ブラウザ", "browser"), ("ターミナル", "terminal")]:
-            width = round((len(label) * 15 + 24) * scale)
+        browser_label = "Chrome" if self.android_available else "ブラウザ"
+        for label, key in [("ファイル", "files"), (browser_label, "browser"), ("ターミナル", "terminal")]:
+            width = round(((60 if label == "Chrome" else len(label) * 15) + 24) * scale)
             if x + width >= self.find_x - self.spacing // 2:
                 break
             self.bar.create_text(x + width//2, mid, text=label, fill="white",
@@ -330,7 +331,7 @@ class Desktop:
             self.menu.close()
         for left, right, app in self.shortcuts:
             if left <= event.x < right:
-                return self.launch(app)
+                return self.launch_shortcut(app)
         if abs(event.x - self.find_x) <= self.spacing // 2:
             return self.search()
         if event.x > self.control_x + self.spacing // 2:
@@ -368,8 +369,14 @@ class Desktop:
                     self.dock.coords(icon[0], x, y - 5)
                     self.root.after(150, self.dock.coords, icon[0], x, y)
                 if key == "browser" and event.num == 3:
-                    return self.browsers.open(True)
-                return self.launch(BY_ICON[key])
+                    return self.browsers.open(Browsers.LINKS)
+                return self.launch_shortcut(BY_ICON[key])
+
+    def launch_shortcut(self, app):
+        # The named Firefox entry in the menu and search stays in Debian.
+        if app.icon == "browser" and self.android_available:
+            return self.open_android("chrome")
+        return self.launch(app)
 
     def launch(self, app):
         if app.icon == "browser":

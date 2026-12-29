@@ -1,5 +1,6 @@
 """Read live X11 dimensions and find existing browser windows without GTK."""
 
+from browser import Browsers
 from layout import fit_rect
 from Xlib import X, Xatom, display, error, protocol
 
@@ -20,16 +21,23 @@ class Screen:
         geom = self.root.get_geometry()
         return geom.width, geom.height
 
-    def browser(self, lightweight=False, raise_window=False):
+    def browser(self, kind=Browsers.FIREFOX, raise_window=False):
         clients = self.root.get_full_property(self.clients, Xatom.WINDOW)
         if clients is None:
             return False
-        names = {"links", "links2", "xlinks", "xlinks2"} if lightweight else {"firefox", "firefox-esr"}
+        names = {
+            Browsers.LINKS: {"links", "links2", "xlinks", "xlinks2"},
+            Browsers.FIREFOX: {"firefox", "firefox-esr"},
+            Browsers.COMPAT: {Browsers.COMPAT},
+        }[kind]
         for xid in reversed(clients.value):
             win = self.connection.create_resource_object("window", xid)
             try:
                 classes = win.get_wm_class() or ()
-                if not any(part.casefold() in names for part in classes):
+                classes = {part.casefold() for part in classes}
+                if kind == Browsers.FIREFOX and Browsers.COMPAT in classes:
+                    continue
+                if not classes.intersection(names):
                     continue
                 if raise_window:
                     event = protocol.event.ClientMessage(window=win, client_type=self.activate,

@@ -2,6 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -48,6 +49,38 @@ class TestBrowsers(unittest.TestCase):
         self.tick()
         self.assertFalse(self.timers or self.browser.processes or self.browser.pending)
 
+    def test_compat_does_not_reuse_regular_profile_or_relax_sandbox(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        self.screen.browser.side_effect = lambda kind, **kw: kind == Browsers.FIREFOX
+        self.browser.open()
+        self.spawn.assert_not_called()
+        self.browser.open(Browsers.COMPAT)
+        cmd = self.spawn.call_args.args[0]
+        self.assertIn("--new-instance", cmd)
+        self.assertEqual(cmd[cmd.index("--class") + 1], Browsers.COMPAT)
+        path = Path(cmd[cmd.index("--profile") + 1])
+        self.assertEqual(path, root / "firefox-compat")
+        prefs = (path / "user.js").read_text()
+        self.assertIn('user_pref("gfx.webrender.software", true)', prefs)
+        self.assertNotIn("sandbox", prefs)
+        self.assertNotIn("fission", prefs)
+        self.browser.open(Browsers.COMPAT)
+        self.assertEqual(self.spawn.call_count, 1)
+        self.screen.browser.side_effect = None
+        self.screen.browser.return_value = True
+        self.tick()
+        self.assertFalse(self.browser.pending)
+
+    def test_compat_preserves_edited_preferences(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        path = root / "firefox-compat"
+        path.mkdir()
+        (path / "user.js").write_text("// kept")
+        self.browser.open(Browsers.COMPAT)
+        self.assertEqual((path / "user.js").read_text(), "// kept")
+
     def test_second_tap_during_resize(self):
         self.browser.open()
         self.desktop.width = 420
@@ -58,7 +91,7 @@ class TestBrowsers(unittest.TestCase):
         self.tick()  # Late primary timer cannot launch Links again.
         self.tick()
         self.browser.open()
-        self.screen.browser.assert_called_with(False, raise_window=True)
+        self.screen.browser.assert_called_with(Browsers.FIREFOX, raise_window=True)
         self.assertEqual(self.spawn.call_count, 2)
         self.firefox.kill.assert_not_called()
         self.firefox.terminate.assert_not_called()
@@ -70,7 +103,7 @@ class TestBrowsers(unittest.TestCase):
         self.browser.open(new_window=True)
         self.assertEqual(self.spawn.call_count, 2)
         self.assertIn("--new-window", self.spawn.call_args.args[0])
-        self.assertIs(self.browser.processes[False], self.firefox)
+        self.assertIs(self.browser.processes[Browsers.FIREFOX], self.firefox)
         self.assertFalse(self.browser.pending)
 
     def test_tk_without_bus_or_probe(self):
@@ -89,10 +122,10 @@ class TestBrowsers(unittest.TestCase):
     def test_failure_reuses_running_links(self):
         self.browser.open()
         self.firefox.poll.return_value = 1
-        self.screen.browser.side_effect = lambda light, **kw: light
+        self.screen.browser.side_effect = lambda kind, **kw: kind == Browsers.LINKS
         self.clock.return_value = 2
         self.tick()
-        self.screen.browser.assert_called_with(True, raise_window=True)
+        self.screen.browser.assert_called_with(Browsers.LINKS, raise_window=True)
         self.assertEqual(self.spawn.call_count, 1)
         self.assertFalse(self.timers)
 

@@ -21,7 +21,7 @@ class App:
 APPS = (
     App("files", "ファイル", ("thunar",), ("thunar",), "finder フォルダ"),
     App("search", "アプリを検索", keywords="spotlight launchpad"),
-    App("browser", "Firefox", ("firefox-esr",), ("firefox", "firefox-esr"), "ブラウザ web"),
+    App("browser", "Firefox", ("firefox-esr",), ("firefox", "firefox-esr", "aurora-compat"), "ブラウザ web"),
     App("photos", "写真", ("ristretto",), ("ristretto",), "写真 ビューア"),
     App("calendar", "カレンダー", keywords="calendar 日付"),
     App("notes", "メモ", ("mousepad",), ("mousepad",), "editor テキストエディタ"),

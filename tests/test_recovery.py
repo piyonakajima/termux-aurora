@@ -3,9 +3,10 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
+from browser import Browsers
 from popover import Menu
 from recovery import Desktop
 
@@ -66,6 +67,31 @@ class TestRecovery(unittest.TestCase):
                     self.assertEqual((self.cfg / key).exists(), expected)
                     if key == "compact":
                         self.assertEqual(d.size < original, expected)
+
+    def test_browser_shortcuts_and_named_firefox_entry(self):
+        d = self.desktop
+        d.dimensions = (1080, 2400)
+        d.layout()
+        d.dock.find_withtag.return_value = ()
+        compass = next(x for canvas, x, _, key, *_ in d.icons if canvas == d.dock and key == "browser")
+        left, right, _ = next(row for row in d.shortcuts if row[2].icon == "browser")
+        d.open_android = Mock()
+        d.browsers.open = Mock()
+        for android in (False, True):
+            with self.subTest(android=android):
+                d.android_available = android
+                d.open_android.reset_mock()
+                d.browsers.open.reset_mock()
+                d.dock_click(Mock(x=compass, num=1))
+                d.bar_click(Mock(x=(left + right) // 2))
+                d.dock_click(Mock(x=compass, num=3))
+                with patch("popover.symbol"):
+                    menu = Menu(d, Mock(), controls=False)
+                    menu.highlight(2)  # Firefox
+                    menu.choose()
+                self.assertEqual(d.open_android.call_args_list, [call("chrome")] * (2 if android else 0))
+                defaults = [] if android else [call(), call()]
+                self.assertEqual(d.browsers.open.call_args_list, defaults + [call(Browsers.LINKS), call()])
 
     def test_picker_survives_keyboard_resize(self):
         d = self.desktop
