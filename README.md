@@ -94,7 +94,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 11 | Firefox 対応デスクトップだけを起動 | `bash firefox.sh --desktop` |
 | 12 | Firefox 対応デスクトップで YouTube も開く | `bash firefox.sh` |
 
-11 と 12 は描画検査が両方とも `FONT` になる ARM64 端末向けです。PRoot 5.1.107.80 が必要です。初回に端末上で [専用の PRoot](docs/guide.md#描画検査で両方とも-font-になる場合) をビルドします。
+11 と 12 は描画検査が両方とも `FONT` になる ARM64 端末向けです。Termux 標準の PRoot が 5.1.107.80 の場合に、端末上で [Firefox 専用の PRoot 5.1.107.96](docs/guide.md#描画検査で両方とも-font-になる場合) をビルドします。
 
 2、3、4、11、12 はセーフモードで起動します。Termux に `[4/4]` と出たら自分で Termux:X11 を開いてください。メニューを閉じるには 0 を入力します。
 
@@ -161,7 +161,13 @@ YouTube はコンパスの右隣の赤い再生ボタンから開きます。普
 
 両方とも `FONT` になる ARM64 端末で PRoot 5.1.107.80 を使っている場合は、[Firefox 用の起動スクリプト](docs/guide.md#描画検査で両方とも-font-になる場合) を試せます。起動メニューの 11 ならデスクトップだけ、12 なら YouTube も開きます。Termux 標準の PRoot はそのまま残ります。
 
-以前の 12 で `EXIT` が 2 回出たり、`child-signal=31` と出て止まったりしたら、Termux で `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh` を実行してください。更新版は `SIGSYS` で描画に失敗すると、PRoot の高速化を切って一度だけ再検査します。成功すれば Aurora 内の Firefox で YouTube 公式サイトを開きます。
+メニューの 12 で `child-signal=31` や再検査の `errno=38` が出た場合は、Aurora を終了して Termux で次のコマンドを実行してください。以前の版で `EXIT` が 2 回出た場合も同じです。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
+```
+
+更新後の初回に専用版を作り直します。描画検査で `SIGSYS` が出た場合は、PRoot の高速化を切って一度だけ再検査します。検査が通ったら、Termux に `[4/4]` が出るまで待って Termux:X11 を開いてください。Aurora 内の Firefox から YouTube 公式サイトにアクセスします。
 
 ログアウト後に `aurora youtube --compat` で [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を試せます。以前の履歴やログイン状態は引き継ぎません。
 

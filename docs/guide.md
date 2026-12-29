@@ -182,7 +182,8 @@ aurora net --firefox
 | `SIGSYS` | Firefox 本体か子プロセスがシステム呼び出しに関係する信号で終了し、描画検査に失敗しました。専用版の再検査の結果を確認してください |
 | `NO_IMAGE` | Firefox は終了コード 0 を返しましたが、検査用の画像がありません |
 | `TIMEOUT` | 1 回の制限時間を超えました。単独の描画検査は 70 秒、2 種類を比較するときは各 38 秒です |
-| `ERROR` または `BLANK` | 検査自体に失敗したか、画像にテスト文字を確認できませんでした |
+| `ERROR` | 検査に失敗しました。`errno=38` が出た場合は、[専用版の更新手順](#再検査で-errno38-が出たとき) を確認してください |
+| `BLANK` | 画像は作成されましたが、テスト文字を確認できませんでした |
 
 両方とも `FONT` の場合、診断は Debian の DejaVu Sans と Noto Sans CJK も調べます。標準フォントが足りなければ、ログアウト後にリポジトリ内で `bash install.sh` を実行します。Debian が両方を読めた場合は [専用の起動方法](#描画検査で両方とも-font-になる場合) を試してください。
 
@@ -211,25 +212,35 @@ cd ~/termux-aurora && git pull --ff-only && bash start.sh
 | 専用版で YouTube も開く | 12 | `bash firefox.sh` |
 | 専用版の文字描画だけを調べる | コマンドで実行 | `bash firefox.sh --check` |
 
-初回はビルドに必要な `clang` 、`make` 、`gawk` が足りなければ Termux のパッケージ管理画面に進みます。追加されるパッケージと容量を確認してください。スクリプトは [Termux 公式のソース](https://github.com/termux/proot/tree/cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2) に [変更箇所が 1 つのパッチ](../compat/termux-proot.patch) を適用し、専用の PRoot を `$PREFIX/libexec/aurora-firefox-…` に作ります。Google Play 版はアプリ同梱のローダーを使います。ビルド情報が必要な場合、[公式の同じ版](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
+初回はビルドに必要な `clang` 、`make` 、`gawk` が足りなければ Termux のパッケージ管理画面に進みます。追加されるパッケージと容量を確認してください。
+
+スクリプトは [Termux 公式の PRoot 5.1.107.96](https://github.com/termux/proot/tree/a179d3e8a4e045aaa1fb8cc3284f23509d96d353) に [Firefox 用のパッチ](../compat/termux-proot.patch) を適用し、専用版を `$PREFIX/libexec/aurora-firefox-…` に作ります。標準の PRoot 5.1.107.80 と Google Play 版のアプリに同梱されたローダーは変更しません。ビルド情報が必要な場合、[公式の 5.1.107.80 用ローダー](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
 
 11 は標準の描画、12 は [YouTube 互換モード](#youtube-のタブが落ちるとき) の描画を検査します。選んだ設定が `OK` ならセーフモードで起動します。Termux に `[4/4]` が出たら Termux:X11 を開きます。11 では必要なときに Dock からブラウザを開いてください。12 は Aurora 内の Firefox で YouTube 公式サイトを開きます。`bash firefox.sh --check` は両方の設定を検査して終了します。
 
 専用の PRoot と `--no-sysvipc` は、起動前の検査とデスクトップの両方に適用されます。ログアウト後に `aurora` だけで起動すると通常版に戻ります。メニューの 10 と `aurora net --firefox` は標準の PRoot を検査するため、専用版が動いていても `FONT` と出る場合があります。
 
-以前の 12 で `EXIT` が 2 回出た場合や、`code=0 PNG=なし child-signal=31` と出て止まった場合は起動スクリプトを更新します。作業を保存してログアウトし、Termux で次のコマンドを実行します。デスクトップの再インストールは不要です。
+#### 再検査で errno=38 が出たとき
+
+メニューの 12 で `child-signal=31` の後に `errno=38` が出たら、起動スクリプトを更新してください。以前の版で `EXIT` が 2 回出た場合も同じです。作業を保存してログアウトし、Termux で次のコマンドを実行します。デスクトップの再インストールは不要です。
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
 ```
 
-`code=0` は Firefox 本体の終了コードです。子プロセスが `SIGSYS` で終了して画像を作れなかったときは、専用の起動スクリプトが [PRoot の追跡の高速化](https://github.com/termux/proot/blob/cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2/src/tracee/event.c#L99-L117) を切り、1 回だけ再検査します。すでに高速化を切っている場合は繰り返しません。再検査が通ったら、その設定で起動します。動作が遅くなる場合があります。Firefox のサンドボックスや Android の設定は変更しません。
+更新後の初回に専用版を作り直します。「専用の PRoot 5.1.107.96 で文字描画を確認します」と出れば更新済みです。`errno=38` はシステム呼び出しが未実装と報告されたことを示します。5.1.107.96 には、PRoot が処理済みの結果をこのエラーで上書きする場合の [修正](https://github.com/termux/proot/commit/6b2b7ccc9e4d06593a9e3785cd16021cf917b34f) が入っています。
 
-再び止まったら、直前の `Firefox 診断` と `Firefox 描画` を確認します。`PNG=なし` はテスト画像が作られなかった場合、`PNG=描画済み` は文字を描けたものの正常に終了しなかった場合です。`SIGNAL` は Firefox 本体、`child-signal` は子プロセスが受けた信号の番号です。検査結果に URL やブラウザの生ログは含めません。デスクトップだけ使う場合は `aurora --safe --dpi 144` で起動できます。
+`code=0` は Firefox 本体の終了コードです。子プロセスが `SIGSYS` で終了して画像を作れなかったときは、専用の起動スクリプトが [PRoot の追跡の高速化](https://github.com/termux/proot/blob/a179d3e8a4e045aaa1fb8cc3284f23509d96d353/src/tracee/event.c#L136-L139) を切り、1 回だけ再検査します。すでに高速化を切っている場合は繰り返しません。再検査が通ったら、その設定で起動します。動作が遅くなる場合があります。Firefox のサンドボックスや Android の設定は変更しません。
+
+再び止まったら、直前の `Firefox 診断` と `Firefox 描画` を確認します。`stage=launch-cwd` は Firefox 起動直前の作業フォルダー変更、`stage=image` は画像の確認、`stage=cleanup` は一時ファイルの削除で失敗したことを示します。
+
+`PNG=なし` はテスト画像が作られなかった場合、`PNG=描画済み` は文字を描けたものの正常に終了しなかった場合です。`SIGNAL` は Firefox 本体、`child-signal` は子プロセスが受けた信号の番号です。検査結果に URL やブラウザの生ログは含めません。デスクトップだけ使う場合は `aurora --safe --dpi 144` で起動できます。
 
 Firefox はファイルを開く際、別のプロセスにアクセス許可を問い合わせます。Termux 版 PRoot がこのときの信号を先に処理する [既知の問題](https://github.com/termux/proot/issues/139) があり、フォント一覧を取得できても文字を描けないことがあります。パッチは Firefox が処理する番号付きの信号をアプリ側に届けます。Firefox のサンドボックスとサイト分離の設定は変えません。
 
-[ARM64 での比較結果](https://github.com/piyonakajima/termux-aurora/actions/runs/52489540843/job/162383922773) では Firefox ESR 153.9 で標準の PRoot が `FONT` 2 回、専用版が `OK` 2 回になりました。専用版では仮想 X11 での文字描画、JavaScript、ローカルの VP9 動画再生も確認しました。Android 実機の YouTube 再生は未確認です。
+[Linux ARM64 での比較](https://github.com/piyonakajima/termux-aurora/actions/runs/52502095145/job/162426309408) では、Firefox ESR 153.9 でシステム呼び出しを一部制限し、PRoot の高速化を切って検査しました。旧専用版の 5.1.107.80 は `errno=38 stage=launch-cwd` で止まり、5.1.107.96 は同じ条件で `OK` になりました。Fold で最初に出た `child-signal=31` はこのテストでは再現していません。
+
+[仮想 X11 での検査](https://github.com/piyonakajima/termux-aurora/actions/runs/52504037271/job/162432946727) では、高速化を切って YouTube 公式トップにアクセスし、Firefox のウィンドウに「YouTube」と表示されてから 6 秒後もタイトルを確認しました。文字の描画、JavaScript と VP9 動画の再生にはローカルのテストページを使いました。検査後にウィンドウが残ったため、テスト環境でプロセスを終了しました。Fold 実機での表示と YouTube の動画再生は未確認です。
 
 ### YouTube のタブが落ちるとき
 
@@ -442,9 +453,11 @@ exit
 
 [仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。テレビ共有は操作画面からボタンを押し、対応する起動要求が届くところまでを検査します。Android 実機の画面とテレビの映像はテスト対象に含みません。
 
-[ARM64 のテスト](../tests/firefox-arm64.sh) は Linux の PRoot で YouTube 互換モードの Firefox を起動します。テスト用の URL に差し替え、端末内のページで JavaScript と VP9 の再生を確認します。Android のカーネルや Termux:X11 の動作は実機で確認する必要があります。
+[ARM64 のテスト](../tests/termux-firefox.sh) は Linux 上で Termux の PRoot をビルドし、システム呼び出しを一部制限して描画を検査します。高速化を使う場合と切った場合の両方で [仮想 X11 の Firefox](../tests/firefox-arm64.sh) も起動します。
 
-[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーからページを読み込み、通常版と互換版で短い VP9 動画を再生します。[YouTube 専用ウインドウのテスト](../tests/av.py) では起動先の URL を確認した後、テスト用に生成した動画に切り替え、映像の色と PulseAudio の仮想出力に届いた 997 Hz の音を調べます。実際の YouTube への接続や端末のスピーカー出力は検証範囲に含みません。
+通常はローカルのページを使います。使い捨ての ARM64 テストコンテナで `TEST_YOUTUBE=1` を指定した場合だけ、高速化を切った Firefox で YouTube 公式トップにアクセスし、ウィンドウのタイトルを確認します。ログインや動画の選択はしません。この結果は自動テストの合否に含めません。Android と Termux:X11 での動作は実機で確認してください。
+
+[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーからページを読み込み、通常版と互換版で短い VP9 動画を再生します。[YouTube 専用ウインドウのテスト](../tests/av.py) では起動先の URL を確認した後、テスト用に生成した動画に切り替え、映像の色と PulseAudio の仮想出力に届いた 997 Hz の音を調べます。この動画テストでは YouTube への接続や端末のスピーカー出力は検証しません。
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh
