@@ -23,7 +23,7 @@
 
 Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。右上のスイッチから「ステージ」をオンにすると、画面の左端に開いているウインドウが並びます。Galaxy Fold を閉じて縦長の画面に切り替えると、ステージが隠れて作業スペースが広がります。
 
-スクリーンショットは [Debian の仮想ディスプレイで撮影](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) しました。Android 実機での動作は検証中です。
+[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380) は Debian の仮想ディスプレイで撮影しました。Android 実機での動作は検証中です。
 
 ## インストール
 
@@ -101,9 +101,9 @@ Termux:X11 の「Preferences → Output → Display resolution mode」で `nativ
   <a href="docs/browser.png"><img src="docs/browser.png" alt="Firefox の起動画面" width="48%"></a>
 </p>
 
-通常・セーフモードともに、Dock の左から3番目のコンパスで Firefox を開きます。起動中にもう一度押すか、12秒待っても画面が出なければ軽量ブラウザの Links2 が開きます。詳しくは [ブラウザの起動](docs/guide.md#ブラウザの起動) を参照してください。
+Dock の左から3番目のコンパスは、標準で Debian の Firefox ESR を開きます。タブが落ちる場合は、セーフモードなら左上の山のアイコン、通常モードならコンパスの右クリックから「Firefox（互換）」を試せます。
 
-YouTube を Android 版 Chrome で開くには、ログアウト後に Termux で `aurora --safe --android` を実行します。左上の山のアイコンから「YouTube（Android）」を選ぶと、Android の Chrome に切り替わります。[Firefox のタブが落ちるとき](docs/guide.md#firefox-のタブが落ちるとき) も参照してください。
+Android 版 Chrome を使うには、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」から Android 版 Chrome が開きます。YouTube は左上の山のアイコンから「YouTube（Android）」を選んでください。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
 
 </details>
 

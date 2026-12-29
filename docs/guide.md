@@ -46,7 +46,7 @@ Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます�
 
 ![セーフモードのメニュー。Firefox と「画面に合わせる」を選べる](safe.png)
 
-[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) です。画面の幅によってアイコンの大きさが変わります。
+[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380) です。画面の幅によってアイコンの大きさが変わります。
 
 セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。右上のコントロールセンターと、起動中のアプリを示す Dock の点も使えます。ステージとウインドウの二分割は通常モード専用です。通常版に戻すには、左上からログアウトして `aurora` を実行します。
 
@@ -85,9 +85,11 @@ aurora --safe --hidpi
 
 ### ブラウザの起動
 
-どちらのモードでも、Dock の左から3番目のコンパスを押すと Firefox ESR が起動します。すでに開いている場合は、そのウインドウを手前に出します。
+標準では、Dock の左から3番目のコンパスを押すと Firefox ESR が起動します。すでに開いている場合は、そのウインドウを手前に出します。
 
-Firefox の画面が出る前にコンパスをもう一度押すと、軽量ブラウザの Links2 が開きます。通常モードはコンパスの右クリックから「軽量ブラウザで開く」を選べます。セーフモードでは右クリックですぐに開きます。Firefox が途中で終了した場合や、12秒たってもウインドウが見つからない場合も、Links2 を開きます。起動中の Firefox は強制終了しないため、あとから開くことがあります。
+`--android` を付けたセーフモードでは、コンパスと上部の「Chrome」から Android 版 Chrome が開きます。Debian 側の Firefox は左上の山のアイコンか検索から開けます。
+
+コンパスを押して Firefox の起動を待っている間に、もう一度押すと軽量ブラウザの Links2 が開きます。通常モードはコンパスの右クリックから「軽量ブラウザで開く」を選べます。セーフモードでは右クリックですぐに開きます。Firefox が途中で終了した場合や、12秒たってもウインドウが見つからない場合も、Links2 を開きます。起動中の Firefox は強制終了しないため、あとから開くことがあります。
 
 ![Firefox で開いた Aurora Start と検索欄](browser.png)
 
@@ -97,7 +99,13 @@ Firefox の画面が出る前にコンパスをもう一度押すと、軽量ブ
 
 「Gah. Your tab just crashed.」は Firefox のタブが異常終了したときの表示です。Aurora は [PRoot-Distro 5.10.3 の共有メモリ対策](https://github.com/termux/proot-distro/releases/tag/v5.10.3) を古い環境でも使えるよう、起動時に `MOZ_SHM_NO_SEALS=1` を設定します。タブだけが落ちた場合は Links2 へ自動で切り替わりません。Links2 は YouTube の動画再生には向きません。
 
-Android 版 Chrome が入っていれば、次の起動時に専用のメニューを追加できます。
+Aurora の画面内で試すなら「Firefox（互換）」を選びます。セーフモードでは左上の山のアイコン、通常モードではコンパスの右クリックから開けます。通常の Firefox とは別のプロファイルを使うため、履歴やログイン情報は引き継ぎません。普段のプロファイルや開いているタブはそのまま残ります。
+
+互換モードではソフトウェア描画と動画のソフトウェアデコードを使い、サイトごとのプロセス数を抑えます。初回起動時に Debian の `~/.config/aurora/firefox-compat/user.js` に設定を保存します。動画の動きが重くなる場合があります。
+
+### Android 版 Chrome で YouTube を開く
+
+Aurora の起動中でも、Termux の「New session」で `aurora youtube` を実行すると Android 版 Chrome に切り替えて YouTube を開けます。次回からデスクトップのボタンで開きたい場合は、ログアウト後に次のコマンドを使ってください。
 
 ```bash
 aurora --safe --hidpi --android
@@ -105,7 +113,7 @@ aurora --safe --hidpi --android
 
 <p align="center">
   <a href="hidpi.png"><img src="hidpi.png" width="76%" alt="高精細表示の Aurora メニューで YouTube（Android）を選択"></a><br>
-  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
+  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
 </p>
 
 Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。開かない場合は Termux の左端からスワイプし、「New session」で `aurora youtube` または `aurora chrome` を実行してください。
@@ -172,7 +180,7 @@ exit
 
 [仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。
 
-Docker がある Linux マシンでは、Debian の仮想ディスプレイで画面サイズの切り替えや 2048 × 1800 のメニュー操作をテストできます。[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーから新しいタブにページを読み込み、JavaScript で描いたピクセルの色を確認します。Android 版 Chrome の起動と YouTube の動画再生は実機で確認してください。
+Docker がある Linux マシンでは、Debian の仮想ディスプレイで画面サイズの切り替えや 2048 × 1800 のメニュー操作をテストできます。[Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーから新しいタブにページを読み込み、通常版と互換モードの両方で短い VP9 動画を再生し、JavaScript で映像のピクセルの色を確認します。Android 版 Chrome の起動と YouTube の動画再生は実機で確認してください。
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" debian:trixie bash /src/tests/debian.sh

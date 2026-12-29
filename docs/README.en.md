@@ -23,7 +23,7 @@
 
 Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
 
-The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. These screenshots come from [a virtual X11 display on Debian](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680). The full startup sequence on Galaxy hardware is still under test.
+The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
 
 ## Quick start
 
@@ -84,9 +84,11 @@ You can combine flags, for example `aurora --lite --dpi 120`. If you only see a 
 
 Both desktops follow the live X11 screen size. If only the left half fills after unfolding, click the mountain icon and select **画面に合わせる** (Fit to screen). If the X11 width is still small, check **Preferences → Output → Display resolution mode → native** in Termux:X11.
 
-The compass opens Firefox ESR in both modes. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
+By default, the compass opens Firefox ESR. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
 
-Aurora applies the [PRoot-Distro shared memory workaround](https://github.com/termux/proot-distro/releases/tag/v5.10.3) for Firefox. If a tab still crashes, try `aurora --safe --hidpi --android`. Open the mountain menu and choose **YouTube（Android）** or **Chrome（Android）**. These switch to Chrome on Android. If nothing opens, run `aurora youtube` or `aurora chrome` in a new Termux session.
+If Firefox tabs keep crashing, select **Firefox（互換）** from the mountain menu in safe mode or right-click the compass on the regular desktop. This runs Firefox with a separate profile, software video decoding and fewer processes per site. The regular profile and its tabs stay intact.
+
+To switch to Android Chrome, start Aurora with `aurora --safe --hidpi --android`. The compass and the Chrome shortcut now open Android Chrome. Choose **YouTube（Android）** in the mountain menu to go straight to YouTube. If nothing opens, run `aurora youtube` or `aurora chrome` in a new Termux session. Choose **Firefox** in the mountain menu to keep browsing in Debian.
 
 While `--android` is active, guest processes can ask Termux to open Google or YouTube. The launcher accepts only those two fixed destinations. It does not forward URLs or clipboard contents from Debian.
 
