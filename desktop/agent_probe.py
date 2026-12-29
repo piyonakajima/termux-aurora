@@ -72,6 +72,12 @@ def check_terminal(master, child, tool, seconds):
             if child.poll() is None:
                 return True, label
             break
+    output = ANSI.sub(b"", data).lower()
+    if any(msg in output for msg in (b"unable to connect", b"failed to connect",
+                                     b"econnrefused", b"enotfound", b"network error")):
+        return False, "接続できません。通信と端末の日時を確認してください。"
+    if b"permission denied" in output or b"eacces" in output:
+        return False, "アクセス権限のエラーです。aurora shell で直接起動してください。"
     code = child.poll()
     if code is not None:
         return False, f"初期画面の前に終了（{code}）"
@@ -91,8 +97,7 @@ def probe(tool, seconds=LIMIT):
         env = dict(HOME=home, PATH=path, PWD=str(work), LANG="C.UTF-8", SHELL="/bin/bash",
                    TERM="xterm-256color", COLORTERM="truecolor", TMPDIR=home,
                    CODEX_HOME=f"{home}/.codex", CLAUDE_CONFIG_DIR=f"{home}/.claude",
-                   DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
-                   HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
+                   DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
         master, slave = pty.openpty()
         child = None
         try:
