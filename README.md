@@ -1,55 +1,134 @@
-# Termux Aurora
+<p align="center">
+  <img src="docs/aurora.svg" width="100%" alt="Termux Aurora">
+</p>
 
-Android の Termux から `aurora` と打つと、Debian のデスクトップが開きます。macOS のような半透明の Dock とメニューバー、左上の赤・黄・緑のボタンを、Xfwm と GTK 3 で作りました。Android 端末の root 化は不要です。
+<p align="center">
+  <strong>Android で動く、Mac 風の Linux デスクトップ</strong>
+</p>
 
-![昼の壁紙と Dock、Thunar のホームフォルダー](docs/desktop.png)
+<p align="center">
+  <a href="https://github.com/piyonakajima/termux-aurora/actions/workflows/desktop.yml"><img src="https://github.com/piyonakajima/termux-aurora/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop checks"></a>
+  <a href="#仕組み"><img src="https://img.shields.io/badge/Debian-13-CE4469" alt="Debian 13"></a>
+  <a href="#インストール"><img src="https://img.shields.io/badge/Android-No_root-20765D" alt="Android の root 化は不要"></a>
+</p>
 
-[Debian 13 の仮想ディスプレイで撮影](https://github.com/piyonakajima/termux-aurora/actions/runs/52441755754)した画面です。[アプリ検索](docs/search.png) と [縦長の軽量モード](docs/compact.png) も確認できます。Galaxy 実機での起動は未確認です。
+<p align="center">
+  <a href="#インストール">インストール</a> &nbsp;·&nbsp;
+  <a href="#操作">操作</a> &nbsp;·&nbsp;
+  <a href="docs/guide.md">ガイド</a> &nbsp;·&nbsp;
+  <a href="docs/README.en.md">English</a>
+</p>
 
-## 最初の起動
+[![Aurora のデスクトップ。上部の日本語メニュー、左上に赤・黄・緑のボタンが並ぶ Thunar と半透明の Dock](docs/desktop.png)](docs/desktop.png)
 
-[Termux](https://github.com/termux/termux-app#installation) と [Termux:X11](https://github.com/termux/termux-x11/releases/tag/nightly) を Android に入れます。すでに Termux を使っている場合はそのまま使ってください。Termux:X11 は `termux-x11-default-release.apk` を選びます。
+Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。下の Dock から Firefox を開いたり、虫眼鏡からターミナルを探したり。ウインドウを最大化しても、Dock と上のメニューは手元に残ります。
 
-Termux を開き、次のコマンドを実行します。Debian 本体、日本語フォント、Firefox などをダウンロードするので、初回は Wi-Fi と数 GB の空き容量を用意してください。
+スクリーンショットは [Debian の仮想ディスプレイで撮影](https://github.com/piyonakajima/termux-aurora/actions/runs/52441755754) しました。Android 実機での動作は検証中です。
+
+## インストール
+
+Android に [Termux](https://github.com/termux/termux-app#installation) と [Termux:X11](https://github.com/termux/termux-x11/releases/tag/nightly) を入れます。Termux:X11 の配布ページで選ぶファイルは `termux-x11-default-release.apk` です。
+
+初回は Wi-Fi と数 GB の空き容量を用意して、**Termux** で実行してください。
 
 ```bash
-pkg update && pkg install -y git
-cd "$HOME" && git clone https://github.com/piyonakajima/termux-aurora.git
-cd "$HOME/termux-aurora" && bash install.sh && aurora
+pkg update && pkg install -y git &&
+cd "$HOME" &&
+git clone https://github.com/piyonakajima/termux-aurora.git &&
+cd termux-aurora &&
+bash install.sh && aurora
 ```
 
-2 回目からは Termux で `aurora` を実行します。画面が切り替わらなければ、Android のアプリ一覧から Termux:X11 を開きます。終了時はファイルを保存し、左上の山のマークから「ログアウト」を選んでください。
+デスクトップは **Termux:X11** に表示されます。自動で切り替わらないときは Android のアプリ一覧から開いてください。デスクトップを終了するまで、このタブは起動コマンドを実行し続けます。
 
-## Fold での操作
+> [!TIP]
+> 黒い画面に「×」のカーソルだけが出たら、[黒画面からの復旧手順](docs/guide.md#黒い画面にカーソルだけ出る) を確認してください。再インストールの前に互換描画を試せます。
 
-内側の画面では、まず Termux:X11 の解像度を横幅 1280〜1440 相当にしてみてください。画面の広さに合わせて Dock のアイコンを縮小し、上部のメニューを一部隠します。Android の開閉で X11 の画面サイズも変わる設定が必要です。外側の画面では右上のスイッチから Dock を小さくできます。
+次回からは Termux でこのコマンドを実行します。
 
-| やりたいこと | 操作 |
+```bash
+aurora
+```
+
+終了するときはファイルを保存して、左上の山のマークから「ログアウト」を選びます。
+
+## 操作
+
+<p align="center">
+  <a href="docs/search.png"><img src="docs/search.png" width="72%" alt="アプリ検索で terminal と入力した画面"></a>
+  <a href="docs/compact.png"><img src="docs/compact.png" width="23.44%" alt="横幅 420 ピクセルの軽量モード"></a>
+</p>
+
+虫眼鏡をタップして `terminal` と入力し、<kbd>Enter</kbd> を押すとターミナルが開きます。ファイルを開きたいときは `finder` でも検索できます。
+
+| | タッチ操作 | キーボード |
+| :---: | --- | --- |
+| <img src="desktop/icons/search.svg" width="30" alt="検索"> | Dock の格子でアプリを検索 | <kbd>Super</kbd> + <kbd>Space</kbd> |
+| <img src="desktop/icons/files.svg" width="30" alt="ファイル"> | 青い顔をタップしてファイルを開く | <kbd>Super</kbd> + <kbd>E</kbd> |
+| <img src="desktop/icons/terminal.svg" width="30" alt="ターミナル"> | 黒いアイコンでターミナルを開く | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
+
+Android が Super キーを受け取る場合は、<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> でも検索できます。画面キーボードは Termux:X11 で Android の「戻る」を使って呼び出します。
+
+<details>
+<summary><strong>Dock、壁紙、ウインドウの使い方</strong></summary>
+
+Dock の下に点が付いたアプリは起動中です。アイコンを右クリックすると、そのアプリのウインドウを選べます。右上のスイッチで Dock の大きさと壁紙を変更できます。
+
+上の「ファイル」「移動」などは Aurora 共通のメニューです。Thunar 独自のメニューは、ウインドウ左上の三本線から開きます。
+
+</details>
+
+<details>
+<summary><strong>Fold の内側と外側で使うには</strong></summary>
+
+内側の画面では、Termux:X11 の横幅を 1280〜1440 ピクセル程度にすると試しやすくなります。画面の開閉に追従させるには、端末に合わせて X11 の解像度が変わる設定を選んでください。
+
+横幅が狭くなると Aurora は上部のメニューを減らし、9 個の Dock アイコンが入るように縮めます。上の縦長の画像は 420 × 860 の軽量モードです。
+
+</details>
+
+## 端末に合わせる
+
+いったんログアウトして、Termux から起動し直してください。
+
+| こんなとき | 起動コマンド |
 | --- | --- |
-| アプリを探す | 虫眼鏡、Dock のカラフルな格子、または Super + Space。Ctrl + Alt + Space も使えます |
-| ウインドウを切り替える | Dock のアイコンをタップ。複数あるときは右クリックか「ウインドウ」メニュー |
-| ターミナルを開く | Dock の黒いアイコン、または Ctrl + Alt + T |
-| 壁紙を夜の配色にする | 右上のスイッチをタップし、壁紙を変更 |
-| ソフトキーボードを出す | Termux:X11 で Android の戻る操作 |
-| 軽量モードで起動する | `aurora --lite` で透明効果とアイコンの拡大をオフ |
-| 文字を大きくする | `aurora --dpi 144` で起動。指定範囲は 90〜192、標準は 110 |
+| アイコンの拡大や半透明の描画が重い | `aurora --lite` |
+| 文字を大きくしたい | `aurora --dpi 144` |
+| 黒い画面にカーソルだけ出る | `aurora --legacy --lite` |
+| 赤と青が入れ替わっている | `aurora --bgra` |
 
-ファイル管理アプリ Thunar のメニューは、ウインドウ左上の三本線から開けます。上部の「ファイル」や「移動」は Aurora 共通のメニューです。アプリ固有の操作は各ウインドウに残ります。GTK 4 や独自のタイトルバーを使うアプリでは見た目が異なります。macOS 専用アプリは動きません。
+DPI の標準は 110、指定範囲は 90〜192 です。起動できないときは `aurora doctor` で確認できます。
 
-## 何をインストールするか
+[日本語入力の設定](docs/guide.md#日本語入力) · [トラブル対処](docs/guide.md#起動で困ったら) · [バックアップと削除](docs/guide.md#バックアップと削除)
 
-[proot-distro](https://github.com/termux/proot-distro) で `debian:trixie` を `aurora` という名前で作り、Termux の `$PREFIX/bin/aurora` に起動コマンドを置きます。同名の管理外コンテナやコマンドがある場合は上書きせずに止まります。Debian 内では一般ユーザー `aurora` で起動します。時刻は日本時間です。
+## 仕組み
 
-Xfwm、xfsettingsd、Python 製のデスクトップを起動します。ファイル管理は Thunar、ブラウザは Firefox ESR、メモは Mousepad、写真は Ristretto です。Termux のホームや Android の共有ストレージは標準でマウントしません。PRoot はセキュリティ上の隔離を保証しません。信頼できるコードだけを実行してください。
+[インストーラー](install.sh) が [proot-distro](https://github.com/termux/proot-distro) で `aurora` という名前の Debian 環境を作り、Termux の `$PREFIX/bin/aurora` に起動コマンドを置きます。管理外の同名環境やコマンドを見つけたら、上書きせずに止まります。
 
-`aurora shell` で Debian の一般ユーザー、`aurora root` でパッケージ管理用のシェルを開けます。Android の root 権限は得られません。
+[Python と GTK 3 で書いたデスクトップ](desktop/shell.py) が Dock と上部メニューを描き、Xfwm がウインドウを管理します。日本語表示と日本時間を標準にして、Thunar、Firefox ESR、Mousepad、Ristretto、Xfce Terminal をインストールします。
+
+<details>
+<summary><strong>Debian のシェル、ファイル共有、互換性</strong></summary>
+
+`aurora shell` で一般ユーザーのシェル、`aurora root` で Debian のパッケージ管理用シェルを開けます。Android の root 権限は得られません。
+
+標準では Termux のホームや Android の共有ストレージをマウントしません。PRoot はセキュリティ上の隔離を保証しないため、信頼できるコードだけを実行してください。
+
+Aurora で動くのは Linux アプリです。macOS 専用アプリは動きません。GTK 4 や独自のタイトルバーを使うアプリでは、ボタンの配置や配色が異なる場合があります。
+
+</details>
 
 ## 更新
 
-デスクトップと Debian のシェルを終了し、Termux から実行します。初回のテーマ設定はプロファイルに保存し、次回以降の変更を残します。
+デスクトップと Debian のシェルを終了して、Termux で実行します。既存の Xfce 設定は残ります。
 
 ```bash
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
-詳しくは [トラブル対処とカスタマイズ](docs/guide.md) を参照してください。
+## 開発に参加する
+
+見た目を変えるなら、[Dock の並び](desktop/model.py)、[ウインドウのボタン](desktop/theme/build.py)、[壁紙](desktop/coast.svg) から触れます。[カスタマイズガイド](docs/guide.md#見た目を変える) に変更箇所と [テストの実行方法](docs/guide.md#開発用テスト) をまとめました。
+
+実機で試した結果は [Issue](https://github.com/piyonakajima/termux-aurora/issues/new) へ。端末名、Android のバージョン、Termux:X11 の解像度、起動コマンドがあると再現しやすくなります。スクリーンショットやログは個人情報を除いてから添付してください。

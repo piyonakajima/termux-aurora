@@ -1,0 +1,103 @@
+<p align="center">
+  <img src="aurora.svg" width="100%" alt="Termux Aurora">
+</p>
+
+<p align="center">
+  <strong>A macOS-inspired Debian desktop for Android. No root required.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/piyonakajima/termux-aurora/actions/workflows/desktop.yml"><img src="https://github.com/piyonakajima/termux-aurora/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop checks"></a>
+  <a href="https://github.com/termux/proot-distro"><img src="https://img.shields.io/badge/Debian-13-CE4469" alt="Debian 13"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Android-No_root-20765D" alt="Android without root"></a>
+</p>
+
+<p align="center">
+  <a href="../README.md">日本語</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#display-options">Display options</a> &nbsp;·&nbsp;
+  <a href="#contribute">Contribute</a>
+</p>
+
+![Thunar on Aurora with a translucent Dock, a Japanese menu bar and a coastal wallpaper](desktop.png)
+
+Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
+
+The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. These screenshots come from [a virtual X11 display on Debian](https://github.com/piyonakajima/termux-aurora/actions/runs/52441755754). The full startup sequence on Galaxy hardware is still under test.
+
+## Quick start
+
+Install [Termux](https://github.com/termux/termux-app#installation) and [Termux:X11](https://github.com/termux/termux-x11/releases/tag/nightly) on Android. Choose `termux-x11-default-release.apk` for the X11 app. Allow several GB of free space for Debian, Firefox ESR, fonts and the desktop tools.
+
+Run these commands in Termux.
+
+```bash
+pkg update && pkg install -y git &&
+cd "$HOME" &&
+git clone https://github.com/piyonakajima/termux-aurora.git &&
+cd termux-aurora &&
+bash install.sh && aurora
+```
+
+On subsequent launches, run `aurora`. If the screen stays in Termux, open Termux:X11 from your app drawer.
+
+To end a session, save your work and choose **ログアウト** (Log out) from the mountain icon at the top left. Closing the X11 app alone can leave Linux running.
+
+## Desktop controls
+
+<p align="center">
+  <a href="search.png"><img src="search.png" width="72%" alt="Searching for the terminal"></a>
+  <a href="compact.png"><img src="compact.png" width="23.44%" alt="Lite mode on a 420 × 860 display"></a>
+</p>
+
+| Action | Touch or keyboard |
+| --- | --- |
+| Find an app | Tap the grid in the Dock, or press <kbd>Super</kbd> + <kbd>Space</kbd> or <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> |
+| Switch windows | Tap a running app, or right-click its icon to pick a window |
+| Open a terminal | Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
+| Change the wallpaper or Dock size | Tap the switches at the top right |
+| Toggle the on-screen keyboard | Use Android's Back gesture in Termux:X11 |
+
+## Display options
+
+For a foldable's inner display, try an X11 width of 1280 to 1440 pixels. Aurora follows the X11 screen size, so choose a Termux:X11 resolution mode that resizes with the device.
+
+| Symptom | Restart from Termux with |
+| --- | --- |
+| Slow rendering | `aurora --lite` to disable transparency and Dock magnification |
+| Small text | `aurora --dpi 144` to raise the default of 110. Valid values range from 90 to 192 |
+| Black screen with a cursor | `aurora --legacy` |
+| Red and blue swapped | `aurora --bgra` |
+
+You can combine flags, for example `aurora --lite --dpi 120`. If you only see a cursor, swipe in from the left edge in Termux, tap **New session** and run `aurora doctor`. It checks whether X11 can see the menu bar and Dock. The original session stays occupied while Aurora runs. If you cannot log out through the menu, pressing Ctrl + C in that original session can end the desktop and discard unsaved work. Once the prompt returns, try `aurora --legacy --lite`.
+
+<details>
+<summary><strong>What gets installed?</strong></summary>
+
+The [installer](../install.sh) creates a dedicated [proot-distro](https://github.com/termux/proot-distro) container called `aurora` and installs the launcher at `$PREFIX/bin/aurora`. It stops if an unrelated container or executable already has that name.
+
+The Python and GTK 3 desktop uses Xfwm for window management. It includes Thunar, Firefox ESR, Mousepad, Ristretto and Xfce Terminal. App-specific menus stay in their windows. Apps with custom title bars may look different. Aurora runs Linux software and cannot run macOS apps.
+
+Use `aurora shell` for a regular Debian shell or `aurora root` to manage Debian packages. Neither gives you Android root access. The launcher leaves the Termux home folder and Android shared storage unmounted by default. PRoot offers limited isolation, so run only code you trust.
+
+</details>
+
+## Back up and update
+
+Log out and close any Debian shells first. Keep the backup private. It can contain personal files and browser data.
+
+```bash
+proot-distro backup aurora --output "$HOME/aurora-$(date +%Y%m%d-%H%M%S).tar.gz"
+```
+
+To update the desktop from Termux, pull the latest changes and rerun the installer. Existing Xfce profile settings are preserved.
+
+```bash
+cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
+```
+
+## Contribute
+
+Testing on a phone or tablet? [Open an issue](https://github.com/piyonakajima/termux-aurora/issues/new) with your device model, Android version, X11 resolution and steps to reproduce the problem. Remove personal details from logs and screenshots before sharing.
+
+To change the look, start with the [Dock layout](../desktop/model.py), [shell styles](../desktop/shell.css) or [window theme](../desktop/theme/build.py). Run `bash tests/host.sh` from the repository root on Linux to test the launcher with simulated Termux commands. The [desktop workflow](../.github/workflows/desktop.yml) also exercises the GUI in a fresh Debian container.
