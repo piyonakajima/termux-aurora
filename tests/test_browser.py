@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
-from browser import Browsers, START, compatibility_profile
+from browser import Browsers, START, LINKS_START, compatibility_profile
 
 
 class TestBrowsers(unittest.TestCase):
@@ -49,6 +49,22 @@ class TestBrowsers(unittest.TestCase):
         self.firefox.poll.return_value = 0
         self.tick()
         self.assertFalse(self.timers or self.browser.processes or self.browser.pending)
+
+    def test_lightweight_search_does_not_require_javascript(self):
+        from html.parser import HTMLParser
+        from urllib.parse import urlparse
+        self.browser.open(Browsers.LINKS)
+        self.assertEqual(self.spawn.call_args.args[0][-1], LINKS_START)
+        self.assertNotEqual(START, LINKS_START)
+        self.assertEqual(urlparse(LINKS_START).scheme, "file")
+        tags = []
+        parser = HTMLParser()
+        parser.handle_starttag = lambda tag, attrs: tags.append((tag, dict(attrs)))
+        parser.feed(Path(urlparse(LINKS_START).path).read_text())
+        self.assertEqual([(a["method"], a["action"]) for t, a in tags if t == "form"],
+                         [("get", "https://lite.duckduckgo.com/lite/")])
+        self.assertTrue(any(t == "input" and a.get("name") == "q" for t, a in tags))
+        self.assertFalse(any(t == "script" or "src" in a for t, a in tags))
 
     def test_compat_does_not_reuse_regular_profile_or_relax_sandbox(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -107,7 +123,8 @@ class TestBrowsers(unittest.TestCase):
         self.enterContext(patch("browser.CONFIG", root))
         self.screen.browser.side_effect = lambda kind, **kw: kind != Browsers.YOUTUBE
         with patch.dict("os.environ", {"PULSE_SERVER": "unix:/test/native", "PULSE_COOKIE": "/test/cookie",
-                                       "AURORA_ANDROID": "/test/pipe", "MOZ_X11_EGL": "1"}, clear=True):
+                                       "AURORA_ANDROID": "/test/pipe", "AURORA_CAST": "/test/cast",
+                                       "MOZ_X11_EGL": "1"}, clear=True):
             self.browser.open(Browsers.YOUTUBE)
             self.browser.open(Browsers.YOUTUBE)
         self.spawn.assert_called_once()
@@ -119,6 +136,8 @@ class TestBrowsers(unittest.TestCase):
         self.assertEqual(Path(cmd[cmd.index("--profile") + 1]), root / "firefox-youtube")
         self.assertNotIn("MOZ_X11_EGL", env)
         self.assertNotIn("AURORA_ANDROID", env)
+        self.assertNotIn("AURORA_CAST", env)
+        self.assertEqual(env["MOZ_SHM_NO_SEALS"], "1")
         self.assertEqual(env["PULSE_SERVER"], "unix:/test/native")
         self.assertEqual(env["PULSE_COOKIE"], "/test/cookie")
         prefs = (root / "firefox-youtube" / "user.js").read_text()

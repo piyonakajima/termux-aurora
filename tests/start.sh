@@ -65,7 +65,7 @@ from pathlib import Path
 prefix = Path(os.environ["PREFIX"])
 log = prefix / "log"
 for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
-                               ["youtube"], ["shell"], ["doctor"], ["help"])):
+                               ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"])):
     master, slave = pty.openpty()
     try:
         os.write(master, f"bad\n{choice}\n".encode())

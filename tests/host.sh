@@ -19,7 +19,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser audio dev server; do
+for topic in "" black install fold browser cast audio dev server; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -36,11 +36,16 @@ set -eu
 ready=
 audio=
 cookie=
+cast=
 args=()
 for option in "$@"; do
     if [[ $option == AURORA_READY_DIR=/tmp/.X11-unix/aurora-ready.* ]]; then
         ready=$PREFIX/tmp/${option#AURORA_READY_DIR=/tmp/}
         [[ -d $ready && ! -e $ready/ready ]]
+    elif [[ $option == AURORA_CAST=* ]]; then
+        [[ -z $cast && $option == AURORA_CAST=/tmp/.X11-unix/aurora.????????/open ]]
+        cast=$PREFIX/tmp/${option#AURORA_CAST=/tmp/}
+        [[ -p $cast && ! -L $cast && $(stat -c %a -- "$cast") == 600 ]]
     elif [[ $option == PULSE_SERVER=unix:/tmp/.X11-unix/au.????????/native ]]; then
         audio=$PREFIX/tmp/${option#PULSE_SERVER=unix:/tmp/}
     elif [[ $option == PULSE_COOKIE=/tmp/.X11-unix/au.????????/cookie ]]; then
@@ -76,25 +81,24 @@ case "$1 ${2:-}" in
                 exit "${MOCK_PROVISION:-0}"
                 ;;
             /opt/aurora/start.sh)
-                [[ -e $PREFIX/tmp/.X11-unix/X1 ]]
+                [[ -e $PREFIX/tmp/.X11-unix/X1 && -n $cast ]]
                 if [[ ${MOCK_AUDIO:-} == failed ]]; then
                     [[ -z $audio && -z $cookie ]]
                 else
                     [[ -e $audio && -s $cookie && $cookie == "${audio%/*}/cookie" ]]
                 fi
-                if [[ -n ${MOCK_ANDROID:-} ]]; then
-                    for option in "$@"; do
-                        if [[ $option == AURORA_ANDROID=* ]]; then
-                            pipe=$PREFIX/tmp/${option#AURORA_ANDROID=/tmp/}
-                            [[ -p $pipe ]]
-                            printf 'xY' >"$pipe"
-                            for ((n=0; n<120; n++)); do
-                                if grep -q 'youtube.com' "$PREFIX/log"; then exit 0; fi
-                                sleep .02
-                            done
-                        fi
-                    done
-                    exit 7
+                if [[ -n ${MOCK_BRIDGE:-} ]]; then
+                    if [[ $MOCK_BRIDGE == xY ]]; then
+                        [[ " $* " == *" AURORA_ANDROID=/tmp/${cast#"$PREFIX/tmp/"} "* ]]
+                    else
+                        [[ " $* " != *" AURORA_ANDROID="* ]]
+                    fi
+                    # Wait for the actual intent, keeping the session alive until am logs it.
+                    exec 7<>"$PREFIX/intent-ack"
+                    printf '%s' "$MOCK_BRIDGE" >"$cast"
+                    IFS= read -t 6 -r -u 7 intent
+                    [[ -n $intent ]]
+                    exit 0
                 fi
                 if [[ ${MOCK_STAY:-} == stalled ]]; then
                     # Acknowledge TERM but stay alive until explicitly released.
@@ -130,6 +134,10 @@ case "$1 ${2:-}" in
                 fi
                 exit "${MOCK_SESSION:-0}"
                 ;;
+            /opt/aurora/netcheck.py)
+                [[ $# == 9 && $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- &&
+                    $7 == /usr/bin/python3 && $8 == -I ]]
+                exit "${MOCK_NET:-0}" ;;
             /opt/aurora/doctor.sh)
                 if [[ " $* " == *' DISPLAY=:1 '* ]]; then
                     [[ -e $audio && -s $cookie && $cookie == "${audio%/*}/cookie" ]]
@@ -235,6 +243,11 @@ chmod +x "$PREFIX/bin/"{pulseaudio,pactl,dpkg-query,xprop,xwininfo}
 cat >"$PREFIX/bin/am" <<'MOCK'
 #!/usr/bin/env bash
 echo "am $*" >>"$PREFIX/log"
+if [[ -n ${MOCK_BRIDGE:-} ]]; then echo "$*" >"$PREFIX/intent-ack"; fi
+case ${MOCK_AM:-} in
+    fail) exit 1 ;;
+    error) echo 'Error: Activity not started'; exit 0 ;;
+esac
 if [[ ${!#} == com.termux.x11/com.termux.x11.MainActivity ]]; then
     touch "$PREFIX/switched"
 fi
@@ -295,6 +308,15 @@ if grep -Fq "$PREFIX" "$tmp/inactive.log"; then exit 1; fi
 logged 'pd login aurora --isolated --user root'
 logged 'pd login aurora --isolated --user aurora'
 logged 'pd login aurora --isolated --user aurora -- /bin/bash /opt/aurora/doctor.sh'
+aurora net >"$tmp/net.log"
+logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I /opt/aurora/netcheck.py'
+expect_failure aurora net https://example.com/
+for code in 1 124 137; do
+    status=0
+    MOCK_NET=$code aurora net >"$tmp/net.log" 2>&1 || status=$?
+    [[ $status == "$code" ]]
+    if (( code != 1 )); then grep -q '時間内' "$tmp/net.log"; fi
+done
 for bad in 89 193 0x60 -1 foo '90+1' '091' ''; do expect_failure aurora --dpi "$bad"; done
 expect_failure aurora --dpi
 expect_failure aurora --invalid
@@ -382,9 +404,31 @@ logged 'x11 :1 -nolisten tcp -dpi 120 -legacy-drawing'
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=120 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 [[ $(grep -c '^am start' "$PREFIX/log") == "$opens" && ! -e $socket ]]
 [[ $(grep -c '^pref ' "$PREFIX/log") == 2 ]]
+settings='-a android.settings.CAST_SETTINGS'
+home='-a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.google.android.apps.chromecast.app'
+TERMUX__USER_ID=12 aurora cast >/dev/null
+TERMUX__USER_ID=12 aurora cast home >/dev/null
+logged "am start --user 12 $settings"
+logged "am start --user 12 $home"
+expect_failure aurora cast unknown
+expect_failure aurora cast home extra
+[[ $(grep -c '^am start' "$PREFIX/log") == $((opens+2)) ]]
+MOCK_AM=fail expect_failure aurora cast
+grep -q 'Smart View' "$tmp/output"
+MOCK_AM=error expect_failure aurora cast home
+grep -q 'Google Home' "$tmp/output"
+# Separate sessions avoid the bridge rate limit. C and Y must be ignored without --android.
+mkfifo "$PREFIX/intent-ack"
+opens=$(grep -c '^am start' "$PREFIX/log")
+MOCK_BRIDGE=xCYT TERMUX__USER_ID=13 aurora --manual >/dev/null
+logged "am start --user 13 $settings"
+MOCK_BRIDGE=xYCG TERMUX__USER_ID=13 aurora --safe >/dev/null
+logged "am start --user 13 $home"
+[[ $(grep -c '^am start' "$PREFIX/log") == $((opens+2)) ]]
+if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
 expect_failure aurora --android
 expect_failure aurora chrome https://example.com
-MOCK_ANDROID=1 TERMUX__USER_ID=12 aurora --safe --android --hidpi >"$tmp/hd.log"
+MOCK_BRIDGE=xY TERMUX__USER_ID=12 aurora --safe --android --hidpi >"$tmp/hd.log"
 grep -q 'native / nearest' "$tmp/hd.log"
 if grep -q 'private' "$tmp/hd.log"; then exit 1; fi
 logged 'pref displayResolutionMode:native displayFilteringMode:nearest'

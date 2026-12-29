@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <path id="tile" d="M64 4C90 4 103 4 112 13S124 34 124 64 121 106 112 115 90 124 64 124 25 124 16 115 4 94 4 64 7 22 16 13 38 4 64 4Z"/>
+    <linearGradient id="sky" x1=".1" y1="0" x2=".85" y2="1">
+      <stop stop-color="#47e1d3"/><stop offset=".47" stop-color="#1798ef"/><stop offset="1" stop-color="#3945c8"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".5" y2="1">
+      <stop stop-color="#efffff" stop-opacity=".5"/><stop offset="1" stop-color="#efffff" stop-opacity=".06"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" y="2" fill="#151c2f" opacity=".22"/>
+  <use xlink:href="#tile" fill="url(#sky)"/>
+  <path d="M37 42H91V79H73Q64 55 37 51Z" fill="url(#glass)"/>
+  <g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 46V38Q24 30 32 30H96Q104 30 104 38V83Q104 91 96 91H77"/>
+    <path d="M24 61A36 36 0 0 1 60 97M24 78A19 19 0 0 1 43 97"/>
+  </g>
+  <circle cx="25" cy="96" r="5" fill="white"/>
+</svg>

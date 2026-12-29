@@ -79,6 +79,7 @@ class Menu:
             ("dev", "AI 開発", launch("dev")),
             ("settings", "画面に合わせる", desktop.fit_screen),
             ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
+            ("cast", "テレビに映す…", launch("cast")),
             (None, "ログアウト…", desktop.logout),
         ]
         if controls:
@@ -86,9 +87,10 @@ class Menu:
                 ("settings", "画面に合わせる", desktop.fit_screen),
                 ("photos", "夜の壁紙", desktop.toggle),
                 ("search", "小さい Dock", partial(desktop.toggle, "compact")),
+                ("cast", "テレビに映す…", launch("cast")),
             ]
         elif getattr(desktop, "android_available", False):
-            actions[-1:-1] = [
+            actions[-2:-2] = [
                 ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
                 ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
             ]
@@ -103,6 +105,10 @@ class Menu:
             header = min(round(85 * scale), max(45, available // 3))
         else:
             header = round(54 * scale) if available >= 330 * scale else 11
+        # Reclaim divider gaps before scrolling, e.g. on a 320px-high display.
+        if header + 22 * len(actions) + inset > available:
+            separators.clear()
+            inset = 13
         # A keyboard can leave less space than even the smallest readable
         # rows. Allow scrolling instead of clipping the last actions.
         row = self.row = max(22, min(round((56 if controls else 44) * scale),
@@ -160,7 +166,7 @@ class Menu:
                 c.create_arc(icon_x-r, center-r, icon_x+r, center+r, start=125, extent=290,
                              style="arc", width=2, outline="white")
                 c.create_line(icon_x, center-r-1, icon_x, center, width=2, fill="white")
-            if controls and i:
+            if controls and i in (1, 2):
                 self.switch(width - round(26 * scale), center, min(round(11 * scale), (row - 3) // 2),
                             desktop.night if i == 1 else desktop.compact)
             label = c.create_text(label_x, center, text=title, anchor="w", fill=INK,

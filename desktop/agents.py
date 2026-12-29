@@ -26,6 +26,7 @@ def project_env(project):
     # after the tools. Never search the working directory for commands.
     env = os.environ.copy()
     env.pop("AURORA_ANDROID", None)
+    env.pop("AURORA_CAST", None)
     env.pop("AURORA_READY_DIR", None)
     env.setdefault("BROWSER", "/usr/bin/firefox-esr")
     paths = [str(Path.home() / ".local/bin"), "/usr/local/bin", "/usr/bin", "/bin"]

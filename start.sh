@@ -15,7 +15,8 @@ Aurora
   1 通常起動       2 セーフ（144 DPI）
   3 開発環境       4 YouTube（内蔵）
   5 Debian シェル  6 診断
-  7 困ったとき     0 終了
+  7 困ったとき     8 テレビに映す
+  9 ネット接続検査  0 終了
 MENU
     while true; do
         read -r -p '番号を選んでください > ' choice || exit 0
@@ -27,8 +28,10 @@ MENU
             5) set -- shell; break ;;
             6) set -- doctor; break ;;
             7) set -- help; break ;;
+            8) set -- cast; break ;;
+            9) set -- net; break ;;
             0) exit 0 ;;
-            *) echo '0 から 7 までの数字を入力してください。' ;;
+            *) echo '0 から 9 までの数字を入力してください。' ;;
         esac
     done
 fi
@@ -38,7 +41,7 @@ fi
 checkout_guide() {
     printf '次のコマンドはリポジトリのフォルダーで実行してください。\n  cd %q\n' "$src"
     bash "$source_launcher" "$@" 2>&1 |
-        sed -E 's/aurora (help|doctor|--|dev|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
+        sed -E 's/aurora (help|doctor|cast|net|--|dev|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
 }
 case ${1:-} in
     help|-h|--help) checkout_guide "$@"; exit ;;

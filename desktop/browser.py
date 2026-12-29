@@ -8,6 +8,7 @@ from layout import profile
 from model import BASE, CONFIG, dock_metrics
 
 START = (BASE / "start.html").as_uri()
+LINKS_START = (BASE / "links.html").as_uri()
 YOUTUBE_HOME = "https://www.youtube.com/"
 CJK = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 CJK_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
@@ -157,13 +158,14 @@ class Browsers:
         env = os.environ.copy()
         # Browser subprocesses do not need the shell's Android opener path.
         env.pop("AURORA_ANDROID", None)
+        env.pop("AURORA_CAST", None)
         if kind == self.LINKS:
             # Links' built-in bitmap fonts lack Japanese glyphs. Use the
             # Japanese face (index 0) of Debian's Noto CJK collections.
             args = ["links2", "-g", "-driver", "x", "-mode", f"{width}x{height}",
                     "-font", CJK, "-font-bold", CJK_BOLD,
                     "-font-monospaced", CJK, "-font-monospaced-bold", CJK_BOLD,
-                    "-html-user-font-size", str(round(18 * scale)), START]
+                    "-html-user-font-size", str(round(18 * scale)), LINKS_START]
             d.notice("軽量ブラウザを開きます")
         else:
             # Firefox treats any nonempty MOZ_X11_EGL (including "0") as
@@ -171,7 +173,7 @@ class Browsers:
             for key in ("MOZ_FAKE_NO_SANDBOX", "MOZ_DISABLE_CONTENT_SANDBOX", "MOZ_X11_EGL"):
                 env.pop(key, None)
             env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
-                       GDK_BACKEND="x11", GIO_USE_VFS="local")
+                       GDK_BACKEND="x11", GIO_USE_VFS="local", MOZ_SHM_NO_SEALS="1")
             video = kind == self.YOUTUBE
             args = ["firefox-esr", "--width", str(width), "--height", str(height),
                     "--new-window", YOUTUBE_HOME if video else START]

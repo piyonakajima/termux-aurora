@@ -14,6 +14,8 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [-
   --android  セーフモードでコンパスと「ブラウザ」から Android 版 Chrome を開く
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
+aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
+aurora net      Debian から YouTube と Wikipedia への接続を検査
 aurora chrome   Android 版 Chrome で Google を開く
 aurora youtube  セーフモードで Aurora を起動して内部の専用ウインドウで YouTube を開く
 aurora youtube-android  Android 版 Chrome で YouTube を開く
@@ -39,6 +41,7 @@ troubleshoot() {
   aurora help install    コマンドがない、更新できない
   aurora help black      黒い画面、起動が止まる
   aurora help fold       画面が半分、文字が小さい
+  aurora help cast       テレビに画面全体を映す、共有を止める
   aurora help browser    Firefox が落ちる、YouTube が開かない
   aurora help audio      音が出ない
   aurora help dev        AI ツール、tmux、ログイン
@@ -72,7 +75,22 @@ TEXT
 文字が小さければ次回は aurora --safe --dpi 144 を試してください。
 TEXT
             ;;
+        cast) cat <<'TEXT'
+テレビと同じ Wi-Fi に接続し、通知や見せたくない画面を閉じます。
+  aurora cast
+Galaxy では画面右上から下へスワイプ → Smart View → 自分のテレビ → 開始。
+開かない場合は Android の設定 → 接続デバイス → Smart View を使います。
+  aurora cast home
+Google Home でテレビのタイルを長押し → 画面をキャスト。
+共有範囲を聞かれたら「画面全体」を選び、Termux:X11 に戻ります。
+終了は Smart View → 接続を解除、または Google Home → ミラーリングを停止。
+Aurora を終了しても Android で共有が続く場合があります。
+TEXT
+            ;;
         browser) cat <<'TEXT'
+「Gah. Your tab just crashed.」はタブが異常終了した表示です。Termux の別タブで aurora net を試します。
+軽量ブラウザで Google に更新を求められたら、G キーで https://lite.duckduckgo.com/lite/ を開きます。
+軽量版の検索欄は DuckDuckGo Lite 用です。JavaScript や YouTube 動画には対応しません。
 タブが落ちたら「Firefox（互換）」を選びます。セーフモードでは左上の山、通常モードではコンパスの右クリックで開けます。
 YouTube は Dock の赤い再生ボタンです。ログアウト後に aurora youtube でも起動できます。
 動画が重ければ画質を 360p に下げてください。音の確認は aurora help audio です。
@@ -150,7 +168,15 @@ case ${1:-} in
             shift "$#"
         fi
         ;;
-    shell|root|doctor|chrome|youtube|youtube-android)
+    cast)
+        mode=cast
+        shift
+        if (( $# )); then
+            [[ $# == 1 && $1 == home ]] || die '使い方  aurora cast または aurora cast home'
+            mode=cast-home
+            shift
+        fi ;;
+    shell|root|doctor|net|chrome|youtube|youtube-android)
         mode=$1
         shift
         (( $# == 0 )) || die 'サブコマンドに引数は付けられません。'
@@ -192,8 +218,24 @@ fi
 (( ! safe )) || guest_options+=(AURORA_SAFE=1)
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
-# Only these two host-defined destinations can be opened. Never interpret
-# guest bytes as a command, package name, URL or intent parameter.
+# Each request maps to one fixed Android intent. Never interpret guest data
+# as a URL, package, device name or command. Only Android can start mirroring.
+cast_settings() {
+    local user_id=${TERMUX__USER_ID:-0} output
+    local -a intent
+    [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
+    case $1 in
+        T|cast) intent=(-a android.settings.CAST_SETTINGS) ;;
+        G|cast-home) intent=(-a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.google.android.apps.chromecast.app) ;;
+        *) return 2 ;;
+    esac
+    # Some am versions print errors but still exit successfully.
+    if ! output=$(timeout -k 1s 8s am start --user "$user_id" "${intent[@]}" 2>&1) ||
+       [[ $output == *'Error:'* || $output == *'Exception'* || $output == *'Permission Denial'* ]]; then
+        echo '設定を開けません。端末の Smart View か Google Home を直接開いてください。' >&2
+        return 1
+    fi
+}
 android_browser() {
     local url user_id=${TERMUX__USER_ID:-0}
     [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
@@ -208,6 +250,10 @@ android_browser() {
     fi
 }
 case $mode in
+    cast|cast-home)
+        troubleshoot cast
+        cast_settings "$mode"
+        exit ;;
     chrome|youtube-android) android_browser "$mode"; exit ;;
 esac
 for cmd in proot-distro flock; do
@@ -247,6 +293,15 @@ case $mode in
         case $status in
             135|139|255)
                 echo "Debian の実行が終了しました（$status）。aurora shell でも起動しない場合は Termux で pkg update && pkg install proot proot-distro を試してください。" >&2 ;;
+        esac
+        exit "$status" ;;
+    net)
+        dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro 2>/dev/null || :
+        printf 'Debian から YouTube と Wikipedia に接続します。\n'
+        status=0
+        timeout -k 2s 28s "${login[@]}" -- /usr/bin/python3 -I /opt/aurora/netcheck.py 9>&- || status=$?
+        case $status in
+            124|137) echo '接続検査が時間内に終わりませんでした。回線を確認し、aurora net を再試行してください。' >&2 ;;
         esac
         exit "$status" ;;
     shell) "${login[@]}" 9>&-; exit 0 ;;
@@ -469,28 +524,33 @@ if start_audio; then
 else
     printf '音声出力を開始できません。音なしで起動します。Termux で aurora doctor を実行してください。\n' >&2
 fi
-if (( android )); then
-    # Shared X11 is already mounted by proot-distro. No host home/storage bind.
-    if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
-        mkfifo -m 600 "$bridge_dir/open"; then
-        (
-            last=-3
-            while IFS= read -r -N 1 key; do
-                case $key in
-                    C|Y)
-                        if (( SECONDS - last >= 2 )); then
-                            last=$SECONDS
-                            android_browser "$key" </dev/null || :
-                        fi
-                        ;;
-                esac
-            done
-        ) <>"$bridge_dir/open" 8>&- 9>&- &
-        bridge_pid=$!
+# Use the existing X11 mount, without sharing storage or opening TCP.
+# The default bridge can open only the settings picker and Google Home.
+if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
+    mkfifo -m 600 "$bridge_dir/open"; then
+    (
+        last=-3
+        while IFS= read -r -N 1 key; do
+            case $key in
+                C|Y) (( android )) || continue ;;
+                T|G) ;;
+                *) continue ;;
+            esac
+            (( SECONDS - last >= 2 )) || continue
+            last=$SECONDS
+            case $key in
+                C|Y) android_browser "$key" </dev/null || : ;;
+                T|G) cast_settings "$key" </dev/null || : ;;
+            esac
+        done
+    ) <>"$bridge_dir/open" 8>&- 9>&- &
+    bridge_pid=$!
+    guest_options+=("AURORA_CAST=/tmp/.X11-unix/${bridge_dir##*/}/open")
+    if (( android )); then
         guest_options+=("AURORA_ANDROID=/tmp/.X11-unix/${bridge_dir##*/}/open")
-    else
-        printf 'Android 連携を開始できません。Termux で aurora youtube-android を使えます。\n' >&2
     fi
+else
+    echo 'Android 連携を開始できません。テレビへの共有は Termux の別タブで aurora cast を使えます。' >&2
 fi
 printf 'デスクトップの使用中はこのタブにプロンプトが戻りません。\n'
 if (( ! manual )) && ready_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora-ready.XXXXXXXX"); then

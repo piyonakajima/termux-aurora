@@ -8,6 +8,9 @@ if [[ ${1:-} == small ]]; then
     geometry=420x860
 elif [[ ${1:-} == safe ]]; then
     export DISPLAY=:93 AURORA_SAFE=1
+    export AURORA_CAST="$HOME/test-cast"
+    mkfifo "$AURORA_CAST"
+    exec 6<>"$AURORA_CAST"
     geometry=1280x800
 elif [[ ${1:-} == dev ]]; then
     export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1
@@ -278,6 +281,17 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     wait_window '^Aurora Control Center$'
     sleep .4
     scrot -o .screens/safe-controls.png
+    xdotool key End Return
+    cast_win=$(wait_window '^Aurora Cast$')
+    xdotool windowactivate --sync "$cast_win"
+    sleep .5
+    scrot -o .screens/cast.png
+    xdotool key Return
+    IFS= read -r -t 4 -N 1 -u 6 msg
+    [[ $msg == T ]]
+    xdotool key Tab Return
+    IFS= read -r -t 4 -N 1 -u 6 msg
+    [[ $msg == G ]]
     xdotool key Escape
     sleep .25
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')"
@@ -324,7 +338,7 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 120 286 click 1
     sleep 2
     xwininfo -root -tree | grep -iE 'links|firefox'
-    wait_window 'Links .*Aurora Start'
+    wait_window 'Links .*Aurora Start Lite'
     scrot -o .screens/links.png
     python3 /src/tests/page.py links
     dock_click 3

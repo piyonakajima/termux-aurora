@@ -40,7 +40,7 @@ for item in SEARCH_APPS:
     tile(item.icon, 48)
 for style in ("shell.css", share / "themes/Aurora/gtk-3.0/gtk.css"):
     Gtk.CssProvider().load_from_data(b"\n".join(line for line in Path(style).read_bytes().splitlines() if not line.startswith(b"@import")))
-for path in ("start.html", share / "themes/Aurora/openbox-3/themerc",
+for path in ("start.html", "links.html", "cast.py", "netcheck.py", share / "themes/Aurora/openbox-3/themerc",
              share / "themes/Aurora/xfwm4/themerc", share / "icons/Aurora/index.theme"):
     if not Path(path).is_file():
         raise SystemExit(f"{path} が見つかりません。")

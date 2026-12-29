@@ -479,6 +479,7 @@ class Desktop:
                 ("設定…", partial(self.launch, BY_ICON["settings"])),
                 ("アプリを検索…", self.picker.toggle),
                 ("画面に合わせる", self.fit_screen),
+                ("テレビに映す…", partial(self.launch, BY_ICON["cast"])),
                 ("YouTube", partial(self.launch, BY_ICON["youtube"])),
                 ("AI 開発", partial(self.launch, BY_ICON["dev"])),
                 ("タスクマネージャー…", partial(spawn, "xfce4-taskmanager")),
@@ -498,6 +499,7 @@ class Desktop:
     def options(self):
         return [("コントロールセンター", self.controls.toggle),
                 ("画面に合わせる", self.fit_screen),
+                ("テレビに映す…", partial(self.launch, BY_ICON["cast"])),
                 ("ステージを隠す" if self.staging else "ステージを表示", partial(self.switch, "staging")),
                 (f"壁紙を「{WALLS[int(not self.night)]}」に変更", partial(self.switch, "night")),
                 ("Dock を大きく" if self.compact else "Dock を小さく", partial(self.switch, "compact")),

@@ -60,7 +60,7 @@ for folder in icons theme folders; do
     find "$folder" -maxdepth 1 -type f \( -name '*.py' -o -name '*.svg' -o -name '*.css' \) \
         -exec install -m 644 -t "$next/$folder" {} +
 done
-install -m 644 -t "$next" ./*.py ./*.css ./*.svg openbox.xml start.html
+install -m 644 -t "$next" ./*.py ./*.css ./*.svg openbox.xml start.html links.html
 install -m 755 -t "$next" start.sh session.sh doctor.sh dev.sh dev-deps.sh
 cd "$next"
 python3 theme/build.py "$stage/share/themes/Aurora"
