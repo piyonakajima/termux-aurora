@@ -2,9 +2,9 @@
 
 Android の Termux から `aurora` と打つと、Debian のデスクトップが開きます。macOS のような半透明の Dock とメニューバー、左上の赤・黄・緑のボタンを、Xfwm と GTK 3 で作りました。Android 端末の root 化は不要です。
 
-![昼の壁紙と Dock、Thunar のホームフォルダー](docs/preview.svg)
+![昼の壁紙と Dock、Thunar のホームフォルダー](docs/desktop.png)
 
-*同梱した壁紙とアイコンを使った完成イメージです。Galaxy 実機のスクリーンショットではありません。初版は実機検証前です。*
+[Debian 13 の仮想ディスプレイで撮影](https://github.com/piyonakajima/termux-aurora/actions/runs/52441755754)した画面です。[アプリ検索](docs/search.png) と [縦長の軽量モード](docs/compact.png) も確認できます。Galaxy 実機での起動は未確認です。
 
 ## 最初の起動
 
@@ -34,7 +34,7 @@ cd "$HOME/termux-aurora" && bash install.sh && aurora
 | 軽量モードで起動する | `aurora --lite` で透明効果とアイコンの拡大をオフ |
 | 文字を大きくする | `aurora --dpi 144` で起動。指定範囲は 90〜192、標準は 110 |
 
-上部の「ファイル」や「移動」は Aurora 共通のメニューです。アプリ固有の操作は各ウインドウに残ります。GTK 4 や独自のタイトルバーを使うアプリでは見た目が異なります。macOS 専用アプリは動きません。
+ファイル管理アプリ Thunar のメニューは、ウインドウ左上の三本線から開けます。上部の「ファイル」や「移動」は Aurora 共通のメニューです。アプリ固有の操作は各ウインドウに残ります。GTK 4 や独自のタイトルバーを使うアプリでは見た目が異なります。macOS 専用アプリは動きません。
 
 ## 何をインストールするか
 

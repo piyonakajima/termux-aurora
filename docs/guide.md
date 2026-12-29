@@ -54,7 +54,7 @@ exit
 
 ## 開発用テスト
 
-`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は README のイメージを生成します。
+`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
 
 Docker がある Linux マシンでは、使い捨ての Debian でパッケージの導入から仮想 X サーバー上の起動と操作までテストできます。Android 上の PRoot や端末の描画ドライバーのテストは別に必要です。
 
