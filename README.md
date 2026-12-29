@@ -150,6 +150,8 @@ Dock の左から3番目のコンパスは、標準で Debian の Firefox ESR �
 
 YouTube はコンパスの右隣の赤い再生ボタンから開きます。普段の Firefox とは別のウインドウと設定で、YouTube 公式サイトを表示します。Termux から直接起動するには、Aurora を終了して `aurora youtube` を実行し、`[4/4]` が出たら Termux:X11 を開いてください。旧版からの [更新](#更新) には音声出力用のパッケージの追加も含まれます。
 
+`aurora net` で YouTube が `HTTP 200` でもタブが落ちる場合は、ログアウト後に [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を `aurora youtube --compat` で起動してください。以前の履歴やログイン状態は引き継ぎません。
+
 Android 版 Chrome を使う場合は、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」が Android 版 Chrome を開くようになります。赤い再生ボタンは引き続き Aurora 内で開きます。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
 
 </details>

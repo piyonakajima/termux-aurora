@@ -111,13 +111,15 @@ Links2 で Google に「ブラウザを更新してください」と表示さ�
 
 ### Firefox のタブが落ちるとき
 
-Termux の別タブで `aurora net` を実行します。Debian から YouTube と Wikipedia に直接接続し、DNS と HTTPS の結果、Firefox ESR のバージョン、共有メモリの書き込み権限を表示します。ブラウザの履歴や Cookie は使いません。
+Termux の別タブで `aurora net` を実行します。Debian から YouTube と Wikipedia に直接接続し、DNS と HTTPS の結果、Firefox ESR のバージョン、共有メモリの書き込み権限を表示します。ブラウザの履歴や Cookie は使いません。検査用の HEAD リクエストには [Wikimedia の方針](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy) に合わせて Aurora の検査ツール名と公開リポジトリの URL を付けます。
 
 | 表示 | 分かること |
 | --- | --- |
 | 両方とも `OK` | 両サイトから成功または転送の応答があります。転送先の表示や動画再生は検査していません |
-| HTTP 403 / 429 | サイトに到達しています。検査用のリクエストをサイト側が拒否または制限しました |
+| 応答あり HTTP 403 / 429 | サイトに到達しています。検査用のリクエストをサイト側が拒否または制限しました。ブラウザでの表示結果は異なる場合があります |
 | DNS エラー、証明書エラー | Android でも同じページを開き、端末の日時や回線を確認します |
+
+YouTube が `HTTP 200` 、Wikipedia が `HTTP 403` の組み合わせでも、両サイトへの HTTPS 接続には成功しています。YouTube でタブが落ちる場合は [専用の互換モード](#youtube-のタブが落ちるとき) を試してください。
 
 「Gah. Your tab just crashed.」と出ても、Firefox のウインドウが残っていれば Aurora は別のブラウザを自動で開きません。記事を読む場合はセーフモードの左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。通常モードではコンパスを右クリックして「軽量ブラウザで開く」を選んでください。Firefox のタブを閉じる必要はありません。
 
@@ -153,6 +155,20 @@ aurora youtube
 動画を再生しながら Termux の別タブで `aurora doctor` を実行すると、現在の画面サイズ、ウインドウマネージャー、音声ドライバー、再生中か待機中かを確認できます。「再生中」でも実際のスピーカー音量までは分かりません。
 
 音が出ない場合は Android のメディア音量とプレーヤーのミュートを確認してください。Aurora の Dock からターミナルを開いて `pactl list short sinks` を実行すると、接続できていれば `aurora` という出力先が表示されます。接続できなければ Termux 側の起動ログを確認してください。
+
+### YouTube のタブが落ちるとき
+
+作業を保存して Aurora からログアウトし、Termux で実行します。
+
+```bash
+aurora youtube --compat
+```
+
+`[4/4]` が出たら Termux:X11 を開き、ログインせずに短い動画で試します。履歴やログイン状態は専用の `~/.config/aurora/firefox-youtube-compat` に保存します。前のウインドウに戻すには、一度ログアウトして `aurora youtube` で起動します。
+
+このモードでは [Firefox ESR 153 のトラブルシューティング時の設定](https://github.com/mozilla-firefox/firefox/blob/esr153/js/xpconnect/src/XPCJSContext.cpp#L863-L922) を参考に、JavaScript を高速化する一部の処理と、JavaScript エンジン内部での共有メモリの利用を抑えます。サンドボックスやサイト分離の設定は変えません。ページの表示や動画の操作が遅くなることがあります。
+
+再び落ちたら、起動した Termux に戻って「Firefox 診断」で始まる行を確認します。`SHM` は共有メモリ、`IPC` はプロセス間通信、`SECCOMP` はシステム呼び出しの拒否、`SIGNAL` はプロセスの終了信号です。Firefox が該当するメッセージを出さない場合は起動時の案内だけが残ります。問い合わせには診断行と再生前後のどちらで落ちたかだけを添えてください。
 
 ### Android 版 Chrome で YouTube を開く
 
@@ -344,6 +360,8 @@ exit
 [更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。
 
 [仮想画面の操作テスト](../tests/x11.sh) では、1440 × 960 から 420 × 860 への切り替え、セーフモードの再配置、Firefox と Links2 の起動を確認します。高解像度のテストは 2208 × 1768 と 1080 × 2400 を往復します。いずれもテスト用の画面サイズです。テレビ共有は操作画面からボタンを押し、対応する起動要求が届くところまでを検査します。Android 実機の画面とテレビの映像はテスト対象に含みません。
+
+[ARM64 のテスト](../tests/firefox-arm64.sh) は Linux の PRoot で YouTube 互換モードの Firefox を起動します。テスト用の URL に差し替え、端末内のページで JavaScript と VP9 の再生を確認します。Android のカーネルや Termux:X11 の動作は実機で確認する必要があります。
 
 [Firefox のテスト](../tests/page.py) はローカルの HTTP サーバーからページを読み込み、通常版と互換版で短い VP9 動画を再生します。[YouTube 専用ウインドウのテスト](../tests/av.py) では起動先の URL を確認した後、テスト用に生成した動画に切り替え、映像の色と PulseAudio の仮想出力に届いた 997 Hz の音を調べます。実際の YouTube への接続や端末のスピーカー出力は検証範囲に含みません。
 

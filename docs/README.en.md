@@ -114,7 +114,7 @@ Both desktops follow the live X11 screen size. If only the left half fills after
 
 By default, the compass opens Firefox ESR. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Firefox's local start page searches Google. Links2 uses [DuckDuckGo Lite](https://lite.duckduckgo.com/lite/), which works without JavaScript. If Google asks you to update Links2, press G and enter `https://lite.duckduckgo.com/lite/`. Links2 cannot play YouTube videos.
 
-Run `aurora net` in another Termux session to check DNS and HTTPS from Debian. It requests only the response headers from YouTube and Wikipedia without using browser cookies or following redirects. A 403 or 429 indicates that the site responded but declined the check. Even a successful response does not test rendering or video playback.
+Run `aurora net` in another Termux session to check DNS and HTTPS from Debian. It requests only the response headers from YouTube and Wikipedia without using browser cookies or following redirects. The check identifies itself with a fixed User-Agent and the public project URL. A 403 or 429 indicates that the site responded but declined the check. Even a successful response does not test rendering or video playback.
 
 If a tab crashes, open **軽量ブラウザ（Links2）** from the mountain menu in safe mode to read articles without closing Firefox. Select **ウィキペディア** on the start page for Wikipedia, or press G to enter a URL. Aurora does not transfer the contents of the crashed tab.
 
@@ -125,6 +125,8 @@ For sites that need JavaScript, select **Firefox（互換）** from the same men
 Tap the red play button next to the compass. It opens the official YouTube site in a separate Firefox ESR window on the same X11 desktop. Tap again to return to that window. Its profile in `~/.config/aurora/firefox-youtube` has its own sign-in and history.
 
 To launch straight from Termux, run `aurora youtube` with Aurora stopped. This starts safe mode at 144 DPI. Switch to Termux:X11 after `[4/4]`. Update older installations with `git pull --ff-only && bash install.sh` first. Older versions of the command opened Chrome.
+
+If YouTube responds with HTTP 200 but its tab crashes, log out and try `aurora youtube --compat`. This uses a separate Firefox profile in `~/.config/aurora/firefox-youtube-compat` and reduces JavaScript optimizations and shared memory use without changing the sandbox or site isolation settings. Pages may load more slowly. Test a short video while signed out. If a tab still crashes, share only the lines starting with `Firefox 診断` in Termux. Run `aurora youtube` after logout to return to your original profile.
 
 The installer adds audio and video codecs and Termux PulseAudio. Playback uses a session-specific Unix socket and an Android output module. Run `pactl list short sinks` in Aurora's terminal to check for the `aurora` output. Automated tests use a generated VP9/Opus video and a virtual audio sink. They do not test the live site or phone speakers.
 
