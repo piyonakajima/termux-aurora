@@ -179,7 +179,8 @@ aurora net --firefox
 | 標準で `FONT` 、共有なしで `OK` | [YouTube の互換モード](#youtube-のタブが落ちるとき) でフォント一覧の共有を止めて試します |
 | 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。次の行で Debian が欧文と日本語のフォントを読めたか確認します |
 | `EXIT` | Firefox が異常終了しました。直前の「Firefox 診断」で終了コードか信号番号とテスト画像の有無を確認します |
-| `SIGSYS` | Firefox 本体か子プロセスがシステム呼び出しに関係する信号で終了し、描画検査に失敗しました。専用版の再検査の結果を確認してください |
+| `SIGSYS` | Firefox 本体か子プロセスがシステム呼び出しに関係する信号で終了し、描画検査に失敗しました。[専用版の対処手順](#child-signal31-が出たとき) を確認してください |
+| `TIMEOUT_SIGSYS` | 子プロセスの `SIGSYS` が記録され、描画の確認も時間切れになりました |
 | `NO_IMAGE` | Firefox は終了コード 0 を返しましたが、検査用の画像がありません |
 | `TIMEOUT` | 1 回の制限時間を超えました。単独の描画検査は 70 秒、2 種類を比較するときは各 38 秒です |
 | `ERROR` | 検査に失敗しました。`errno=38` が出た場合は、[専用版の更新手順](#再検査で-errno38-が出たとき) を確認してください |
@@ -214,7 +215,7 @@ cd ~/termux-aurora && git pull --ff-only && bash start.sh
 
 初回はビルドに必要な `clang` 、`make` 、`gawk` が足りなければ Termux のパッケージ管理画面に進みます。追加されるパッケージと容量を確認してください。
 
-スクリプトは [Termux 公式の PRoot 5.1.107.96](https://github.com/termux/proot/tree/a179d3e8a4e045aaa1fb8cc3284f23509d96d353) に [Firefox 用のパッチ](../compat/termux-proot.patch) を適用し、専用版を `$PREFIX/libexec/aurora-firefox-…` に作ります。標準の PRoot 5.1.107.80 と Google Play 版のアプリに同梱されたローダーは変更しません。ビルド情報が必要な場合、[公式の 5.1.107.80 用ローダー](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
+スクリプトは [Termux 公式の PRoot 5.1.107.96](https://github.com/termux/proot/tree/a179d3e8a4e045aaa1fb8cc3284f23509d96d353) に [Firefox のシグナル処理](../compat/termux-proot.patch) と [スレッド作成時の修正](../compat/thread-registration.patch) を適用し、専用版を `$PREFIX/libexec/aurora-firefox-…` に作ります。標準の PRoot 5.1.107.80 と Google Play 版のアプリに同梱されたローダーは変更しません。ビルド情報が必要な場合、[公式の 5.1.107.80 用ローダー](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
 
 11 は標準の描画、12 は [YouTube 互換モード](#youtube-のタブが落ちるとき) の描画を検査します。選んだ設定が `OK` ならセーフモードで起動します。Termux に `[4/4]` が出たら Termux:X11 を開きます。11 では必要なときに Dock からブラウザを開いてください。12 は Aurora 内の Firefox で YouTube 公式サイトを開きます。`bash firefox.sh --check` は両方の設定を検査して終了します。
 
@@ -222,15 +223,23 @@ cd ~/termux-aurora && git pull --ff-only && bash start.sh
 
 #### 再検査で errno=38 が出たとき
 
-メニューの 12 で `child-signal=31` の後に `errno=38` が出たら、起動スクリプトを更新してください。以前の版で `EXIT` が 2 回出た場合も同じです。作業を保存してログアウトし、Termux で次のコマンドを実行します。デスクトップの再インストールは不要です。
+メニューの 12 で `child-signal=31` 、`TIMEOUT` と `child-signal=31` の組み合わせ、または `errno=38` が出たら、起動スクリプトを更新してください。以前の版で `EXIT` が 2 回出た場合も同じです。作業を保存してログアウトし、Termux で次のコマンドを実行します。デスクトップの再インストールは不要です。
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
 ```
 
-更新後の初回に専用版を作り直します。「専用の PRoot 5.1.107.96 で文字描画を確認します」と出れば更新済みです。`errno=38` はシステム呼び出しが未実装と報告されたことを示します。5.1.107.96 には、PRoot が処理済みの結果をこのエラーで上書きする場合の [修正](https://github.com/termux/proot/commit/6b2b7ccc9e4d06593a9e3785cd16021cf917b34f) が入っています。
+更新後の初回に専用版を作り直します。Google Play 版では「Google Play 版用の設定でスレッドの作成と描画を確認します」と出れば更新済みです。`errno=38` はシステム呼び出しが未実装と報告されたことを示します。5.1.107.96 には、PRoot が処理済みの結果をこのエラーで上書きする場合の [修正](https://github.com/termux/proot/commit/6b2b7ccc9e4d06593a9e3785cd16021cf917b34f) が入っています。
 
-`code=0` は Firefox 本体の終了コードです。子プロセスが `SIGSYS` で終了して画像を作れなかったときは、専用の起動スクリプトが [PRoot の追跡の高速化](https://github.com/termux/proot/blob/a179d3e8a4e045aaa1fb8cc3284f23509d96d353/src/tracee/event.c#L136-L139) を切り、1 回だけ再検査します。すでに高速化を切っている場合は繰り返しません。再検査が通ったら、その設定で起動します。動作が遅くなる場合があります。Firefox のサンドボックスや Android の設定は変更しません。
+#### child-signal=31 が出たとき
+
+`code=0` は Firefox 本体の終了コードです。子プロセスが `SIGSYS` で終了すると、本体が正常に終了してもテスト画像が残らないことがあります。旧版を使っている場合は上のコマンドで更新してください。
+
+Google Play 版では [PRoot の追跡の高速化](https://github.com/termux/proot/blob/a179d3e8a4e045aaa1fb8cc3284f23509d96d353/src/tracee/event.c#L136-L139) を最初から切ります。他の配布版では高速化を使った検査で `SIGSYS` または `TIMEOUT_SIGSYS` が出た場合に限り、高速化を切って 1 回だけ再検査します。検査が通った設定で起動します。動作が遅くなる場合があります。
+
+メニューの 12 または `bash firefox.sh` で描画に失敗したら、`FF2` から始まる結果を確認します。`fast` は高速化あり、`full` は高速化なし、`TIMEOUT31` は子プロセスの終了と時間切れが両方起きた場合です。結果を自動送信する機能はありません。
+
+端末に更新の案内が出たら、修正版が公開された後に Enter を押します。元のリポジトリの `main` を使い、手元の変更がなく、履歴を分岐させずに更新できる場合だけ新しい版を取り込んで再検査します。新しい版がないときは次の入力を待ちます。`q` と Enter で終了します。
 
 再び止まったら、直前の `Firefox 診断` と `Firefox 描画` を確認します。`stage=launch-cwd` は Firefox 起動直前の作業フォルダー変更、`stage=image` は画像の確認、`stage=cleanup` は一時ファイルの削除で失敗したことを示します。
 
@@ -238,7 +247,9 @@ cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
 
 Firefox はファイルを開く際、別のプロセスにアクセス許可を問い合わせます。Termux 版 PRoot がこのときの信号を先に処理する [既知の問題](https://github.com/termux/proot/issues/139) があり、フォント一覧を取得できても文字を描けないことがあります。パッチは Firefox が処理する番号付きの信号をアプリ側に届けます。Firefox のサンドボックスとサイト分離の設定は変えません。
 
-[Linux ARM64 での比較](https://github.com/piyonakajima/termux-aurora/actions/runs/52502095145/job/162426309408) では、Firefox ESR 153.9 でシステム呼び出しを一部制限し、PRoot の高速化を切って検査しました。旧専用版の 5.1.107.80 は `errno=38 stage=launch-cwd` で止まり、5.1.107.96 は同じ条件で `OK` になりました。Fold で最初に出た `child-signal=31` はこのテストでは再現していません。
+[Linux ARM64 での比較](https://github.com/piyonakajima/termux-aurora/actions/runs/52502095145/job/162426309408) では、Firefox ESR 153.9 でシステム呼び出しを一部制限し、PRoot の高速化を切って検査しました。旧専用版の 5.1.107.80 は `errno=38 stage=launch-cwd` で止まり、5.1.107.96 は同じ条件で `OK` になりました。
+
+[スレッド作成の制限を加えた ARM64 テスト](https://github.com/piyonakajima/termux-aurora/actions/runs/52506944797/job/162442793186) では、`set_robust_list` を制限すると旧版で `code=0 PNG=なし child-signal=31` が再現しました。専用版は、PRoot がこの呼び出しに未実装のエラーを返した場合、その後の同じ要求に対しても同じエラーを返します。Firefox のサンドボックスや Android の設定は変えません。修正後は同じ制限下で文字の描画に成功し、他の制限を加えた仮想画面でもローカルの VP9 動画を再生できました。
 
 [仮想 X11 での検査](https://github.com/piyonakajima/termux-aurora/actions/runs/52504037271/job/162432946727) では、高速化を切って YouTube 公式トップにアクセスし、Firefox のウィンドウに「YouTube」と表示されてから 6 秒後もタイトルを確認しました。文字の描画、JavaScript と VP9 動画の再生にはローカルのテストページを使いました。検査後にウィンドウが残ったため、テスト環境でプロセスを終了しました。Fold 実機での表示と YouTube の動画再生は未確認です。
 

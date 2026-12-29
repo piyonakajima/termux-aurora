@@ -167,7 +167,9 @@ YouTube はコンパスの右隣の赤い再生ボタンから開きます。普
 cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
 ```
 
-更新後の初回に専用版を作り直します。描画検査で `SIGSYS` が出た場合は、PRoot の高速化を切って一度だけ再検査します。検査が通ったら、Termux に `[4/4]` が出るまで待って Termux:X11 を開いてください。Aurora 内の Firefox から YouTube 公式サイトにアクセスします。
+更新後の初回に専用版を作り直します。Google Play 版では最初から [スレッド作成時のエラーに対応した設定](docs/guide.md#child-signal31-が出たとき) で検査します。`[4/4]` が出たら Termux:X11 を開いてください。Aurora 内の Firefox で YouTube 公式サイトを開きます。
+
+検査に失敗したら、問い合わせには `FF2` で始まる結果を使えます。修正版が出たら、その画面で Enter を押すと GitHub から更新を取得して再検査します。終了するには `q` を入力して Enter を押します。
 
 ログアウト後に `aurora youtube --compat` で [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を試せます。以前の履歴やログイン状態は引き継ぎません。
 
