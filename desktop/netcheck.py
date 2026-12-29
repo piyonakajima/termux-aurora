@@ -7,9 +7,12 @@ import socket
 import ssl
 import subprocess
 import sys
+import threading
 
 
 SITES = ("www.youtube.com", "www.wikipedia.org")
+DNS_SITES = ("www.youtube.com", "i.ytimg.com", "www.wikipedia.org")
+DNS_TIMEOUT = 5
 USER_AGENT = "Termux-Aurora-NetCheck/1.0 (https://github.com/piyonakajima/termux-aurora)"
 
 
@@ -68,7 +71,43 @@ def deadline(*_):
     raise TimeoutError()
 
 
-def main():
+def check_dns(host):
+    # libc can keep retrying getaddrinfo after a signal. A daemon thread
+    # lets the next check and process exit proceed even if the resolver stalls.
+    resolved = False
+
+    def lookup():
+        nonlocal resolved
+        try:
+            resolved = bool(socket.getaddrinfo(host, None, type=socket.SOCK_STREAM))
+        except OSError:
+            pass
+
+    worker = threading.Thread(target=lookup, daemon=True)
+    try:
+        worker.start()
+    except RuntimeError:
+        return False
+    worker.join(timeout=DNS_TIMEOUT)
+    return not worker.is_alive() and resolved
+
+
+def dns_only():
+    print("Debian で名前解決（DNS）だけを確認します。", flush=True)
+    success = True
+    for host in DNS_SITES:
+        ok = check_dns(host)
+        print(host, "DNS OK" if ok else "DNS NG", flush=True)
+        success &= ok
+    print("動画配信サーバー（CDN）への接続や Firefox での再生は確認していません。")
+    return 0 if success else 1
+
+
+def main(args=()):
+    if tuple(args) == ("--dns",):
+        return dns_only()
+    if args:
+        sys.exit("使い方  netcheck.py [--dns]")
     browser_info()
     print("応答ヘッダーだけを確認します（HEAD）。", flush=True)
     previous = signal.signal(signal.SIGALRM, deadline)
@@ -102,6 +141,4 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
-        sys.exit("使い方  aurora net")
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

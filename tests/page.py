@@ -41,6 +41,14 @@ class Page(BaseHTTPRequestHandler):
             <script>
               const video = document.querySelector("video");
               const ctx = document.createElement("canvas").getContext("2d");
+              ctx.font = "28px sans-serif";
+              ctx.fillText("Aurora \\u65e5\\u672c\\u8a9e", 0, 36);
+              const letters = ctx.getImageData(0, 0, 240, 48).data;
+              if (!letters.some((value, i) => i % 4 === 3 && value > 127)) {
+                document.title = "No text rendered";
+                throw new Error(document.title);
+              }
+              ctx.clearRect(0, 0, 240, 48);
               video.onerror = () => document.title = "VP9 error " + video.error.code;
               video.play().catch(e => document.title = e.name);
               // The playing event can precede presentation of the first frame.
@@ -92,7 +100,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
         send("type", "--delay", "35", f"http://127.0.0.1:{server.server_port}/")
         send("key", "Return")
         send("search", "--sync", "--onlyvisible", "--name", "Aurora HTTP and VP9 OK")
-        print("Firefox navigation, HTTP, JavaScript, VP9 playback and 2D canvas passed.")
+        print("Firefox navigation, HTTP, JavaScript, text rendering, VP9 playback and 2D canvas passed.")
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         subprocess.run(["xdotool", "getactivewindow", "getwindowname"], timeout=5)
         subprocess.run(["scrot", "-o", ".screens/video-failure.png"], timeout=5)

@@ -134,9 +134,18 @@ case "$1 ${2:-}" in
                 fi
                 exit "${MOCK_SESSION:-0}"
                 ;;
-            /opt/aurora/netcheck.py)
+            /opt/aurora/netcheck.py|/opt/aurora/firefox_probe.py)
                 [[ $# == 9 && $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- &&
                     $7 == /usr/bin/python3 && $8 == -I ]]
+                exit "${MOCK_NET:-0}" ;;
+            --dns|-)
+                [[ $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- &&
+                    $7 == /usr/bin/python3 && $8 == -I ]]
+                if [[ $9 == - ]]; then
+                    [[ $(cat) == source-"$MOCK_PROBE" ]]
+                else
+                    [[ $9 == /opt/aurora/netcheck.py && ${10} == --dns ]]
+                fi
                 exit "${MOCK_NET:-0}" ;;
             /opt/aurora/doctor.sh)
                 if [[ " $* " == *' DISPLAY=:1 '* ]]; then
@@ -310,6 +319,18 @@ logged 'pd login aurora --isolated --user aurora'
 logged 'pd login aurora --isolated --user aurora -- /bin/bash /opt/aurora/doctor.sh'
 aurora net >"$tmp/net.log"
 logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I /opt/aurora/netcheck.py'
+aurora net --dns
+logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I /opt/aurora/netcheck.py --dns'
+aurora net --firefox
+logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I /opt/aurora/firefox_probe.py'
+echo source-dns >desktop/netcheck.py
+echo source-firefox >desktop/firefox_probe.py
+MOCK_PROBE=dns bash bin/aurora net --dns
+MOCK_PROBE=firefox bash bin/aurora net --firefox
+logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I - --dns'
+logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I -'
+expect_failure aurora net --dns localhost
+expect_failure aurora net --firefox --dns
 expect_failure aurora net https://example.com/
 for code in 1 124 137; do
     status=0
@@ -442,6 +463,10 @@ intents=$(grep -c 'android.intent.action.VIEW' "$PREFIX/log")
 TERMUX__USER_ID=0 aurora youtube
 aurora youtube --compat
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_YOUTUBE_COMPAT=1 AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
+expect_failure aurora youtube --no-sysvipc
+expect_failure aurora youtube --compat --no-sysvipc
+MOCK_OPTIONS='--isolated --shared-x11 --no-sysvipc' aurora youtube --compat --no-sysvipc
+logged 'pd login aurora --isolated --user aurora --no-sysvipc --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_YOUTUBE_COMPAT=1 AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 expect_failure aurora youtube --compat --android
 expect_failure aurora youtube --android
 expect_failure aurora --compat
@@ -460,6 +485,8 @@ host_pid=$!
 for ((i=0;i<100;i++)); do [[ -s $PREFIX/session ]] && break; sleep 0.05; done
 [[ -s $PREFIX/session ]]
 expect_failure aurora
+expect_failure aurora youtube --compat
+grep -Fq "ログアウト" "$tmp/output"
 expect_failure aurora dev
 grep -Fq 'AI 開発' "$tmp/output"
 expect_failure aurora dev install

@@ -16,9 +16,12 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [-
   --dpi      表示の密度を指定（標準は 110）
 aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
 aurora net      Debian から YouTube と Wikipedia への接続を検査
+aurora net --dns      Debian で YouTube と画像配信先、Wikipedia の名前解決だけを検査
+aurora net --firefox  一時プロファイルで外部ページを開かずに Firefox の文字描画を検査
 aurora chrome   Android 版 Chrome で Google を開く
 aurora youtube  セーフモードで Aurora を起動して内部の専用ウインドウで YouTube を開く
 aurora youtube --compat  タブが落ちる場合に、別の設定で YouTube を開く
+aurora youtube --compat --no-sysvipc  --shm-helper のエラーが出る場合の検査用
 aurora youtube-android  Android 版 Chrome で YouTube を開く
 aurora dev      Aurora 内で AI 開発ウインドウを開く
 aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（指定なしで全件）
@@ -90,6 +93,10 @@ TEXT
             ;;
         browser) cat <<'TEXT'
 「Gah. Your tab just crashed.」はタブが異常終了した表示です。Termux の別タブで aurora net を試します。
+HTTP 403 でも名前解決には成功しています。名前解決だけを調べるには aurora net --dns を使います。
+Firefox 自身の確認は about:networking#dnslookuptool を開き、www.youtube.com を入力して Resolve を押します。
+IPs にアドレスが出れば、その時点でその名前を解決できています。
+aurora net --firefox でも FONT が出たら、外部サイトを開かなくても文字描画に失敗しています。
 軽量ブラウザで Google に更新を求められたら、G キーで https://lite.duckduckgo.com/lite/ を開きます。
 軽量版の検索欄は DuckDuckGo Lite 用です。JavaScript や YouTube 動画には対応しません。
 タブが落ちたら「Firefox（互換）」を選びます。セーフモードでは左上の山、通常モードではコンパスの右クリックで開けます。
@@ -138,6 +145,9 @@ TEXT
 }
 
 mode=desktop
+net_test=
+youtube_compat=0
+no_sysvipc=0
 dpi=
 hidpi=0
 android=0
@@ -184,11 +194,22 @@ case ${1:-} in
         mode=youtube
         shift
         if (( $# )); then
-            [[ $# == 1 && $1 == --compat ]] || die '使い方  aurora youtube [--compat]'
+            [[ $1 == --compat && ( $# == 1 || ( $# == 2 && ${2:-} == --no-sysvipc ) ) ]] ||
+                die '使い方  aurora youtube [--compat [--no-sysvipc]]'
+            if (( $# == 2 )); then no_sysvipc=1; shift; fi
+            youtube_compat=1
             guest_options+=(AURORA_YOUTUBE_COMPAT=1)
             shift
         fi ;;
-    shell|root|doctor|net|chrome|youtube-android)
+    net)
+        mode=net
+        shift
+        if (( $# )); then
+            [[ $# == 1 && ( $1 == --dns || $1 == --firefox ) ]] || die '使い方  aurora net [--dns|--firefox]'
+            net_test=$1
+            shift
+        fi ;;
+    shell|root|doctor|chrome|youtube-android)
         mode=$1
         shift
         (( $# == 0 )) || die 'サブコマンドに引数は付けられません。'
@@ -308,12 +329,28 @@ case $mode in
         esac
         exit "$status" ;;
     net)
-        dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro 2>/dev/null || :
-        printf 'Debian から YouTube と Wikipedia に接続します。\n'
+        script=netcheck.py
+        limit=28s
+        args=()
+        case $net_test in
+            --dns) args+=(--dns) ;;
+            --firefox) script=firefox_probe.py; limit=95s ;;
+            *)
+                dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro 2>/dev/null || :
+                printf 'Debian から YouTube と Wikipedia に接続します。\n' ;;
+        esac
         status=0
-        timeout -k 2s 28s "${login[@]}" -- /usr/bin/python3 -I /opt/aurora/netcheck.py 9>&- || status=$?
+        # A checkout can run the standalone probes before an upgrade. Send
+        # only the selected source on stdin, never mount the checkout.
+        here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+        probe=(timeout -k 2s "$limit" "${login[@]}" -- /usr/bin/python3 -I)
+        if [[ $here != "$PREFIX/bin" && -f $here/../desktop/$script ]]; then
+            "${probe[@]}" - "${args[@]}" <"$here/../desktop/$script" 9>&- || status=$?
+        else
+            "${probe[@]}" "/opt/aurora/$script" "${args[@]}" 9>&- || status=$?
+        fi
         case $status in
-            124|137) echo '接続検査が時間内に終わりませんでした。回線を確認し、aurora net を再試行してください。' >&2 ;;
+            124|137) echo '検査が時間内に終わりませんでした。原因は未確認です。' >&2 ;;
         esac
         exit "$status" ;;
     shell) "${login[@]}" 9>&-; exit 0 ;;
@@ -378,8 +415,18 @@ command -v termux-x11 >/dev/null || die 'termux-x11 がありません。bash in
 exec 8>>"$display_lock"
 if ! flock -n 8; then
     [[ $mode != dev ]] || die '起動中の Aurora の左上の山から「AI 開発」を選んでください。'
+    (( ! youtube_compat )) || die '作業を保存して Aurora からログアウトし、もう一度互換モードを起動してください。'
     [[ $mode != youtube ]] || die '起動中の Aurora の Dock で赤い再生ボタンを押してください。'
     die 'Aurora はすでに起動しています。Termux:X11 を開いてください。'
+fi
+# Android's linker can reject PRoot's --shm-helper re-exec. Only skip
+# emulated SysV IPC when explicitly requested, as some clients require it.
+if (( no_sysvipc )); then
+    if ! login_help=$(proot-distro login --help 2>&1) || [[ $login_help != *--no-sysvipc* ]]; then
+        die 'この proot-distro では --no-sysvipc が使えません。aurora youtube --compat を試してください。'
+    fi
+    login+=(--no-sysvipc)
+    echo 'このセッションでは PRoot の共有メモリ補助機能を使いません。'
 fi
 # Truncate only after acquiring the lock. A failed second launch must
 # never erase the active session's audio identifier.

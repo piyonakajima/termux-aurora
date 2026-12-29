@@ -61,7 +61,9 @@ fi
 # Exercise the same Debian Firefox on Linux ARM64 under PRoot, not just the
 # x86 desktop without PRoot. The content and video are served over loopback.
 apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
-    dbus-daemon firefox-esr fonts-dejavu-core libavcodec61 scrot
+    dbus-daemon firefox-esr fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
+    python3-gi gir1.2-gdkpixbuf-2.0
+run_guest 95s /usr/bin/python3 -I /src/desktop/firefox_probe.py
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
     timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
     dbus-run-session -- bash /src/tests/firefox-arm64.sh

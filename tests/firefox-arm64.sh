@@ -28,6 +28,7 @@ player=$!
 trap 'kill "$wm" "$player" 2>/dev/null || :' EXIT
 win=$(timeout 65s xdotool search --sync --onlyvisible --name 'Aurora Start.*Firefox|Firefox.*Aurora Start' | head -n1)
 grep -Fq '"javascript.options.ion", false' .config/aurora/firefox-youtube-compat/user.js
+grep -Fq '"gfx.e10s.font-list.shared", false' .config/aurora/firefox-youtube-compat/user.js
 xdotool windowactivate --sync "$win"
 python3 /src/tests/page.py
 xdotool key ctrl+shift+q

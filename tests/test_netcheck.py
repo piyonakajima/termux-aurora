@@ -5,8 +5,9 @@ from pathlib import Path
 import socket
 import ssl
 import sys
+import threading
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 import netcheck
@@ -87,6 +88,55 @@ class NetworkTests(unittest.TestCase):
         self.assertIn("www.wikipedia.org OK", result)
         self.assertNotIn("両サイト", result)
         self.assertNotIn("private", result)
+
+    def test_dns_only_fixed_hosts_without_http_or_addresses(self):
+        with patch("netcheck.socket.getaddrinfo", return_value=["192.0.2.1"]) as lookup:
+            self.assertEqual(netcheck.main(["--dns"]), 0)
+        self.assertEqual(lookup.call_args_list, [
+            call(host, None, type=socket.SOCK_STREAM)
+            for host in ("www.youtube.com", "i.ytimg.com", "www.wikipedia.org")
+        ])
+        self.connection.assert_not_called()
+        self.package.assert_not_called()
+        result = self.out.getvalue()
+        self.assertEqual(result.count("DNS OK"), 3)
+        self.assertNotIn("192.0.2.1", result)
+        self.assertIn("CDN", result)
+        self.assertIn("Firefox での再生は確認していません", result)
+
+    def test_dns_only_continues_after_errors_and_empty_answers(self):
+        answers = [socket.gaierror("private"), [], ["192.0.2.1"]]
+        with patch("netcheck.socket.getaddrinfo", side_effect=answers):
+            self.assertEqual(netcheck.main(["--dns"]), 1)
+        result = self.out.getvalue()
+        self.assertIn("www.youtube.com DNS NG", result)
+        self.assertIn("i.ytimg.com DNS NG", result)
+        self.assertIn("www.wikipedia.org DNS OK", result)
+        self.assertNotIn("private", result)
+        self.connection.assert_not_called()
+
+    def test_dns_only_timeout_does_not_wait_for_resolver(self):
+        release = threading.Event()
+
+        def delayed_response(*args, **kwargs):
+            release.wait(timeout=2)
+            return ["192.0.2.1"]
+
+        self.assertEqual(netcheck.DNS_TIMEOUT, 5)
+        try:
+            with patch("netcheck.socket.getaddrinfo", side_effect=delayed_response), \
+                    patch("netcheck.DNS_TIMEOUT", 0.05):
+                self.assertFalse(netcheck.check_dns("www.youtube.com"))
+        finally:
+            release.set()
+
+    def test_no_custom_dns_hosts(self):
+        with patch("netcheck.socket.getaddrinfo") as lookup:
+            for args in (["--dns", "example.com"], ["example.com"]):
+                with self.assertRaises(SystemExit):
+                    netcheck.main(args)
+            lookup.assert_not_called()
+        self.connection.assert_not_called()
 
 
 if __name__ == "__main__":

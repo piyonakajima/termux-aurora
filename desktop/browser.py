@@ -54,20 +54,27 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False):
         for option in ("baselinejit", "ion", "native_regexp", "jithints",
                        "self_hosted.use_shared_memory"):
             extra += f'user_pref("javascript.options.{option}", false);\n'.encode()
+    # Test Firefox's alternative font-list path only in YouTube recovery.
+    font_pref = b'user_pref("gfx.e10s.font-list.shared", false);\n' if recovery else b""
     try:
         with prefs.open("xb") as out:
-            out.write(_original_prefs(dpi) + extra)
+            out.write(_original_prefs(dpi) + extra + font_pref)
     except FileExistsError:
         # Only upgrade an exact Aurora seed, retaining the original scale
         # even if the user now launches at a different DPI.
         info = prefs.lstat()
+        seed_length = len(_original_prefs(dpi))
         if (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
-                info.st_size == len(_original_prefs(dpi)) and os.access(prefs, os.W_OK)):
+                (info.st_size == seed_length or (recovery and info.st_size == seed_length + len(extra)))
+                and os.access(prefs, os.W_OK)):
             with prefs.open("a+b") as out:
                 out.seek(0)
                 old = out.read(info.st_size + 1)
-                if any(old == _original_prefs(n) for n in range(90, 193)):
-                    out.write(extra)
+                for n in range(90, 193):
+                    seed = _original_prefs(n)
+                    if old == seed or (recovery and old == seed + extra):
+                        out.write((seed + extra + font_pref)[len(old):])
+                        break
     return profile
 
 
@@ -77,6 +84,10 @@ def report_firefox_errors(stream):
     with stream:
         for line in iter(lambda: stream.readline(8192), b""):
             markers = []
+            if b"no fonts - init:" in line:
+                markers.append("FONT  使えるフォントがありません。別の Termux タブで aurora net --firefox を試してください。")
+            if b'expected absolute path: "--shm-helper"' in line:
+                markers.append("SYSVIPC  PRoot の共有メモリ補助機能を起動できません。")
             if b"Shared memory PlatformHandle is not safe to map" in line:
                 markers.append("SHM  共有メモリの割り当て失敗")
             elif b"IPDL protocol error" in line:
@@ -235,13 +246,14 @@ class Browsers:
                 d.notice("Firefox を起動中…  もう一度押すと軽量版", 11000)
         try:
             proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, env=env,
-                                    stderr=subprocess.PIPE if recovery else None)
+                                    stdout=subprocess.PIPE if recovery else None,
+                                    stderr=subprocess.STDOUT if recovery else None)
         except OSError as exc:
             print(f"ブラウザを起動できませんでした。{exc}")
             self.failed(kind)
             return
         if recovery:
-            threading.Thread(target=report_firefox_errors, args=(proc.stderr,), daemon=True).start()
+            threading.Thread(target=report_firefox_errors, args=(proc.stdout,), daemon=True).start()
         # A request for another Firefox window usually exits immediately
         # after forwarding the command to the primary process.
         if not existing:

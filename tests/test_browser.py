@@ -164,31 +164,60 @@ class TestBrowsers(unittest.TestCase):
         original = usual.read_bytes()
         self.assertNotIn(b"baselinejit", original)
         usual.write_bytes(original + b"// keep\n")
-        self.firefox.stderr = io.BytesIO(b"")
+        self.firefox.stdout = io.BytesIO(b"")
         with patch.dict("os.environ", AURORA_YOUTUBE_COMPAT="1"):
             self.browser.open(Browsers.YOUTUBE)
         cmd = self.spawn.call_args.args[0]
         self.assertEqual(cmd[-1], "https://www.youtube.com/")
-        self.assertEqual(self.spawn.call_args.kwargs["stderr"], subprocess.PIPE)
+        self.assertEqual(self.spawn.call_args.kwargs["stderr"], subprocess.STDOUT)
+        self.assertEqual(self.spawn.call_args.kwargs["stdout"], subprocess.PIPE)
         profile = Path(cmd[cmd.index("--profile") + 1])
         self.assertEqual(profile, root / "firefox-youtube-compat")
         prefs = (profile / "user.js").read_text()
+        self.assertIn('user_pref("gfx.e10s.font-list.shared", false);', prefs)
+        self.assertNotIn(b"font-list.shared", original)
         for opt in ("baselinejit", "ion", "native_regexp", "jithints", "self_hosted.use_shared_memory"):
             self.assertIn(f'user_pref("javascript.options.{opt}", false);', prefs)
         for disabled in ("sandbox", "fission", "javascript.enabled"):
             self.assertNotIn(disabled, prefs)
         self.assertEqual(usual.read_bytes(), original + b"// keep\n")
 
+    def test_recovery_appends_font_pref_only_to_stock_predecessor(self):
+        from firefox_probe import NO_SHARED_LIST
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        prefs = compatibility_profile(144, youtube=True, recovery=True) / "user.js"
+        new = prefs.read_text()
+        old = new.removesuffix(NO_SHARED_LIST)
+        self.assertNotEqual(new, old)
+        prefs.write_text(old)
+        for _ in range(2):
+            compatibility_profile(110, youtube=True, recovery=True)
+            self.assertEqual(prefs.read_text(), new)
+        custom = old.replace('Count", 2', 'Count", 4')
+        self.assertNotEqual(custom, old)
+        prefs.write_text(custom)
+        compatibility_profile(144, youtube=True, recovery=True)
+        self.assertEqual(prefs.read_text(), custom)
+        prefs.write_text(old)
+        (root / "backup").hardlink_to(prefs)
+        compatibility_profile(144, youtube=True, recovery=True)
+        self.assertEqual(prefs.read_text(), old)
+
     def test_diagnostics_exclude_raw_logs_and_deduplicate_signals(self):
         stream = io.BytesIO(b"unrelated private path\n"
                             b"[Parent] process 123 exited on signal 11: private URL\n" * 2 +
                             b"IPDL protocol error: Shared memory PlatformHandle is not safe to map\n"
-                            b"Sandbox: seccomp sandbox violation: private\n")
+                            b'Sandbox: seccomp sandbox violation: private\n'
+                            b'error: expected absolute path: "--shm-helper"\n'
+                            + b'[GFX1]: no fonts - init: 1 fonts: 247 loader: 0 private\n' * 3)
         with patch("sys.stdout", new=io.StringIO()) as out:
             report_firefox_errors(stream)
         self.assertTrue(stream.closed)
         self.assertNotIn("private", out.getvalue())
         self.assertEqual(out.getvalue().count("SIGNAL 11"), 1)
+        self.assertEqual(out.getvalue().count("FONT"), 1)
+        self.assertEqual(out.getvalue().count("SYSVIPC"), 1)
         self.assertIn("SHM", out.getvalue())
         self.assertIn("SECCOMP", out.getvalue())
 
