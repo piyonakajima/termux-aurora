@@ -20,7 +20,7 @@ check_launcher() {
 check_launcher
 
 pkg install -y x11-repo
-pkg install -y proot-distro termux-x11-nightly util-linux
+pkg install -y proot-distro termux-x11-nightly util-linux pulseaudio
 # Check capabilities instead of relying on the version number in a package name.
 install_help=$(proot-distro install --help 2>&1)
 login_help=$(proot-distro login --help 2>&1)

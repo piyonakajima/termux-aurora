@@ -9,6 +9,21 @@ if [[ ${1:-} == small ]]; then
 elif [[ ${1:-} == safe ]]; then
     export DISPLAY=:93 AURORA_SAFE=1
     geometry=1280x800
+elif [[ ${1:-} == youtube ]]; then
+    export DISPLAY=:98 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_YOUTUBE=1
+    geometry=1344x896
+    # Assert the requested origin but do not contact YouTube or fetch media.
+    # The actual browser will navigate to our generated loopback WebM.
+    stub=$(mktemp -d)
+    cat >"$stub/firefox-esr" <<'SH'
+#!/bin/bash
+set -eu
+[[ ${!#} == 'https://www.youtube.com/' ]] || exit 2
+echo launch >>"$HOME/.screens/youtube-launches"
+exec /usr/bin/firefox-esr "${@:1:$#-1}" file:///opt/aurora/start.html
+SH
+    chmod +x "$stub/firefox-esr"
+    export PATH="$stub:$PATH"
 elif [[ ${1:-} == fold ]]; then
     export DISPLAY=:94
     geometry=2208x2400
@@ -82,6 +97,13 @@ geometry_check() {
 }
 wait_window '^Aurora bar$'
 wait_window '^Aurora dock$'
+dock_click() {
+    local dock WIDTH HEIGHT
+    dock=$(wait_window '^Aurora dock$')
+    eval "$(xdotool getwindowgeometry --shell "$dock")"
+    # One-based position among the ten desktop apps, before the Trash separator.
+    xdotool mousemove --window "$dock" "$((10 + (2 * $1 - 1) * (WIDTH - 32) / 20))" "$((HEIGHT / 2))" click 1
+}
 sleep .8
 bash /opt/aurora/doctor.sh
 grep -F '[4/4]' .screens/"$geometry".log
@@ -89,6 +111,21 @@ if [[ -n ${AURORA_READY_DIR:-} ]]; then
     rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
 fi
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == youtube ]]; then
+    pactl list short sinks | grep -F $'\taurora\t'
+    player=$(wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start')
+    xprop -id "$player" WM_CLASS | grep -i aurora-youtube
+    test -f "$HOME/.config/aurora/firefox-youtube/user.js"
+    xdotool windowminimize "$player"
+    sleep .4
+    scrot -o .screens/video-dock.png
+    dock_click 4
+    sleep .8
+    [[ $(xdotool getactivewindow) == "$player" ]]
+    python3 /src/tests/av.py
+    [[ $(wc -l <.screens/youtube-launches) == 1 ]]
+    exit 0
+fi
 if [[ ${1:-} == stalled-* ]]; then
     log=.screens/"$geometry".log
     if [[ $1 == stalled-wm ]]; then
@@ -139,7 +176,7 @@ if [[ ${1:-} == hidpi ]]; then
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | grep -Fx 'HEIGHT=114'
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 1052
+    xdotool mousemove 230 1140
     sleep .5
     scrot -o .screens/hidpi.png
     xdotool click 1
@@ -147,13 +184,12 @@ if [[ ${1:-} == hidpi ]]; then
     [[ $msg == Y ]]
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 964 click 1
+    xdotool mousemove 230 1052 click 1
     IFS= read -t 4 -r -N 1 -u 6 msg
     [[ $msg == C ]]
     # The compass and the top shortcut must respect --android too.
-    for point in "810 1729" "496 42"; do
-        read -r x y <<<"$point"
-        xdotool mousemove "$x" "$y" click 1
+    for target in compass shortcut; do
+        if [[ $target == compass ]]; then dock_click 3; else xdotool mousemove 496 42 click 1; fi
         IFS= read -t 4 -r -N 1 -u 6 msg
         [[ $msg == C ]]
     done
@@ -206,10 +242,10 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 130 198
     sleep .35
     scrot -o .screens/menu.png
-    xdotool mousemove 120 386 click 1
+    xdotool mousemove 120 430 click 1
     wait_window '^Aurora Status$'
     sleep .6
-    xdotool mousemove 412 744 click 1
+    dock_click 2
     wait_window '^Aurora Search$'
     sleep .3
     xdotool type terminal
@@ -221,7 +257,7 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     # Tap the browser with the menu open. Neither the menu nor a grab may swallow it.
     xdotool mousemove 23 17 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 486 744 click 1
+    dock_click 3
     wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
     sleep 1
     scrot -o .screens/firefox.png
@@ -234,7 +270,7 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     wait_window 'Links .*Aurora Start'
     scrot -o .screens/links.png
     python3 /src/tests/page.py links
-    xdotool mousemove 486 744 click 1
+    dock_click 3
     sleep .5
     xdotool getactivewindow getwindowname | grep 'Aurora Start.*Firefox'
     # A mapped window alone doesn't catch a crashed content process.
@@ -251,14 +287,14 @@ if [[ $geometry == 420x860 ]]; then
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')"
     width=$(xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | sed -n 's/^WIDTH=//p')
     (( width <= 420 ))
-    xdotool mousemove 82 815 click 1
+    dock_click 2
     wait_window '^Aurora Search$'
     xdotool key Escape
     ! grep -q 'Traceback (most recent call last)' .screens/"$geometry".log
     exit
 fi
 scrot -o .screens/empty.png
-xdotool mousemove 417 902 click 1
+dock_click 1
 wait_window 'aurora.*Thunar|^aurora$'
 sleep .8
 scrot -o .screens/desktop.png
@@ -335,7 +371,7 @@ geometry_check 1440 "$bar"
 geometry_check 1440 "$desktop"
 wait_window '^Aurora Stage$'
 sleep .5
-xdotool mousemove 571 901 click 1
+dock_click 3
 wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
 xdotool mousemove 1100 837
 sleep 1

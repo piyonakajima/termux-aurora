@@ -97,6 +97,24 @@ class TestRecovery(unittest.TestCase):
                 self.assertEqual(d.browsers.open.call_args_list,
                                  defaults + [call(Browsers.LINKS), call(), call(Browsers.LINKS)])
 
+    def test_video_stays_inside_even_with_android_bridge(self):
+        d = self.desktop
+        d.android_available = True
+        d.open_android = Mock()
+        d.browsers.open = Mock()
+        d.dock.find_withtag.return_value = ()
+        for dims in [(1080, 2400), (2208, 1768)]:
+            d.dimensions = dims
+            d.layout()
+            x = next(x for canvas, x, _, key, *_ in d.icons if canvas == d.dock and key == "youtube")
+            d.dock_click(Mock(x=x, num=1))
+            with patch("popover.symbol"):
+                menu = Menu(d, Mock(), controls=False)
+                menu.highlight(5)
+                menu.choose()
+        self.assertEqual(d.browsers.open.call_args_list, [call(Browsers.YOUTUBE)] * 4)
+        d.open_android.assert_not_called()
+
     def test_picker_survives_keyboard_resize(self):
         d = self.desktop
         d.screen = Mock()

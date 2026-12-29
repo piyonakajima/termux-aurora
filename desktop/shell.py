@@ -403,6 +403,8 @@ class Desktop:
             self.calendar(self.date)
         elif app.icon == "browser":
             self.browsers.open()
+        elif app.icon == "youtube":
+            self.browsers.open(Browsers.YOUTUBE)
         elif self.windows(app):
             self.focus(self.windows(app)[0])
         elif time.monotonic() - self.last_launch.get(app.icon, -10) > 1:
@@ -456,6 +458,7 @@ class Desktop:
                 ("設定…", partial(self.launch, BY_ICON["settings"])),
                 ("アプリを検索…", self.picker.toggle),
                 ("画面に合わせる", self.fit_screen),
+                ("YouTube", partial(self.launch, BY_ICON["youtube"])),
                 ("タスクマネージャー…", partial(spawn, "xfce4-taskmanager")),
                 ("ターミナル", partial(self.launch, BY_ICON["terminal"])),
                 ("使い方", self.help), None, ("ログアウト…", self.logout)]

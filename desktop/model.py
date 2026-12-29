@@ -22,6 +22,7 @@ APPS = (
     App("files", "ファイル", ("thunar",), ("thunar",), "finder フォルダ"),
     App("search", "アプリを検索", keywords="spotlight launchpad"),
     App("browser", "Firefox", ("firefox-esr",), ("firefox", "firefox-esr", "aurora-compat"), "ブラウザ web"),
+    App("youtube", "YouTube", classes=("aurora-youtube",), keywords="動画 再生 ユーチューブ youtube"),
     App("photos", "写真", ("ristretto",), ("ristretto",), "写真 ビューア"),
     App("calendar", "カレンダー", keywords="calendar 日付"),
     App("notes", "メモ", ("mousepad",), ("mousepad",), "editor テキストエディタ"),
@@ -36,7 +37,7 @@ def dock_metrics(width, height, dpi, compact):
     """Fit every launch target, even after a Fold changes orientation."""
     size = round(64 * dpi / 110)
     size = min(size, max(20, height // 7), 94)
-    gap = 10 if width >= 640 else 4
+    gap = 10 if width >= 640 else (3 if width < 330 else 4)
     size = max(16, min(size, (width - 46) // len(APPS) - gap))
     if compact:
         size = min(size, max(24, round(size * .75)))

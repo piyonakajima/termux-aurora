@@ -121,6 +121,8 @@ class Desktop:
         # The Termux listener accepts only fixed single-byte requests.
         # Never send URLs, page contents or the current clipboard.
         key = {"chrome": b"C", "youtube": b"Y"}[action]
+        if action == "youtube":
+            action = "youtube-android"
         if not self.android_available:
             self.notice(f"Termux で aurora {action} を実行してください。", 6500)
             return
@@ -240,6 +242,8 @@ class Desktop:
         if not hasattr(self, "wall"):
             print("[4/4] セーフモードの画面を作成しました。Termux:X11 を開いてください。", flush=True)
             notify_ready()
+            if os.environ.pop("AURORA_OPEN_YOUTUBE", None) == "1":
+                self.root.after(500, self.browsers.open, Browsers.YOUTUBE)
         print(f"X11   {self.w} × {self.h}", flush=True)
         self.paint_timer = self.root.after(120, self.paint)
 
@@ -381,6 +385,8 @@ class Desktop:
         return self.launch(app)
 
     def launch(self, app):
+        if app.icon == "youtube":
+            return self.browsers.open(Browsers.YOUTUBE)
         if app.icon == "browser":
             return self.browsers.open()
         if app.icon == "search":

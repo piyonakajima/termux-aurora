@@ -29,13 +29,14 @@ class Screen:
             Browsers.LINKS: {"links", "links2", "xlinks", "xlinks2"},
             Browsers.FIREFOX: {"firefox", "firefox-esr"},
             Browsers.COMPAT: {Browsers.COMPAT},
+            Browsers.YOUTUBE: {Browsers.YOUTUBE},
         }[kind]
         for xid in reversed(clients.value):
             win = self.connection.create_resource_object("window", xid)
             try:
                 classes = win.get_wm_class() or ()
                 classes = {part.casefold() for part in classes}
-                if kind == Browsers.FIREFOX and Browsers.COMPAT in classes:
+                if kind == Browsers.FIREFOX and classes.intersection({Browsers.COMPAT, Browsers.YOUTUBE}):
                     continue
                 if not classes.intersection(names):
                     continue

@@ -102,6 +102,44 @@ class TestBrowsers(unittest.TestCase):
         compatibility_profile(144)
         self.assertEqual(prefs.read_bytes(), old)
 
+    def test_video_is_an_independent_x11_window_with_audio(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        self.screen.browser.side_effect = lambda kind, **kw: kind != Browsers.YOUTUBE
+        with patch.dict("os.environ", {"PULSE_SERVER": "unix:/test/native", "PULSE_COOKIE": "/test/cookie",
+                                       "AURORA_ANDROID": "/test/pipe", "MOZ_X11_EGL": "1"}, clear=True):
+            self.browser.open(Browsers.YOUTUBE)
+            self.browser.open(Browsers.YOUTUBE)
+        self.spawn.assert_called_once()
+        cmd = self.spawn.call_args.args[0]
+        env = self.spawn.call_args.kwargs["env"]
+        self.assertEqual(cmd[:3], ["dbus-run-session", "--", "firefox-esr"])
+        self.assertEqual(cmd[-1], "https://www.youtube.com/")
+        self.assertEqual(cmd[cmd.index("--class") + 1], Browsers.YOUTUBE)
+        self.assertEqual(Path(cmd[cmd.index("--profile") + 1]), root / "firefox-youtube")
+        self.assertNotIn("MOZ_X11_EGL", env)
+        self.assertEqual(env["PULSE_SERVER"], "unix:/test/native")
+        self.assertEqual(env["PULSE_COOKIE"], "/test/cookie")
+        prefs = (root / "firefox-youtube" / "user.js").read_text()
+        self.assertIn('user_pref("media.av1.enabled", false)', prefs)
+        self.assertNotIn("sandbox", prefs)
+        self.assertNotIn("fission", prefs)
+        self.clock.return_value = 13
+        self.tick()
+        self.spawn.assert_called_once()
+        self.assertIn("YouTube", self.desktop.notice.call_args.args[0])
+
+    def test_video_in_gtk_reuses_dedicated_window(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        with patch.dict("os.environ", {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/test"}):
+            self.browser.open(Browsers.YOUTUBE)
+        self.assertEqual(self.spawn.call_args.args[0][0], "firefox-esr")
+        self.screen.browser.return_value = True
+        self.browser.open(Browsers.YOUTUBE)
+        self.screen.browser.assert_called_with(Browsers.YOUTUBE, raise_window=True)
+        self.spawn.assert_called_once()
+
     def test_compat_preserves_edited_preferences(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("browser.CONFIG", root))

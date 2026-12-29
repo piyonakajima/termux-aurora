@@ -7,6 +7,7 @@ from time import monotonic
 from model import BASE, CONFIG
 
 START = (BASE / "start.html").as_uri()
+YOUTUBE_HOME = "https://www.youtube.com/"
 CJK = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 CJK_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 
@@ -21,9 +22,9 @@ def _original_prefs(dpi):
             f'user_pref("layout.css.devPixelsPerPx", "{max(1.25, dpi / 96):.2f}");\n').encode()
 
 
-def compatibility_profile(dpi):
+def compatibility_profile(dpi, *, youtube=False):
     """Use an independent profile, leaving the regular Firefox profile untouched."""
-    profile = CONFIG / "firefox-compat"
+    profile = CONFIG / ("firefox-youtube" if youtube else "firefox-compat")
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     prefs = profile / "user.js"
     # Keep site isolation and the content sandbox. Avoid preallocating idle
@@ -31,6 +32,12 @@ def compatibility_profile(dpi):
     extra = (b'user_pref("gfx.x11-egl.force-disabled", true);\n'
              b'user_pref("widget.dmabuf.enabled", false);\n'
              b'user_pref("dom.ipc.processPrelaunch.enabled", false);\n')
+    if youtube:
+        # Prefer VP9 or H.264 over AV1 on a CPU-only PRoot display.
+        extra += (b'user_pref("media.av1.enabled", false);\n'
+                  b'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+                  b'user_pref("browser.aboutwelcome.enabled", false);\n'
+                  b'user_pref("browser.tabs.warnOnClose", true);\n')
     try:
         with prefs.open("xb") as out:
             out.write(_original_prefs(dpi) + extra)
@@ -52,6 +59,7 @@ class Browsers:
     FIREFOX = "firefox"
     LINKS = "links"
     COMPAT = "aurora-compat"
+    YOUTUBE = "aurora-youtube"
 
     def __init__(self, desktop, *, after=None, screen=None):
         self.desktop = desktop
@@ -88,6 +96,8 @@ class Browsers:
         elif kind in self.pending or (kind in self.processes and self.processes[kind].poll() is None):
             if kind == self.FIREFOX:
                 self.open(self.LINKS)
+            elif kind == self.YOUTUBE:
+                d.notice("YouTube を起動中です。")
             elif kind == self.COMPAT:
                 d.notice("Firefox（互換）は起動中です。")
             else:
@@ -114,19 +124,23 @@ class Browsers:
                 env.pop(key, None)
             env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
                        GDK_BACKEND="x11", GIO_USE_VFS="local")
-            args = ["firefox-esr", "--width", str(width), "--height", str(height), "--new-window", START]
-            if kind == self.COMPAT:
+            video = kind == self.YOUTUBE
+            args = ["firefox-esr", "--width", str(width), "--height", str(height),
+                    "--new-window", YOUTUBE_HOME if video else START]
+            if kind == self.COMPAT or video:
                 env["GDK_GL"] = "disable"
                 try:
-                    profile = compatibility_profile(dpi)
+                    profile = compatibility_profile(dpi, youtube=video)
                 except OSError as exc:
                     print(f"Firefox の互換プロファイルを作成できません。{exc}")
                     self.failed(kind)
                     return
-                args[1:1] = ["--new-instance", "--profile", str(profile), "--class", self.COMPAT]
+                args[1:1] = ["--new-instance", "--profile", str(profile), "--class", kind]
             if not env.get("DBUS_SESSION_BUS_ADDRESS"):
                 args = ["dbus-run-session", "--", *args]
-            if kind == self.COMPAT:
+            if video:
+                d.notice("Aurora 内で YouTube を開きます", 11000)
+            elif kind == self.COMPAT:
                 d.notice("Firefox（互換）を別のプロファイルで開きます", 11000)
             elif not existing:
                 d.notice("Firefox を起動中…  もう一度押すと軽量版", 11000)
@@ -165,14 +179,20 @@ class Browsers:
         status = self.processes[kind].poll()
         if shown or (shown is None and status in (None, 0) and elapsed >= 1.5):
             self.pending.pop(kind)
-            self.desktop.notice("")
+            if kind == self.YOUTUBE and not os.environ.get("PULSE_SERVER"):
+                self.desktop.notice("音声出力を確認できません。Termux の起動ログを確認してください。", 8000)
+            else:
+                self.desktop.notice("")
         elif (status is not None and elapsed >= 1.5) or elapsed >= 12:
             self.pending.pop(kind)
             print(f"{kind} のウインドウを確認できません。終了コード {status}")
             self.failed(kind)
 
     def failed(self, kind):
-        if kind == self.LINKS:
+        if kind == self.YOUTUBE:
+            # Links cannot run the player. Never switch to a different app.
+            self.desktop.notice("YouTube の起動を確認できません。Termux のログをご覧ください。", 7000)
+        elif kind == self.LINKS:
             self.desktop.notice("軽量版を確認できません。Termux のログをご覧ください。", 7000)
         elif kind == self.COMPAT:
             self.desktop.notice("Firefox（互換）を確認できません。Termux のログをご覧ください。", 7000)

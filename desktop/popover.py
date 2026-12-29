@@ -74,6 +74,7 @@ class Menu:
             ("browser", "Firefox", launch("browser")),
             ("browser", "Firefox（互換）", partial(desktop.browsers.open, Browsers.COMPAT)),
             ("browser", "軽量ブラウザ（Links2）", partial(desktop.browsers.open, Browsers.LINKS)),
+            ("youtube", "YouTube（Aurora 内）", launch("youtube")),
             ("terminal", "ターミナル", launch("terminal")),
             ("settings", "画面に合わせる", desktop.fit_screen),
             ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
@@ -90,7 +91,7 @@ class Menu:
                 ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
                 ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
             ]
-        separators = set(range(1, len(actions))) if controls else {6, 8, len(actions) - 1}
+        separators = set(range(1, len(actions))) if controls else {7, 9, len(actions) - 1}
         inset = 19 + 12 * len(separators)
         top = desktop.view.bar
         scale = min(desktop.view.scale, (desktop.w - 4) / 298)

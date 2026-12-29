@@ -13,7 +13,8 @@ cp "$src/bin/aurora" "$repo/bin"
 # with a FIFO, changing only the file-type predicate in the disposable copy.
 if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/null; then
     export MOCK_FIFO=1
-    sed -i 's/\[\[ -S \$socket \]\]/[[ -p $socket ]]/g' "$repo/bin/aurora"
+    sed -i -e 's/\[\[ -S \$socket \]\]/[[ -p $socket ]]/g' \
+        -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 touch "$repo/desktop/provision.sh"
 ln -s "$(command -v bash)" "$PREFIX/bin/bash"
@@ -26,11 +27,17 @@ cat >"$PREFIX/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
 ready=
+audio=
+cookie=
 args=()
 for option in "$@"; do
     if [[ $option == AURORA_READY_DIR=/tmp/.X11-unix/aurora-ready.* ]]; then
         ready=$PREFIX/tmp/${option#AURORA_READY_DIR=/tmp/}
         [[ -d $ready && ! -e $ready/ready ]]
+    elif [[ $option == PULSE_SERVER=unix:/tmp/.X11-unix/au.????????/native ]]; then
+        audio=$PREFIX/tmp/${option#PULSE_SERVER=unix:/tmp/}
+    elif [[ $option == PULSE_COOKIE=/tmp/.X11-unix/au.????????/cookie ]]; then
+        cookie=$PREFIX/tmp/${option#PULSE_COOKIE=/tmp/}
     else
         args+=("$option")
     fi
@@ -59,6 +66,11 @@ case "$1 ${2:-}" in
                 ;;
             /opt/aurora/start.sh)
                 [[ -e $PREFIX/tmp/.X11-unix/X1 ]]
+                if [[ ${MOCK_AUDIO:-} == failed ]]; then
+                    [[ -z $audio && -z $cookie ]]
+                else
+                    [[ -e $audio && -s $cookie && $cookie == "${audio%/*}/cookie" ]]
+                fi
                 if [[ -n ${MOCK_ANDROID:-} ]]; then
                     for option in "$@"; do
                         if [[ $option == AURORA_ANDROID=* ]]; then
@@ -140,6 +152,45 @@ try:
 finally:
     path.unlink()
 MOCK
+cat >"$PREFIX/bin/pulseaudio" <<'MOCK'
+#!/usr/bin/env python3
+import os, signal, socket, sys
+from pathlib import Path
+prefix = Path(os.environ["PREFIX"])
+d = Path(os.environ["PULSE_RUNTIME_PATH"])
+assert d.parent == prefix / "tmp/.X11-unix" and d.name.startswith("au.")
+assert d.stat().st_mode & 0o777 == 0o700
+assert os.environ["PULSE_STATE_PATH"] == str(d / "state")
+driver = sys.argv[-5].split()[0]
+assert driver in ("module-aaudio-sink", "module-sles-sink")
+assert sys.argv[1:] == [
+    "-n", "--daemonize=no", "--use-pid-file=no", "--exit-idle-time=-1",
+    "--disable-shm=yes", "--disallow-module-loading=yes", "--disallow-exit=yes", "--log-level=error",
+    "-L", f"{driver} sink_name=aurora", "-L", "module-suspend-on-idle",
+    "-L", f"module-native-protocol-unix socket={d}/native auth-cookie={d}/cookie"]
+with (prefix / "log").open("a") as log:
+    print("pa", driver, file=log)
+if os.getenv("MOCK_AUDIO") == "sles" and driver == "module-aaudio-sink":
+    sys.exit(1)
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+(d / "state").mkdir()
+(d / "cookie").write_bytes(bytes(256))
+if "MOCK_FIFO" in os.environ:
+    os.mkfifo(d / "native")
+else:
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(d / "native"))
+    sock.listen()
+signal.pause()
+MOCK
+cat >"$PREFIX/bin/pactl" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[[ $* == 'list short sinks' && $PULSE_SERVER == unix:"${PULSE_COOKIE%/*}/native" && -s $PULSE_COOKIE ]]
+if [[ ${MOCK_AUDIO:-} == failed ]]; then exit 1; fi
+printf '0\taurora\tmodule-test\n'
+MOCK
+chmod +x "$PREFIX/bin/"{pulseaudio,pactl}
 cat >"$PREFIX/bin/am" <<'MOCK'
 #!/usr/bin/env bash
 echo "am $*" >>"$PREFIX/log"
@@ -185,6 +236,7 @@ bash install.sh >/dev/null
 bash install.sh >/dev/null
 [[ $(grep -c '^pd install --name' "$PREFIX/log") == 1 ]]
 [[ $(head -n 1 "$launcher") == "#!$PREFIX/bin/bash" ]]
+grep -q '^pkg install .* pulseaudio' "$PREFIX/log"
 aurora root
 aurora shell
 aurora doctor >/dev/null
@@ -206,6 +258,9 @@ if [[ -z ${MOCK_FIFO:-} ]]; then
     python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$socket"
 fi
 TERMUX_X11_XSTARTUP=unrelated aurora --legacy --bgra --lite --dpi 144
+logged 'pa module-aaudio-sink'
+if grep -q '^pa module-sles-sink' "$PREFIX/log"; then exit 1; fi
+if compgen -G "$PREFIX/tmp/.X11-unix/au.*" >/dev/null; then exit 1; fi
 logged 'x11 :1 -nolisten tcp -dpi 144 -legacy-drawing -force-bgra'
 logged 'am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity'
 [[ $(grep -E '^(desktop ready|am start)' "$PREFIX/log" | head -1) == 'desktop ready' ]]
@@ -227,6 +282,12 @@ grep -q 'late desktop ready' "$tmp/late.log"
 [[ ! -e $socket && ! -e $PREFIX/switched ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
 opens=$(grep -c '^am start' "$PREFIX/log")
+MOCK_AUDIO=sles aurora --manual >"$tmp/sles.log"
+logged 'pa module-sles-sink'
+grep -q 'PulseAudio (sles)' "$tmp/sles.log"
+MOCK_AUDIO=failed aurora --safe >"$tmp/no-audio.log" 2>&1
+grep -q '音なしで起動します' "$tmp/no-audio.log"
+if compgen -G "$PREFIX/tmp/.X11-unix/au.*" >/dev/null; then exit 1; fi
 aurora --manual --lite --dpi 130
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=1 AURORA_DPI=130 /bin/bash /opt/aurora/start.sh'
 aurora --legacy --safe --safe --dpi 120
@@ -246,7 +307,12 @@ logged 'am start --user 12 -a android.intent.action.VIEW -d https://www.youtube.
 [[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == 1 ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
 TERMUX__USER_ID=0 aurora chrome
+intents=$(grep -c 'android.intent.action.VIEW' "$PREFIX/log")
 TERMUX__USER_ID=0 aurora youtube
+[[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == "$intents" ]]
+grep -F 'AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1' "$PREFIX/log" | grep -q 'AURORA_DPI=144'
+expect_failure aurora youtube https://example.com
+TERMUX__USER_ID=0 aurora youtube-android
 logged 'am start --user 0 -a android.intent.action.VIEW -d https://www.google.com/ com.android.chrome'
 logged 'am start --user 0 -a android.intent.action.VIEW -d https://www.youtube.com/ com.android.chrome'
 aurora --dpi 160 --hidpi --safe
@@ -299,6 +365,7 @@ with out.open("w") as log:
         await_file(prefix / "finished")
 PY
 if grep -Eq '^pd (kill|ps)( |$)' "$PREFIX/log"; then exit 1; fi
+if compgen -G "$PREFIX/tmp/.X11-unix/au.*" >/dev/null; then exit 1; fi
 [[ ! -e $PREFIX/switched ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
 echo 'unrelated' >"$PREFIX/owner"
