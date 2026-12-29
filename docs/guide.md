@@ -175,7 +175,7 @@ aurora net --firefox
 | --- | --- |
 | 両方 `OK` | テスト文字を描けています。Termux:X11 での表示や動画再生は別途確認してください |
 | 標準で `FONT` 、共有なしで `OK` | [YouTube の互換モード](#youtube-のタブが落ちるとき) でフォント一覧の共有を止めて試します |
-| 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。フォント未導入とは限りません。両方の結果を控えます |
+| 両方 `FONT` | 名前解決不要のページでも [Firefox が使えるフォントを見つけられません](https://github.com/mozilla-firefox/firefox/blob/esr153/gfx/thebes/gfxTextRun.cpp#L2164-L2238)。PRoot 5.1.107.80 では [専用の起動方法](#描画検査で両方とも-font-になる場合) を試してください |
 | `TIMEOUT` または `EXIT` | 時間内に処理が終わらなかったか、Firefox が正常に画像を出力できませんでした |
 | `ERROR` または `BLANK` | 検査自体に失敗したか、画像にテスト文字を確認できませんでした |
 
@@ -187,6 +187,26 @@ cd ~/termux-aurora && git pull --ff-only && {
     bash bin/aurora net --firefox
 }
 ```
+
+### 描画検査で両方とも FONT になる場合
+
+Galaxy Fold で `aurora net --firefox` が 2 回とも `FONT` になったケースを、Linux ARM64 上で再現しました。対象は ARM64 の Termux で PRoot 5.1.107.80 を使っている場合です。ほかの版を使っている場合はダウングレードしないでください。
+
+作業を保存して Aurora からログアウトし、Termux で実行します。既存の Aurora を再インストールする必要はありません。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
+```
+
+初回はビルドに必要な `clang` 、`make` 、`gawk` が足りなければ Termux のパッケージ管理画面に進みます。追加されるパッケージと容量を確認してください。スクリプトは [Termux 公式のソース](https://github.com/termux/proot/tree/cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2) に [変更箇所が 1 つのパッチ](../compat/termux-proot.patch) を適用し、専用の PRoot を `$PREFIX/libexec/aurora-firefox-…` に作ります。Google Play 版はアプリ同梱のローダーを使います。ビルド情報が必要な場合、[公式の同じ版](https://github.com/termux-play-store/termux-packages/releases/tag/proot-2026.06.21-r1) を取得してハッシュと実行コードの一致を確認します。
+
+描画が 2 回とも `OK` なら自動で Aurora を起動します。`[4/4]` が出たら Termux:X11 を開いてください。検査だけを行うにはリポジトリ内で `bash firefox.sh --check` を実行します。検査に失敗した場合、スクリプトは YouTube を開きません。
+
+専用の PRoot を使う範囲はこのコマンドから起動したセッション全体です。[YouTube 互換モード](#youtube-のタブが落ちるとき) で `--no-sysvipc` も指定します。次回も同じ方法で開くには `cd ~/termux-aurora && bash firefox.sh` を使います。ログアウト後に `aurora` だけで起動すると通常版に戻ります。通常の `aurora net --firefox` は引き続き標準の PRoot を検査します。
+
+Firefox はファイルを開く際、別のプロセスにアクセス許可を問い合わせます。Termux 版 PRoot がこのときの信号を先に処理する [既知の問題](https://github.com/termux/proot/issues/139) があり、フォント一覧を取得できても文字を描けないことがあります。パッチは Firefox が処理する番号付きの信号をアプリ側に届けます。Firefox のサンドボックスとサイト分離の設定は変えません。
+
+[ARM64 での比較結果](https://github.com/piyonakajima/termux-aurora/actions/runs/52489540843/job/162383922773) では Firefox ESR 153.9 で標準の PRoot が `FONT` 2 回、専用版が `OK` 2 回になりました。専用版では仮想 X11 での文字描画、JavaScript、ローカルの VP9 動画再生も確認しました。Android 実機の YouTube 再生は未確認です。
 
 ### YouTube のタブが落ちるとき
 

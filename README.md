@@ -152,6 +152,8 @@ YouTube はコンパスの右隣の赤い再生ボタンから開きます。普
 
 `aurora net` で YouTube が `HTTP 200` でもタブが落ちる場合は、[Firefox の名前解決と文字描画を個別に確認](docs/guide.md#名前解決と文字描画を別々に試す) できます。Termux の別タブで `aurora net --firefox` を実行すると、外部のページを開かずにテスト文字を描きます。
 
+両方とも `FONT` になる ARM64 端末で PRoot 5.1.107.80 を使っている場合は、[Firefox 用の起動スクリプト](docs/guide.md#描画検査で両方とも-font-になる場合) を試せます。Termux 標準の PRoot はそのまま残ります。
+
 ログアウト後に `aurora youtube --compat` で [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を試せます。以前の履歴やログイン状態は引き継ぎません。
 
 Android 版 Chrome を使う場合は、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」が Android 版 Chrome を開くようになります。赤い再生ボタンは引き続き Aurora 内で開きます。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
