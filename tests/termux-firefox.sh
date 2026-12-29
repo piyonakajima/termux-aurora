@@ -38,7 +38,6 @@ prepare_build() {
 #define ASHMEM_GET_SIZE _IO(0x77, 4)
 EOF
     sed -i '1a #include <string.h>' "$src/src/extension/ashmem_memfd/ashmem_memfd.c"
-
 }
 prepare_build
 build() {
@@ -86,8 +85,16 @@ restricted_probes() {
         echo "Restricted rendering $1 $trace"
         status=0
         login_probe "$trace" "$src/blocked_void" --trap "$src/blocked_statx" --trap \
-            /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube || status=$?
+            /usr/bin/python3 -I - --youtube </src/desktop/firefox_probe.py >"$src/result" || status=$?
+        cat "$src/result"
         echo "Restricted rendering $1 $trace status $status"
+        if [[ $1 == 5.1.107.80 && $trace == full && $status == 1 ]]; then
+            # Older kernels may also pass. Accept only the reproduced failure.
+            grep -q 'errno=38 stage=launch-cwd' "$src/result"
+        else
+            (( status == 0 ))
+            grep -q 'Firefox 描画（YouTube 互換）  OK$' "$src/result"
+        fi
     done
 }
 restricted_probes 5.1.107.80
@@ -95,6 +102,7 @@ restricted_probes 5.1.107.80
 # Keep the installed Play loader ABI. v5.1.107.96 includes the Android
 # syscall accounting fix 6b2b7ccc and still uses .80's ARM64 loader.
 private=a179d3e8a4e045aaa1fb8cc3284f23509d96d353
+grep -Fxq "revision=$private" /src/firefox.sh
 git -C "$src" fetch -q --depth=1 https://github.com/termux/proot.git "$private"
 git -C "$src" diff --exit-code "$revision" "$private" -- src/loader src/arch.h src/execve/exit.c
 git -C "$src" checkout -q -f --detach "$private"
@@ -108,9 +116,13 @@ login_probe fast /usr/bin/python3 -I /src/desktop/firefox_probe.py --check
 echo 'Check the SIGSYS retry with full PRoot tracing'
 login_probe full /usr/bin/python3 -I /src/desktop/firefox_probe.py --youtube
 
-runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
-    TEST_PROOT="$src/src/proot" timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
-    dbus-run-session -- bash /src/tests/firefox-arm64.sh
+for trace in fast full; do
+    echo "Restricted X11 with private PRoot 5.1.107.96 $trace"
+    runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
+        TEST_PROOT="$src/src/proot" TEST_RESTRICTED="$src" TEST_TRACE="$trace" TEST_YOUTUBE=1 \
+        timeout -k 5s 125s xvfb-run -a -s '-screen 0 1080x1400x24' \
+        dbus-run-session -- bash /src/tests/firefox-arm64.sh
+done
 
 # Verify the official Play loader's symbol table against the APK packaging
 # recipe. Read metadata only. Never launch an Android binary on this runner.

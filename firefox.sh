@@ -22,7 +22,9 @@ if [[ $mode != check ]]; then
     flock -n "$PREFIX/tmp/.aurora-display.lock" true ||
         die '作業を保存して Aurora からログアウトしてください。検査だけなら bash firefox.sh --check で実行できます。'
 fi
-revision=cd02c79e0ff84db3a22616e49ad44b0cc22ef4f2
+# The private build includes Termux's fix for ENOSYS during full tracing.
+# Keep the installed package and the Google Play loader at .80.
+revision=a179d3e8a4e045aaa1fb8cc3284f23509d96d353
 version=$(dpkg-query -W -f='${Version}' proot)
 [[ $version == 5.1.107.80 || $version == 5.1.107.80-* ]] ||
     die "この起動方法は PRoot 5.1.107.80 用です。インストール済みの $version は変更しません。"
@@ -32,7 +34,7 @@ build() (
     mkdir -p "$PREFIX/libexec"
     tmp=$(mktemp -d "$PREFIX/libexec/.aurora-build.XXXXXXXX")
     trap 'rm -rf -- "$tmp"' EXIT
-    echo 'Termux 公式の PRoot 5.1.107.80 を GitHub から取得します。'
+    echo 'Firefox 専用に Termux 公式の PRoot 5.1.107.96 を GitHub から取得します。'
     git -C "$tmp" init -q
     git -C "$tmp" fetch -q --depth=1 https://github.com/termux/proot.git "$revision"
     git -C "$tmp" checkout -q --detach FETCH_HEAD
@@ -49,9 +51,6 @@ build() (
         prepare_play_loader "$play" "$tmp"
         loader=${play%/*}
         opts+=(-o loader/loader)
-    else
-        # Newer linkers have dropped --rosegment.
-        sed -i 's/,--rosegment,/,/' "$tmp/src/GNUmakefile"
     fi
     if ! CPPFLAGS="-DARG_MAX=131072" make -s -C "$tmp/src" -j2 CC=clang HAS_LOADER_32BIT= \
             PROOT_WITH_LIBANDROID_SHMEM=true PROOT_UNBUNDLE_LOADER="$loader" "${opts[@]}" proot \
@@ -95,7 +94,7 @@ fi
 [[ ! -L $dest && -d $dest && -O $dest && -x $dest/proot && ( -f $play || -x $dest/loader ) &&
    ! -L $dest/proot && ! -L $dest/loader ]] || die '専用の PRoot を確認できません。'
 export PATH="$dest:$PATH" PD_PROOT_BIN="$dest/proot"
-echo '専用の PRoot で文字描画を確認します。'
+echo '専用の PRoot 5.1.107.96 で文字描画を確認します。'
 # Use the same IPC settings as the session. On Play builds the linker
 # may reject PRoot's --shm-helper before Firefox has rendered anything.
 probe=(bash "$src/bin/aurora" net --firefox --no-sysvipc "--$mode")

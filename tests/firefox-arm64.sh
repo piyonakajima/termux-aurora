@@ -8,8 +8,7 @@ wm=$!
 trap 'kill "$wm" 2>/dev/null || :' EXIT
 export AURORA_YOUTUBE_COMPAT=1 AURORA_DPI=144
 dpkg-query -W firefox-esr
-# Test the installed CLI's browser launch path. Replace the destination
-# before opening the window, so no video or page is requested from YouTube.
+# Test the installed CLI's browser launch path. Always start with a local page.
 cat >launch.py <<'PY'
 from types import SimpleNamespace
 import sys
@@ -23,7 +22,15 @@ manager = browser.Browsers(shell, after=lambda *_: None)
 manager.open(manager.YOUTUBE)
 sys.exit(manager.processes[manager.YOUTUBE].wait())
 PY
-"${TEST_PROOT:-/usr/local/bin/proot}" -r / -w "$HOME" python3 -u launch.py &
+args=(-r / -w "$HOME")
+if [[ -n ${TEST_RESTRICTED:-} ]]; then
+    export PROOT_L2S_DIR="$TEST_RESTRICTED/links"
+    if [[ $TEST_TRACE == full ]]; then export PROOT_NO_SECCOMP=1; fi
+    args+=(--kill-on-exit --link2symlink -L --change-id="$(id -u):$(id -g)"
+           --bind="$TEST_RESTRICTED/shm:/dev/shm"
+           "$TEST_RESTRICTED/blocked_void" --trap "$TEST_RESTRICTED/blocked_statx" --trap)
+fi
+"${TEST_PROOT:-/usr/local/bin/proot}" "${args[@]}" python3 -u launch.py &
 player=$!
 trap 'kill "$wm" "$player" 2>/dev/null || :' EXIT
 win=$(timeout 65s xdotool search --sync --onlyvisible --name 'Aurora Start.*Firefox|Firefox.*Aurora Start' | head -n1)
@@ -31,4 +38,19 @@ grep -Fq '"javascript.options.ion", false' .config/aurora/firefox-youtube-compat
 grep -Fq '"gfx.e10s.font-list.shared", false' .config/aurora/firefox-youtube-compat/user.js
 xdotool windowactivate --sync "$win"
 python3 /src/tests/page.py
+# Optional, anonymous homepage check in the disposable ARM64 runner only.
+# Never click a video, accept a consent dialog or sign in. A remote site
+# response is informational and cannot replace the local rendering tests.
+if [[ ${TEST_YOUTUBE:-} == 1 && ${TEST_TRACE:-} == full ]]; then
+    xdotool key ctrl+l
+    xdotool type --delay 35 'https://www.youtube.com/'
+    xdotool key Return
+    if timeout 35s xdotool search --sync --onlyvisible --name '^YouTube .*Firefox$' >/dev/null &&
+            sleep 6 && xdotool getwindowname "$win" | grep -q '^YouTube .*Firefox$'; then
+        echo 'YouTube homepage title observed in Firefox through full PRoot tracing.'
+    else
+        echo 'YouTube homepage title not confirmed.'
+    fi
+fi
 xdotool key ctrl+shift+q
+wait "$player"

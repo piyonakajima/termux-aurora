@@ -28,7 +28,8 @@ set -eu
 case "$3" in
     init) mkdir -p "$2/src/loader" "$2/src/extension/ashmem_memfd"
         touch "$2/src/extension/ashmem_memfd/ashmem_memfd.c" "$2/src/GNUmakefile" ;;
-    fetch) echo "$7" > "$2/revision" ;;
+    fetch) [[ $7 == a179d3e8a4e045aaa1fb8cc3284f23509d96d353 ]]
+        echo "$7" > "$2/revision" ;;
     checkout) ;;
     rev-parse) cat "$2/revision" ;;
     apply) [[ -s $4 ]] ;;
@@ -76,7 +77,8 @@ FAIL_BUILD=yes expect_error --check
 [[ $(cat "$TEST_LOG") == make ]]
 ! compgen -G "$PREFIX/libexec/.aurora-build.*" >/dev/null || exit 1
 : >"$TEST_LOG"
-bash firefox.sh --check
+bash firefox.sh --check >"$t/out"
+grep -Fq '専用の PRoot 5.1.107.96 で文字描画' "$t/out"
 [[ $(cat "$TEST_LOG") == $'make\nnet --firefox --no-sysvipc --check' ]]
 flock -u 8
 : >"$TEST_LOG"
