@@ -1,5 +1,6 @@
 """Nonblocking browser launch and window reuse for the GTK and Tk desktops."""
 import os
+import stat
 import subprocess
 from time import monotonic
 
@@ -10,24 +11,40 @@ CJK = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 CJK_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 
 
+def _original_prefs(dpi):
+    return ('user_pref("gfx.webrender.software", true);\n'
+            'user_pref("media.hardware-video-decoding.enabled", false);\n'
+            'user_pref("media.ffvpx-hw.enabled", false);\n'
+            'user_pref("dom.ipc.processCount", 2);\n'
+            'user_pref("dom.ipc.processCount.webIsolated", 1);\n'
+            'user_pref("javascript.options.wasm_disable_huge_memory", true);\n'
+            f'user_pref("layout.css.devPixelsPerPx", "{max(1.25, dpi / 96):.2f}");\n').encode()
+
+
 def compatibility_profile(dpi):
     """Use an independent profile, leaving the regular Firefox profile untouched."""
     profile = CONFIG / "firefox-compat"
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # Seed once. Preserve edits and never inject preferences into a running
-    # browser. Limit per-site processes without switching off site isolation.
     prefs = profile / "user.js"
+    # Keep site isolation and the content sandbox. Avoid preallocating idle
+    # web processes and relying on GPU buffer sharing in the container.
+    extra = (b'user_pref("gfx.x11-egl.force-disabled", true);\n'
+             b'user_pref("widget.dmabuf.enabled", false);\n'
+             b'user_pref("dom.ipc.processPrelaunch.enabled", false);\n')
     try:
-        with prefs.open("x", encoding="utf-8") as out:
-            out.write('user_pref("gfx.webrender.software", true);\n'
-                      'user_pref("media.hardware-video-decoding.enabled", false);\n'
-                      'user_pref("media.ffvpx-hw.enabled", false);\n'
-                      'user_pref("dom.ipc.processCount", 2);\n'
-                      'user_pref("dom.ipc.processCount.webIsolated", 1);\n'
-                      'user_pref("javascript.options.wasm_disable_huge_memory", true);\n'
-                      f'user_pref("layout.css.devPixelsPerPx", "{max(1.25, dpi / 96):.2f}");\n')
+        with prefs.open("xb") as out:
+            out.write(_original_prefs(dpi) + extra)
     except FileExistsError:
-        pass
+        # Only upgrade an exact Aurora seed, retaining the original scale
+        # even if the user now launches at a different DPI.
+        info = prefs.lstat()
+        if (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
+                info.st_size == len(_original_prefs(dpi)) and os.access(prefs, os.W_OK)):
+            with prefs.open("a+b") as out:
+                out.seek(0)
+                old = out.read(info.st_size + 1)
+                if any(old == _original_prefs(n) for n in range(90, 193)):
+                    out.write(extra)
     return profile
 
 
@@ -91,14 +108,15 @@ class Browsers:
                     "-html-user-font-size", str(round(18 * scale)), START]
             d.notice("軽量ブラウザを開きます")
         else:
-            # Keep the browser sandbox and prefer software
-            # rendering on X11; accelerated EGL surfaces can show up blank.
-            for key in ("MOZ_FAKE_NO_SANDBOX", "MOZ_DISABLE_CONTENT_SANDBOX"):
+            # Firefox treats any nonempty MOZ_X11_EGL (including "0") as
+            # force-enable, overriding even the compatibility profile.
+            for key in ("MOZ_FAKE_NO_SANDBOX", "MOZ_DISABLE_CONTENT_SANDBOX", "MOZ_X11_EGL"):
                 env.pop(key, None)
-            env.update(MOZ_ENABLE_WAYLAND="0", MOZ_X11_EGL="0", LIBGL_ALWAYS_SOFTWARE="1",
+            env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
                        GDK_BACKEND="x11", GIO_USE_VFS="local")
             args = ["firefox-esr", "--width", str(width), "--height", str(height), "--new-window", START]
             if kind == self.COMPAT:
+                env["GDK_GL"] = "disable"
                 try:
                     profile = compatibility_profile(dpi)
                 except OSError as exc:

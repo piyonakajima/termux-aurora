@@ -2,6 +2,7 @@
 from base64 import b64decode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
+import sys
 import threading
 import time
 
@@ -24,6 +25,10 @@ RED_WEBM = (
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/read":
+            self.reply("text/html; charset=utf-8",
+                       "<!doctype html><title>Aurora Reading OK</title><p>日本語の本文</p>".encode())
+            return
         if self.path == "/red.webm":
             self.reply("video/webm", b64decode(RED_WEBM))
             return
@@ -73,6 +78,14 @@ def send(*args):
 with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
+        if sys.argv[1:] == ["links"]:
+            send("key", "g")
+            time.sleep(.35)
+            send("type", "--delay", "30", f"http://127.0.0.1:{server.server_port}/read")
+            send("key", "Return")
+            send("search", "--sync", "--onlyvisible", "--name", "Links .*Aurora Reading OK")
+            print("Links2 loaded a local HTTP article with Firefox still open.")
+            sys.exit(0)
         send("key", "ctrl+t")
         time.sleep(.5)
         send("key", "ctrl+l")

@@ -101,11 +101,15 @@ aurora --safe --hidpi
 
 ### Firefox のタブが落ちるとき
 
-「Gah. Your tab just crashed.」は Firefox のタブが異常終了したときの表示です。Aurora は [PRoot-Distro 5.10.3 の共有メモリ対策](https://github.com/termux/proot-distro/releases/tag/v5.10.3) を古い環境でも使えるよう、起動時に `MOZ_SHM_NO_SEALS=1` を設定します。タブだけが落ちた場合は Links2 へ自動で切り替わりません。Links2 は YouTube の動画再生には向きません。
+「Gah. Your tab just crashed.」と出ても、Firefox のウインドウが残っていれば Aurora は別のブラウザを自動で開きません。記事を読む場合はセーフモードの左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。通常モードではコンパスを右クリックして「軽量ブラウザで開く」を選んでください。Firefox のタブを閉じる必要はありません。
+
+Links2 の起動ページから「ウィキペディア」を開けます。閲覧中の URL は自動転送しません。別の記事を開くときは G キーで URL を入力します。JavaScript が必要なサイトや動画には Firefox か Android 版 Chrome を使ってください。
 
 Aurora の画面内で試すなら「Firefox（互換）」を選びます。セーフモードでは左上の山のアイコン、通常モードではコンパスの右クリックから開けます。通常の Firefox とは別のプロファイルを使うため、履歴やログイン情報は引き継ぎません。普段のプロファイルや開いているタブはそのまま残ります。
 
-互換モードではソフトウェア描画と動画のソフトウェアデコードを使い、サイトごとのプロセス数を抑えます。初回起動時に Debian の `~/.config/aurora/firefox-compat/user.js` に設定を保存します。動画の動きが重くなる場合があります。
+互換モードではソフトウェア描画と動画のソフトウェアデコードを使い、サイトごとのプロセス数を抑えます。EGL と DMA-BUF による描画や画面データの共有、待機用のコンテンツプロセスの先行起動も止めます。動画の動きが重くなる場合があります。
+
+専用の設定ファイルは Debian の `~/.config/aurora/firefox-compat/user.js` です。旧版の初期設定のままなら、次に「Firefox（互換）」を起動するときに追加設定を書き込みます。自分で編集した設定は変更しません。通常版と互換版のどちらも [PRoot-Distro の共有メモリ対策](https://github.com/termux/proot-distro/releases/tag/v5.10.3) を使い、Firefox のサンドボックスとサイト分離を維持します。
 
 ### Android 版 Chrome で YouTube を開く
 

@@ -103,6 +103,8 @@ Termux:X11 の「Preferences → Output → Display resolution mode」で `nativ
 
 Dock の左から3番目のコンパスは、標準で Debian の Firefox ESR を開きます。タブが落ちる場合は、セーフモードなら左上の山のアイコン、通常モードならコンパスの右クリックから「Firefox（互換）」を試せます。
 
+セーフモードで記事を読みたいときは、左上の山のアイコンから「軽量ブラウザ（Links2）」を選びます。Firefox を閉じずに開けます。ウィキペディアは起動ページから直接選べます。
+
 Android 版 Chrome を使うには、ログアウト後に Termux で `aurora --safe --android` を実行します。コンパスと上部の「Chrome」から Android 版 Chrome が開きます。YouTube は左上の山のアイコンから「YouTube（Android）」を選んでください。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)
 
 </details>

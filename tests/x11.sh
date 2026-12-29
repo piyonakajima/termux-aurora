@@ -139,7 +139,7 @@ if [[ ${1:-} == hidpi ]]; then
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | grep -Fx 'HEIGHT=114'
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 964
+    xdotool mousemove 230 1052
     sleep .5
     scrot -o .screens/hidpi.png
     xdotool click 1
@@ -147,7 +147,7 @@ if [[ ${1:-} == hidpi ]]; then
     [[ $msg == Y ]]
     xdotool mousemove 46 42 click 1
     wait_window '^Aurora Menu$'
-    xdotool mousemove 230 876 click 1
+    xdotool mousemove 230 964 click 1
     IFS= read -t 4 -r -N 1 -u 6 msg
     [[ $msg == C ]]
     # The compass and the top shortcut must respect --android too.
@@ -206,7 +206,7 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 130 198
     sleep .35
     scrot -o .screens/menu.png
-    xdotool mousemove 120 342 click 1
+    xdotool mousemove 120 386 click 1
     wait_window '^Aurora Status$'
     sleep .6
     xdotool mousemove 412 744 click 1
@@ -225,11 +225,15 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
     sleep 1
     scrot -o .screens/firefox.png
-    xdotool mousemove 486 744 click 3
+    # A tab can crash while Firefox stays open. Reach Links without right-click.
+    xdotool mousemove 23 17 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 120 286 click 1
     sleep 2
     xwininfo -root -tree | grep -iE 'links|firefox'
     wait_window 'Links .*Aurora Start'
     scrot -o .screens/links.png
+    python3 /src/tests/page.py links
     xdotool mousemove 486 744 click 1
     sleep .5
     xdotool getactivewindow getwindowname | grep 'Aurora Start.*Firefox'

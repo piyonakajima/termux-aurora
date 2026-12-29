@@ -88,7 +88,9 @@ Both desktops follow the live X11 screen size. If only the left half fills after
 
 By default, the compass opens Firefox ESR. If no browser window appears within 12 seconds, Aurora opens graphical Links2. Tap the compass again while Firefox starts to switch sooner. Both open a local page with a Google search form. Use Firefox for sites that need JavaScript.
 
-If Firefox tabs keep crashing, select **Firefox（互換）** from the mountain menu in safe mode or right-click the compass on the regular desktop. This runs Firefox with a separate profile, software video decoding and fewer processes per site. The regular profile and its tabs stay intact.
+If a tab crashes, open **軽量ブラウザ（Links2）** from the mountain menu in safe mode to read articles without closing Firefox. Select **ウィキペディア** on the start page for Wikipedia, or press G to enter a URL. Aurora does not transfer the contents of the crashed tab.
+
+For sites that need JavaScript, select **Firefox（互換）** from the same menu or right-click the compass on the regular desktop. The separate compatibility profile skips EGL, DMA-BUF and idle web process prelaunch, and uses software video decoding. Aurora updates the original compatibility defaults only if you have left them unchanged. Your regular profile and its tabs stay intact.
 
 To switch to Android Chrome, start Aurora with `aurora --safe --hidpi --android`. The compass and the Chrome shortcut now open Android Chrome. Choose **YouTube（Android）** in the mountain menu to go straight to YouTube. If nothing opens, run `aurora youtube` or `aurora chrome` in a new Termux session. Choose **Firefox** in the mountain menu to keep browsing in Debian.
 

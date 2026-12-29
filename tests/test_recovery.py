@@ -89,9 +89,13 @@ class TestRecovery(unittest.TestCase):
                     menu = Menu(d, Mock(), controls=False)
                     menu.highlight(2)  # Firefox
                     menu.choose()
+                    menu = Menu(d, Mock(), controls=False)
+                    menu.highlight(4)  # Links, even with a live Firefox or Android bridge
+                    menu.choose()
                 self.assertEqual(d.open_android.call_args_list, [call("chrome")] * (2 if android else 0))
                 defaults = [] if android else [call(), call()]
-                self.assertEqual(d.browsers.open.call_args_list, defaults + [call(Browsers.LINKS), call()])
+                self.assertEqual(d.browsers.open.call_args_list,
+                                 defaults + [call(Browsers.LINKS), call(), call(Browsers.LINKS)])
 
     def test_picker_survives_keyboard_resize(self):
         d = self.desktop

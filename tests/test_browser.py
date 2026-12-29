@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
-from browser import Browsers, START
+from browser import Browsers, START, compatibility_profile
 
 
 class TestBrowsers(unittest.TestCase):
@@ -32,6 +32,7 @@ class TestBrowsers(unittest.TestCase):
 
     def test_normal_launch_and_exit(self):
         with patch.dict("os.environ", {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/test",
+                                       "MOZ_X11_EGL": "1",
                                        "MOZ_DISABLE_CONTENT_SANDBOX": "1",
                                        "MOZ_FAKE_NO_SANDBOX": "1"}):
             self.browser.open()
@@ -41,7 +42,7 @@ class TestBrowsers(unittest.TestCase):
                                "--new-window", START])
         self.assertNotIn("MOZ_DISABLE_CONTENT_SANDBOX", env)
         self.assertNotIn("MOZ_FAKE_NO_SANDBOX", env)
-        self.assertEqual(env["MOZ_X11_EGL"], "0")
+        self.assertNotIn("MOZ_X11_EGL", env)
         self.screen.browser.return_value = True
         self.tick()
         self.desktop.notice.assert_called_with("")
@@ -55,14 +56,21 @@ class TestBrowsers(unittest.TestCase):
         self.screen.browser.side_effect = lambda kind, **kw: kind == Browsers.FIREFOX
         self.browser.open()
         self.spawn.assert_not_called()
-        self.browser.open(Browsers.COMPAT)
+        with patch.dict("os.environ", {"MOZ_X11_EGL": "0"}):
+            self.browser.open(Browsers.COMPAT)
         cmd = self.spawn.call_args.args[0]
+        env = self.spawn.call_args.kwargs["env"]
+        self.assertNotIn("MOZ_X11_EGL", env)
+        self.assertEqual(env["GDK_GL"], "disable")
         self.assertIn("--new-instance", cmd)
         self.assertEqual(cmd[cmd.index("--class") + 1], Browsers.COMPAT)
         path = Path(cmd[cmd.index("--profile") + 1])
         self.assertEqual(path, root / "firefox-compat")
         prefs = (path / "user.js").read_text()
         self.assertIn('user_pref("gfx.webrender.software", true)', prefs)
+        self.assertIn('user_pref("gfx.x11-egl.force-disabled", true)', prefs)
+        self.assertIn('user_pref("widget.dmabuf.enabled", false)', prefs)
+        self.assertIn('user_pref("dom.ipc.processPrelaunch.enabled", false)', prefs)
         self.assertNotIn("sandbox", prefs)
         self.assertNotIn("fission", prefs)
         self.browser.open(Browsers.COMPAT)
@@ -71,6 +79,28 @@ class TestBrowsers(unittest.TestCase):
         self.screen.browser.return_value = True
         self.tick()
         self.assertFalse(self.browser.pending)
+
+    def test_upgrade_stock_compat_once_preserving_scale_and_custom_edits(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        prefs = compatibility_profile(144) / "user.js"
+        fresh = prefs.read_bytes()
+        old = fresh.split(b'user_pref("gfx.x11-egl.force-disabled"')[0]
+        self.assertIn(b'"1.50"', old)
+        prefs.write_bytes(old)
+        for _ in range(2):
+            compatibility_profile(110)
+            self.assertEqual(prefs.read_bytes(), fresh)
+        custom = old.replace(b'Count", 2', b'Count", 4')
+        self.assertNotEqual(old, custom)
+        prefs.write_bytes(custom)
+        compatibility_profile(144)
+        self.assertEqual(prefs.read_bytes(), custom)
+        prefs.rename(root / "custom")
+        (root / "custom").write_bytes(old)
+        prefs.symlink_to(root / "custom")
+        compatibility_profile(144)
+        self.assertEqual(prefs.read_bytes(), old)
 
     def test_compat_preserves_edited_preferences(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
