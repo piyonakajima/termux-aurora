@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
-from browser import Browsers, START, LINKS_START, compatibility_profile
+from browser import Browsers, START, LINKS_START, CJK_MONO, compatibility_profile
 
 
 class TestBrowsers(unittest.TestCase):
@@ -54,7 +54,10 @@ class TestBrowsers(unittest.TestCase):
         from html.parser import HTMLParser
         from urllib.parse import urlparse
         self.browser.open(Browsers.LINKS)
-        self.assertEqual(self.spawn.call_args.args[0][-1], LINKS_START)
+        cmd = self.spawn.call_args.args[0]
+        self.assertEqual(cmd[-1], LINKS_START)
+        for flag in ("-font-monospaced", "-font-monospaced-bold"):
+            self.assertEqual(cmd[cmd.index(flag) + 1], CJK_MONO)
         self.assertNotEqual(START, LINKS_START)
         self.assertEqual(urlparse(LINKS_START).scheme, "file")
         tags = []

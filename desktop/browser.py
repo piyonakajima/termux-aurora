@@ -12,6 +12,9 @@ LINKS_START = (BASE / "links.html").as_uri()
 YOUTUBE_HOME = "https://www.youtube.com/"
 CJK = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 CJK_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
+# Links measures form controls in space widths. A proportional CJK face
+# compresses a 16-character input to six letters and clips submit labels.
+CJK_MONO = "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf"
 
 
 def _original_prefs(dpi):
@@ -164,7 +167,7 @@ class Browsers:
             # Japanese face (index 0) of Debian's Noto CJK collections.
             args = ["links2", "-g", "-driver", "x", "-mode", f"{width}x{height}",
                     "-font", CJK, "-font-bold", CJK_BOLD,
-                    "-font-monospaced", CJK, "-font-monospaced-bold", CJK_BOLD,
+                    "-font-monospaced", CJK_MONO, "-font-monospaced-bold", CJK_MONO,
                     "-html-user-font-size", str(round(18 * scale)), LINKS_START]
             d.notice("軽量ブラウザを開きます")
         else:

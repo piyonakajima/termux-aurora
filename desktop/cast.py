@@ -67,14 +67,14 @@ class Cast:
             return btn
 
         label("テレビに画面全体を映す", 20, "#172846", True, 0)
-        label("テレビと同じ Wi-Fi に接続します。通知や他のアプリも映るので、共有前に隠してください。")
+        label("テレビと同じ Wi-Fi につなぎます。\n通知や他のアプリも映るので、先に隠してください。")
         first = button("キャスト設定を開く", b"T", True)
-        label("Galaxy は画面右上から下にスワイプし、Smart View でテレビを選んで「開始」。")
+        label("Galaxy は右上から下へスワイプ。\nSmart View でテレビを選び「開始」を押します。")
         button("Google Home を開く", b"G", False)
-        label("Google Cast 対応テレビを長押しし、キャストの「画面をキャスト」を選びます。")
+        label("対応テレビのタイルを長押しして、\n「画面をキャスト」を選びます。")
         label("接続したら", 14, "#172846", True, 12)
-        label("共有範囲を聞かれたら「画面全体」を選び、Termux:X11 に戻ります。")
-        label("終了は Smart View の「接続を解除」か、Google Home の「ミラーリングを停止」。")
+        label("共有範囲を聞かれたら「画面全体」を選び、\nTermux:X11 に戻ります。")
+        label("終了は Smart View の「接続を解除」か、\nGoogle Home の「ミラーリングを停止」。")
         self.status = label("接続先は Android で選びます。", 13, "#15469f", True, 10)
 
         def resize(_):
