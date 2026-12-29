@@ -173,6 +173,8 @@ Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコ�
 
 ### テレビに画面全体を映す
 
+![テレビに映すを選んだ画面。キャスト設定と Google Home のどちらかを開けます](cast.png)
+
 テレビとスマホを同じ Wi-Fi につなぎ、通知や認証コードなど見せたくない内容を隠してください。左上の山から「テレビに映す…」を選ぶか、アプリ検索に `cast` と入力します。Termux の別タブからも開けます。
 
 1. Galaxy なら `aurora cast` でキャスト設定を開きます。テレビが出なければ、端末の「設定 → 接続デバイス → [Smart View](https://www.samsung.com/jp/support/mobile-devices/how-do-i-use-screen-sharing-for-galaxy/)」で自分のテレビを選び「開始」を押してください。

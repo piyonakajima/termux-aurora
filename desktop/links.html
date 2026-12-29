@@ -9,9 +9,14 @@
 <body bgcolor="#f5f7ff" text="#202441" link="#125acb" vlink="#56459c">
   <h2>Aurora Start</h2>
   <form method="get" action="https://lite.duckduckgo.com/lite/" accept-charset="UTF-8">
-    <label for="query">DuckDuckGo Lite で検索</label><br>
-    <input id="query" name="q" type="text" size="24">
-    <input type="submit" value="Search">
+    <label for="query">DuckDuckGo Lite で検索</label>
+    <!-- The font can place Links' underline below the input's clip area. -->
+    <table border="1" cellpadding="5" cellspacing="0">
+      <tr>
+        <td bgcolor="#ffffff"><input id="query" name="q" type="text" size="20"></td>
+        <td bgcolor="#dce8ff"><input type="submit" value="Search"></td>
+      </tr>
+    </table>
   </form>
   <p><a href="https://ja.wikipedia.org/">ウィキペディア</a>　<a href="https://github.com/">GitHub</a></p>
   <hr>
