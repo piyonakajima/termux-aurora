@@ -23,7 +23,7 @@
 
 Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
 
-The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
+The desktop currently uses Japanese menus, Japanese folder names and Tokyo time. The [desktop screenshots](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) and [safe mode menu](https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969) come from a virtual X11 display on Debian. The full startup sequence on Galaxy hardware is still under test.
 
 ## Quick start
 

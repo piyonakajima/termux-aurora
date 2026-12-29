@@ -23,7 +23,7 @@
 
 Termux に `aurora` と打つと、Android の画面に Debian 13 が開きます。右上のスイッチから「ステージ」をオンにすると、画面の左端に開いているウインドウが並びます。Galaxy Fold を閉じて縦長の画面に切り替えると、ステージが隠れて作業スペースが広がります。
 
-[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380) は Debian の仮想ディスプレイで撮影しました。Android 実機での動作は検証中です。
+[デスクトップ](https://github.com/piyonakajima/termux-aurora/actions/runs/52452707680) と [セーフモードのメニュー](https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969) は Debian の仮想ディスプレイで撮影しました。Android 実機での動作は検証中です。
 
 ## インストール
 

@@ -48,9 +48,9 @@ aurora --safe
 
 Termux で `[4/4]` を確認してから、自分で Termux:X11 を開きます。青い背景と文字が先に現れ、壁紙とアイコンが続きます。Dock の黒い端末アイコンで xterm が開けば、Linux のシェルを使えます。
 
-![セーフモードのメニュー。Firefox と「画面に合わせる」を選べる](safe.png)
+![セーフモードのメニュー。Firefox と軽量ブラウザを選べる](safe.png)
 
-[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380) です。画面の幅によってアイコンの大きさが変わります。
+[Debian の仮想ディスプレイで撮影した起動画面](https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969) です。画面の幅によってアイコンの大きさが変わります。
 
 セーフモードでは Openbox と Tk が画面を作ります。Xfwm、GTK、セッション D-Bus の初期化を待たずに起動し、 `--legacy` と `--manual` を含みます。検索の対象は Dock のアプリです。通常版のキーボード操作の一部は使えません。右上のコントロールセンターと、起動中のアプリを示す Dock の点も使えます。ステージとウインドウの二分割は通常モード専用です。通常版に戻すには、左上からログアウトして `aurora` を実行します。
 
@@ -121,7 +121,7 @@ aurora --safe --hidpi --android
 
 <p align="center">
   <a href="hidpi.png"><img src="hidpi.png" width="76%" alt="高精細表示の Aurora メニューで YouTube（Android）を選択"></a><br>
-  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52455409380">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
+  <sub><a href="https://github.com/piyonakajima/termux-aurora/actions/runs/52463445969">Debian の仮想ディスプレイで撮影</a>（2048 × 1800、144 DPI）</sub>
 </p>
 
 Termux に `[4/4]` が出たら Termux:X11 を開き、左上の山のアイコンから「Chrome（Android）」か「YouTube（Android）」を選んでください。Android 側の別アプリに切り替わります。開かない場合は Termux の左端からスワイプし、「New session」で `aurora youtube` または `aurora chrome` を実行してください。
