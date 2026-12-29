@@ -1,5 +1,7 @@
 """Run with plain Python, without GTK, Tk, a display or real browsers."""
+import io
 from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 import sys
 import tempfile
@@ -7,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
-from browser import Browsers, START, LINKS_START, CJK_MONO, compatibility_profile
+from browser import Browsers, START, LINKS_START, CJK_MONO, compatibility_profile, report_firefox_errors
 
 
 class TestBrowsers(unittest.TestCase):
@@ -154,6 +156,41 @@ class TestBrowsers(unittest.TestCase):
         self.browser.open(Browsers.YOUTUBE)
         self.assertNotIn("起動中", self.desktop.notice.call_args.args[0])
         self.spawn.assert_called_once()
+
+    def test_youtube_recovery_is_explicit_and_does_not_edit_other_profiles(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        usual = compatibility_profile(144, youtube=True) / "user.js"
+        original = usual.read_bytes()
+        self.assertNotIn(b"baselinejit", original)
+        usual.write_bytes(original + b"// keep\n")
+        self.firefox.stderr = io.BytesIO(b"")
+        with patch.dict("os.environ", AURORA_YOUTUBE_COMPAT="1"):
+            self.browser.open(Browsers.YOUTUBE)
+        cmd = self.spawn.call_args.args[0]
+        self.assertEqual(cmd[-1], "https://www.youtube.com/")
+        self.assertEqual(self.spawn.call_args.kwargs["stderr"], subprocess.PIPE)
+        profile = Path(cmd[cmd.index("--profile") + 1])
+        self.assertEqual(profile, root / "firefox-youtube-compat")
+        prefs = (profile / "user.js").read_text()
+        for opt in ("baselinejit", "ion", "native_regexp", "jithints", "self_hosted.use_shared_memory"):
+            self.assertIn(f'user_pref("javascript.options.{opt}", false);', prefs)
+        for disabled in ("sandbox", "fission", "javascript.enabled"):
+            self.assertNotIn(disabled, prefs)
+        self.assertEqual(usual.read_bytes(), original + b"// keep\n")
+
+    def test_diagnostics_exclude_raw_logs_and_deduplicate_signals(self):
+        stream = io.BytesIO(b"unrelated private path\n"
+                            b"[Parent] process 123 exited on signal 11: private URL\n" * 2 +
+                            b"IPDL protocol error: Shared memory PlatformHandle is not safe to map\n"
+                            b"Sandbox: seccomp sandbox violation: private\n")
+        with patch("sys.stdout", new=io.StringIO()) as out:
+            report_firefox_errors(stream)
+        self.assertTrue(stream.closed)
+        self.assertNotIn("private", out.getvalue())
+        self.assertEqual(out.getvalue().count("SIGNAL 11"), 1)
+        self.assertIn("SHM", out.getvalue())
+        self.assertIn("SECCOMP", out.getvalue())
 
     def test_video_in_gtk_reuses_dedicated_window(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

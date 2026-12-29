@@ -6,7 +6,7 @@ import socket
 import ssl
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 import netcheck
@@ -32,20 +32,39 @@ class NetworkTests(unittest.TestCase):
             self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
             self.assertLessEqual(c.kwargs["timeout"], 5)
         self.assertEqual(self.conn.request.call_count, 2)
+        agent = "Termux-Aurora-NetCheck/1.0 (https://github.com/piyonakajima/termux-aurora)"
         for c in self.conn.request.call_args_list:
-            self.assertEqual((c.args, c.kwargs), (("HEAD", "/"), {}))
+            self.assertEqual(c.args, ("HEAD", "/"))
+            self.assertEqual(c.kwargs, {"headers": {"User-Agent": agent}})
         self.response.read.assert_not_called()
         self.assertEqual(self.conn.close.call_count, 2)
         self.assertIn("転送先は未確認", self.out.getvalue())
         self.assertIn("動画再生はこの検査の対象外", self.out.getvalue())
+        self.assertNotIn("https://", self.out.getvalue())
+        self.assertNotIn("Debian から YouTube", self.out.getvalue())
+
+    def test_youtube_ok_wikipedia_forbidden_is_still_reachable(self):
+        wiki = MagicMock()
+        wiki.__enter__.return_value.status = 403
+        self.conn.getresponse.side_effect = [self.conn.getresponse.return_value, wiki]
+        self.assertEqual(netcheck.main(), 1)
+        result = self.out.getvalue()
+        self.assertIn("www.youtube.com OK HTTP 200", result)
+        self.assertIn("www.wikipedia.org 応答あり HTTP 403", result)
+        self.assertIn("検査用のリクエストを拒否", result)
+        self.assertIn("両サイト", result)
+        self.assertNotIn("NG", result)
+        self.assertEqual(self.conn.request.call_count, 2)
+        wiki.__enter__.return_value.read.assert_not_called()
 
     def test_http_limitations(self):
-        for status, text in [(403, "拒否"), (429, "利用制限"), (503, "503")]:
-            self.response.status = status
-            ok, message = netcheck.check(netcheck.SITES[0])
-            self.assertFalse(ok)
-            self.assertIn("応答あり", message)
-            self.assertIn(text, message)
+        for status, text in [(404, "検査用"), (429, "利用制限"), (503, "サーバー側")]:
+            with self.subTest(status=status), patch("sys.stdout", new=io.StringIO()) as out:
+                self.response.status = status
+                self.assertEqual(netcheck.main(), 1)
+                self.assertIn(f"応答あり HTTP {status}", out.getvalue())
+                self.assertIn(text, out.getvalue())
+                self.assertNotIn("NG", out.getvalue())
 
     def test_failure_categories_and_no_raw_details(self):
         for error, text in [(socket.gaierror, "DNS"), (ssl.SSLCertVerificationError, "証明書"),
@@ -53,8 +72,8 @@ class NetworkTests(unittest.TestCase):
                             (http.client.BadStatusLine, "HTTPS"), (ConnectionError, "HTTPS")]:
             with self.subTest(error=error):
                 self.conn.request.side_effect = error("private")
-                ok, message = netcheck.check(netcheck.SITES[0])
-                self.assertFalse(ok)
+                status, message = netcheck.check(netcheck.SITES[0])
+                self.assertIsNone(status)
                 self.assertIn(text, message)
                 self.assertNotIn("private", message)
         self.assertEqual(self.conn.close.call_count, 6)
@@ -66,6 +85,7 @@ class NetworkTests(unittest.TestCase):
         result = self.out.getvalue()
         self.assertIn("www.youtube.com NG", result)
         self.assertIn("www.wikipedia.org OK", result)
+        self.assertNotIn("両サイト", result)
         self.assertNotIn("private", result)
 
 

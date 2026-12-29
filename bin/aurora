@@ -18,6 +18,7 @@ aurora cast [home]  画面全体をテレビに映す設定を開く（home で 
 aurora net      Debian から YouTube と Wikipedia への接続を検査
 aurora chrome   Android 版 Chrome で Google を開く
 aurora youtube  セーフモードで Aurora を起動して内部の専用ウインドウで YouTube を開く
+aurora youtube --compat  タブが落ちる場合に、別の設定で YouTube を開く
 aurora youtube-android  Android 版 Chrome で YouTube を開く
 aurora dev      Aurora 内で AI 開発ウインドウを開く
 aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（指定なしで全件）
@@ -93,6 +94,9 @@ TEXT
 軽量版の検索欄は DuckDuckGo Lite 用です。JavaScript や YouTube 動画には対応しません。
 タブが落ちたら「Firefox（互換）」を選びます。セーフモードでは左上の山、通常モードではコンパスの右クリックで開けます。
 YouTube は Dock の赤い再生ボタンです。ログアウト後に aurora youtube でも起動できます。
+接続できても YouTube のタブが落ちる場合は、ログアウト後に aurora youtube --compat を試します。
+別のプロファイルを使うのでログイン状態は引き継ぎません。動作が遅くなる場合があります。
+再び落ちたら、起動した Termux の「Firefox 診断」行を確認してください。
 動画が重ければ画質を 360p に下げてください。音の確認は aurora help audio です。
 TEXT
             ;;
@@ -176,7 +180,15 @@ case ${1:-} in
             mode=cast-home
             shift
         fi ;;
-    shell|root|doctor|net|chrome|youtube|youtube-android)
+    youtube)
+        mode=youtube
+        shift
+        if (( $# )); then
+            [[ $# == 1 && $1 == --compat ]] || die '使い方  aurora youtube [--compat]'
+            guest_options+=(AURORA_YOUTUBE_COMPAT=1)
+            shift
+        fi ;;
+    shell|root|doctor|net|chrome|youtube-android)
         mode=$1
         shift
         (( $# == 0 )) || die 'サブコマンドに引数は付けられません。'

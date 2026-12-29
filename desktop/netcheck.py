@@ -10,6 +10,7 @@ import sys
 
 
 SITES = ("www.youtube.com", "www.wikipedia.org")
+USER_AGENT = "Termux-Aurora-NetCheck/1.0 (https://github.com/piyonakajima/termux-aurora)"
 
 
 def browser_info():
@@ -27,35 +28,40 @@ def browser_info():
 
 
 def check(host):
+    """Return an HTTP status (None without a response) and a safe explanation."""
     # HTTPSConnection resolves the hostname itself. Do not send a second DNS
     # request, follow redirects, load Firefox cookies, or read the page body.
     try:
         conn = http.client.HTTPSConnection(host, timeout=4, context=ssl.create_default_context())
         try:
-            conn.request("HEAD", "/")
+            conn.request("HEAD", "/", headers={"User-Agent": USER_AGENT})
             with conn.getresponse() as response:
                 status = response.status
         finally:
             conn.close()
     except socket.gaierror:
-        return False, "DNS エラー。Android でも同じサイトが開けるか確認してください。"
+        return None, "DNS エラー。Android でも同じサイトが開けるか確認してください。"
     except ssl.SSLCertVerificationError:
-        return False, "証明書を確認できません。端末の日時と接続先を確認してください。"
+        return None, "証明書を確認できません。端末の日時と接続先を確認してください。"
     except ssl.SSLError:
-        return False, "TLS 接続に失敗しました。"
+        return None, "TLS 接続に失敗しました。"
     except TimeoutError:
-        return False, "接続が時間切れです。別の回線でもお試しください。"
+        return None, "接続が時間切れです。別の回線でもお試しください。"
     except (OSError, http.client.HTTPException):
-        return False, "HTTPS の応答がありません。"
+        return None, "HTTPS の応答がありません。"
 
-    result = f"DNS・HTTPS 応答あり  HTTP {status}"
+    result = f"HTTP {status}"
     if status == 403:
-        return False, result + "  アクセスを拒否されました。"
-    if status == 429:
-        return False, result + "  利用制限中です。時間を置いてください。"
-    if 300 <= status < 400:
+        result += "  サイトが検査用のリクエストを拒否しました。"
+    elif status == 429:
+        result += "  利用制限中です。時間を置いてください。"
+    elif 500 <= status < 600:
+        result += "  サーバー側のエラーです。"
+    elif 400 <= status < 500:
+        result += "  検査用のリクエストでエラーが返りました。"
+    elif 300 <= status < 400:
         result += "  転送先は未確認です。"
-    return 200 <= status < 400, result
+    return status, result
 
 
 def deadline(*_):
@@ -64,23 +70,33 @@ def deadline(*_):
 
 def main():
     browser_info()
-    print("Debian から YouTube と Wikipedia に接続し、応答ヘッダーだけを確認します。", flush=True)
+    print("応答ヘッダーだけを確認します（HEAD）。", flush=True)
     previous = signal.signal(signal.SIGALRM, deadline)
     success = True
+    reachable = True
     try:
         for host in SITES:
             # Include DNS and retries over multiple addresses in the deadline.
             signal.alarm(10)
             try:
-                ok, detail = check(host)
+                status, detail = check(host)
             finally:
                 signal.alarm(0)
-            print(host, "OK" if ok else "NG", detail, flush=True)
-            success &= ok
+            if status is None:
+                label = "NG"
+                reachable = False
+                success = False
+            elif 200 <= status < 400:
+                label = "OK"
+            else:
+                label = "応答あり"
+                success = False
+            print(host, label, detail, flush=True)
     finally:
         signal.signal(signal.SIGALRM, previous)
-    if success:
-        print("両サイトに接続できました。タブが落ちる場合は aurora help browser を確認してください。")
+    if reachable:
+        print("両サイトで名前解決（DNS）と HTTPS 接続に成功しました。")
+        print("タブが落ちる場合は aurora help browser を確認してください。")
     print("Firefox の描画や動画再生はこの検査の対象外です。")
     return 0 if success else 1
 

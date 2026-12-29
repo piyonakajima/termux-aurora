@@ -440,6 +440,11 @@ if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
 TERMUX__USER_ID=0 aurora chrome
 intents=$(grep -c 'android.intent.action.VIEW' "$PREFIX/log")
 TERMUX__USER_ID=0 aurora youtube
+aurora youtube --compat
+logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_YOUTUBE_COMPAT=1 AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
+expect_failure aurora youtube --compat --android
+expect_failure aurora youtube --android
+expect_failure aurora --compat
 aurora dev
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_OPEN_DEV=1 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 [[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == "$intents" ]]

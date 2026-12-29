@@ -54,6 +54,14 @@ cat check.log
 grep -q '^codex files  OK' check.log
 if [[ $status == 3 ]] && grep -Eq '^codex sandbox  NG  (OS が|マウントを)' check.log; then
     echo "::warning::Codex project read passed. The separate command sandbox is unavailable inside Docker."
-else
+elif (( status != 0 )); then
     exit "$status"
 fi
+
+# Exercise the same Debian Firefox on Linux ARM64 under PRoot, not just the
+# x86 desktop without PRoot. The content and video are served over loopback.
+apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
+    dbus-daemon firefox-esr fonts-dejavu-core libavcodec61 scrot
+runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
+    timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
+    dbus-run-session -- bash /src/tests/firefox-arm64.sh

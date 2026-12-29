@@ -1,7 +1,9 @@
 """Nonblocking browser launch and window reuse for the GTK and Tk desktops."""
 import os
+import re
 import stat
 import subprocess
+import threading
 from time import monotonic
 
 from layout import profile
@@ -27,9 +29,12 @@ def _original_prefs(dpi):
             f'user_pref("layout.css.devPixelsPerPx", "{max(1.25, dpi / 96):.2f}");\n').encode()
 
 
-def compatibility_profile(dpi, *, youtube=False):
+def compatibility_profile(dpi, *, youtube=False, recovery=False):
     """Use an independent profile, leaving the regular Firefox profile untouched."""
-    profile = CONFIG / ("firefox-youtube" if youtube else "firefox-compat")
+    name = "firefox-youtube" if youtube else "firefox-compat"
+    if recovery:
+        name = "firefox-youtube-compat"
+    profile = CONFIG / name
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     prefs = profile / "user.js"
     # Keep site isolation and the content sandbox. Avoid preallocating idle
@@ -43,6 +48,12 @@ def compatibility_profile(dpi, *, youtube=False):
                   b'user_pref("browser.shell.checkDefaultBrowser", false);\n'
                   b'user_pref("browser.aboutwelcome.enabled", false);\n'
                   b'user_pref("browser.tabs.warnOnClose", true);\n')
+    if recovery:
+        # Mirror ESR 153's LoadStartupJSPrefs troubleshooting choices. Keep
+        # JavaScript and its baseline interpreter, sandbox and site isolation.
+        for option in ("baselinejit", "ion", "native_regexp", "jithints",
+                       "self_hosted.use_shared_memory"):
+            extra += f'user_pref("javascript.options.{option}", false);\n'.encode()
     try:
         with prefs.open("xb") as out:
             out.write(_original_prefs(dpi) + extra)
@@ -58,6 +69,27 @@ def compatibility_profile(dpi, *, youtube=False):
                 if any(old == _original_prefs(n) for n in range(90, 193)):
                     out.write(extra)
     return profile
+
+
+def report_firefox_errors(stream):
+    """Show only known failure categories. Never echo browser logs or URLs."""
+    seen = set()
+    with stream:
+        for line in iter(lambda: stream.readline(8192), b""):
+            markers = []
+            if b"Shared memory PlatformHandle is not safe to map" in line:
+                markers.append("SHM  共有メモリの割り当て失敗")
+            elif b"IPDL protocol error" in line:
+                markers.append("IPC  プロセス間通信のエラー")
+            if b"Sandbox: seccomp sandbox violation" in line:
+                markers.append("SECCOMP  システム呼び出しの拒否")
+            sig = re.search(rb"exited on signal (\d{1,2})\b", line)
+            if sig:
+                markers.append("SIGNAL " + sig[1].decode("ascii"))
+            for marker in markers:
+                if marker not in seen:
+                    print("Firefox 診断  " + marker, flush=True)
+                    seen.add(marker)
 
 
 class Browsers:
@@ -162,6 +194,7 @@ class Browsers:
         # Browser subprocesses do not need the shell's Android opener path.
         env.pop("AURORA_ANDROID", None)
         env.pop("AURORA_CAST", None)
+        recovery = env.pop("AURORA_YOUTUBE_COMPAT", "") == "1" and kind == self.YOUTUBE
         if kind == self.LINKS:
             # Links' built-in bitmap fonts lack Japanese glyphs. Use the
             # Japanese face (index 0) of Debian's Noto CJK collections.
@@ -183,7 +216,7 @@ class Browsers:
             if kind == self.COMPAT or video:
                 env["GDK_GL"] = "disable"
                 try:
-                    profile = compatibility_profile(dpi, youtube=video)
+                    profile = compatibility_profile(dpi, youtube=video, recovery=recovery)
                 except OSError as exc:
                     print(f"Firefox の互換プロファイルを作成できません。{exc}")
                     self.failed(kind)
@@ -191,18 +224,24 @@ class Browsers:
                 args[1:1] = ["--new-instance", "--profile", str(profile), "--class", kind]
             if not env.get("DBUS_SESSION_BUS_ADDRESS"):
                 args = ["dbus-run-session", "--", *args]
-            if video:
+            if recovery:
+                print("Firefox 診断  YouTube 互換モード。専用の履歴と設定を使います。", flush=True)
+                d.notice("YouTube を互換モードで開きます", 11000)
+            elif video:
                 d.notice("Aurora 内で YouTube を開きます", 11000)
             elif kind == self.COMPAT:
                 d.notice("Firefox（互換）を別のプロファイルで開きます", 11000)
             elif not existing:
                 d.notice("Firefox を起動中…  もう一度押すと軽量版", 11000)
         try:
-            proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, env=env)
+            proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, env=env,
+                                    stderr=subprocess.PIPE if recovery else None)
         except OSError as exc:
             print(f"ブラウザを起動できませんでした。{exc}")
             self.failed(kind)
             return
+        if recovery:
+            threading.Thread(target=report_firefox_errors, args=(proc.stderr,), daemon=True).start()
         # A request for another Firefox window usually exits immediately
         # after forwarding the command to the primary process.
         if not existing:
