@@ -29,3 +29,32 @@
 #spot button.current { background: #1576ec; }
 #spot button.current label { color: white; }
 #spot #empty { color: #747480; margin: 14px; }
+
+#bar, #dock, #spot, #controls, #notice { color: #1e2541; }
+#dock {
+    background-image: linear-gradient(to bottom, rgba(255,255,255,.10), rgba(192,217,255,.03));
+    box-shadow: inset 0 1px rgba(255,255,255,.22);
+}
+#dock #dot { background: rgba(17,20,43,.9); }
+#controls, #notice {
+    background: linear-gradient(144deg, rgba(250,251,255,.97), rgba(221,230,252,.96));
+    border: 1px solid rgba(255,255,255,.8); border-radius: 23px;
+}
+#controls.solid, #notice.solid { background: #ebeffa; border-radius: 0; }
+#controls label, #notice label {
+    font: 500 14px "Noto Sans CJK JP", sans-serif;
+    color: #1a2340; text-shadow: none;
+}
+#controls #heading { font-weight: 700; font-size: 16px; }
+#controls button {
+    background: rgba(255,255,255,.64); border: 1px solid rgba(255,255,255,.86);
+    border-radius: 17px; box-shadow: 0 2px 4px rgba(42,52,77,.05); padding: 5px;
+}
+#controls button.selected { background: #fff; }
+#controls button:hover { background: #e0edff; }
+#controls button:active { background: #c1d9ff; }
+#controls #state { color: #52607b; font-size: 12px; }
+#controls button.selected #state { color: #076ce4; }
+#controls.short button { padding: 1px; }
+#controls.short label, #controls.short #state { font-size: 12px; }
+#notice { border-radius: 16px; padding: 10px 18px; }

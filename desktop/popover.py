@@ -36,14 +36,15 @@ def glass(width, height):
 
 
 class Menu:
-    def __init__(self, desktop, tile, x):
+    def __init__(self, desktop, tile, controls):
+        self.controls = controls
         self.desktop = desktop
         self.selected = None
         self.items = []
         self.images = []
         self.window = win = tk.Toplevel(desktop.root)
         win.withdraw()
-        win.title("Aurora Menu")
+        win.title("Aurora Control Center" if controls else "Aurora Menu")
         win.overrideredirect(True)
         def launch(key):
             return partial(desktop.launch, BY_ICON[key])
@@ -57,29 +58,55 @@ class Menu:
             ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
             (None, "ログアウト…", desktop.logout),
         ]
-        width = min(298, desktop.w - 4)
-        left = min(max(0, x - 8), desktop.w - width)
-        header = 54 if desktop.h >= 365 else 11
-        row = self.row = max(18, min(44, (desktop.h - header - 81) // len(actions)))
-        height = header + row * len(actions) + 43
-        win.geometry(f"{width}x{height}+{left}+34")
+        if controls:
+            actions = [
+                ("settings", "画面に合わせる", desktop.fit_screen),
+                ("photos", "夜の壁紙", desktop.toggle),
+                ("search", "小さい Dock", partial(desktop.toggle, "compact")),
+            ]
+        top = desktop.view.bar
+        scale = min(desktop.view.scale, (desktop.w - 4) / 298)
+        width = min(round(298 * scale), desktop.w - 4)
+        left = desktop.w - width if controls else 0
+        available = desktop.h - top
+        if controls:
+            header = min(round(85 * scale), max(45, available // 3))
+        else:
+            header = round(54 * scale) if available >= 330 * scale else 11
+        row = self.row = max(14, min(round((56 if controls else 44) * scale),
+                                    (available - header - 43) // len(actions)))
+        height = min(available, header + row * len(actions) + 43)
+        win.geometry(f"{width}x{height}+{left}+{top}")
         c = self.canvas = tk.Canvas(win, bg="#f4f6fc", highlightthickness=0, bd=0)
         c.pack(fill="both", expand=True)
         try:
             if getattr(desktop, "wall", None):
-                c.create_image(-left, -34, image=desktop.wall, anchor="nw")
+                c.create_image(-left, -top, image=desktop.wall, anchor="nw")
             self.images.append(glass(width, height))
             c.create_image(0, 0, anchor="nw", image=self.images[-1])
         except Exception:
             c.create_rectangle(8, 4, width - 8, height - 12, fill="#f4f6fc", width=0)
-        if header > 11:
-            c.create_oval(25, 15, 51, 41, fill="#4169e6", width=0)
-            self.picture(tile, "home", 19, 38, 28)
-            c.create_text(61, 28, text="Aurora", anchor="w", fill=INK, font=(FONT, -16, "bold"))
-            c.create_text(width - 26, 28, text="セーフモード", anchor="e", fill="#616983", font=(FONT, -12))
+        icon_x = round(38 * scale)
+        label_x = round(61 * scale)
+        if controls:
+            title_size = min(round(16 * scale), header // 3)
+            c.create_text(26, header * .37, text="コントロールセンター",
+                          font=(FONT, -title_size, "bold"), fill=INK, anchor="w")
+            c.create_text(26, header * .70, text=f"{desktop.view.mode}   {desktop.w} × {desktop.h}",
+                          font=(FONT, -min(round(13 * scale), header // 4)), fill="#505a76", anchor="w")
+        elif header > 11:
+            center = header // 2
+            size = round(26 * scale)
+            r = size // 2
+            c.create_oval(icon_x-r, center-r, icon_x+r, center+r, fill="#4169e6", width=0)
+            self.picture(tile, "home", round(size * .72), icon_x, center)
+            c.create_text(label_x, center, text="Aurora", anchor="w", fill=INK,
+                          font=(FONT, -round(16 * scale), "bold"))
+            c.create_text(width - 26, center, text="セーフモード", anchor="e",
+                          fill="#616983", font=(FONT, -round(12 * scale)))
         y = header
         for i, (key, title, callback) in enumerate(actions):
-            if i in (0, 4, 6):
+            if controls or i in (0, 4, 6):
                 if i:
                     y += 12
                 c.create_line(24, y - 6, width - 24, y - 6, fill="#cdd2e0")
@@ -91,13 +118,19 @@ class Menu:
                 23, bottom, 14, bottom, 14, bottom-9,
                 smooth=True, fill="#1674ed", state="hidden")
             if key:
-                self.picture(tile, key, min(26, row - 3), 38, center)
+                self.picture(tile, key, min(round(26 * scale), row - 3), icon_x, center)
             else:
-                c.create_oval(27, center - 11, 49, center + 11, fill="#ee5656", width=0)
-                c.create_arc(32, center - 6, 44, center + 6, start=125, extent=290,
+                r = min(round(11 * scale), (row - 2) // 2)
+                c.create_oval(icon_x-r, center-r, icon_x+r, center+r, fill="#ee5656", width=0)
+                r = round(r * .56)
+                c.create_arc(icon_x-r, center-r, icon_x+r, center+r, start=125, extent=290,
                              style="arc", width=2, outline="white")
-                c.create_line(38, center - 7, 38, center, width=2, fill="white")
-            label = c.create_text(61, center, text=title, anchor="w", fill=INK, font=(FONT, -min(15, row - 3)))
+                c.create_line(icon_x, center-r-1, icon_x, center, width=2, fill="white")
+            if controls and i:
+                self.switch(width - round(26 * scale), center, min(round(11 * scale), (row - 3) // 2),
+                            desktop.night if i == 1 else desktop.compact)
+            label = c.create_text(label_x, center, text=title, anchor="w", fill=INK,
+                                  font=(FONT, -min(round(15 * scale), row - 3)))
             self.items.append((y, shade, label, callback))
             y += row
         c.bind("<Motion>", self.point)
@@ -108,6 +141,15 @@ class Menu:
         win.deiconify()
         win.lift()
         win.after_idle(win.focus_force)
+
+    def switch(self, right, y, r, enabled):
+        c = self.canvas
+        on, off = right - r, right - 3 * r
+        c.create_line(off, y, on, y, width=2*r, capstyle="round",
+                      fill="#34bb69" if enabled else "#a5abc1")
+        x = on if enabled else off
+        r -= 2
+        c.create_oval(x-r, y-r, x+r, y+r, fill="white", width=0)
 
     def picture(self, tile, name, size, x, y):
         try:
@@ -156,7 +198,7 @@ class Menu:
             self.window.destroy()
 
 
-def show_menu(desktop, tile, x=8):
+def show_menu(desktop, tile, controls=False):
     if desktop.menu:
         desktop.menu.close()
     # A passive listener keeps the first click available to the Dock.
@@ -166,5 +208,5 @@ def show_menu(desktop, tile, x=8):
                 desktop.menu.close()
         desktop.root.bind_all("<Button-1>", outside, add="+")
         desktop._popover_bound = True
-    desktop.menu = Menu(desktop, tile, x)
+    desktop.menu = Menu(desktop, tile, controls)
     return desktop.menu

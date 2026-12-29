@@ -1,5 +1,6 @@
 """Read live X11 dimensions and find existing browser windows without GTK."""
 
+from layout import fit_rect
 from Xlib import X, Xatom, display, error, protocol
 
 
@@ -8,6 +9,10 @@ class Screen:
         self.connection = display.Display()
         self.root = self.connection.screen().root
         self.clients = self.connection.intern_atom("_NET_CLIENT_LIST_STACKING")
+        self.atoms = {key: self.connection.intern_atom("_NET_" + key) for key in (
+            "WM_STRUT", "WM_STRUT_PARTIAL", "WM_WINDOW_TYPE", "WM_WINDOW_TYPE_NORMAL",
+            "WM_STATE", "WM_STATE_MAXIMIZED_VERT", "WM_STATE_MAXIMIZED_HORZ",
+            "WM_STATE_FULLSCREEN", "WM_STATE_HIDDEN", "FRAME_EXTENTS", "MOVERESIZE_WINDOW")}
         self.activate = self.connection.intern_atom("_NET_ACTIVE_WINDOW")
 
     def size(self):
@@ -37,3 +42,53 @@ class Screen:
             except error.BadWindow:  # A client closed while we were looking at the list.
                 continue
         return False
+
+    def reserve(self, xid, width, top=0, bottom=0, left=0, height=0):
+        win = self.connection.create_resource_object("window", int(xid))
+        base = [left, 0, top, bottom]
+        ext = [0, max(0, height - 1), 0, 0, 0, width - 1, 0, width - 1]
+        for key, values in (("WM_STRUT", base), ("WM_STRUT_PARTIAL", base + ext)):
+            win.change_property(self.atoms[key], Xatom.CARDINAL, 32, values)
+        self.connection.flush()
+
+    def fit_windows(self, width, height, top, bottom, left=0):
+        """Only reposition visible, floating application windows cut off by a resize."""
+        clients = self.root.get_full_property(self.clients, Xatom.WINDOW)
+        if not clients:
+            return
+        atoms = self.atoms
+        skip = {atoms["WM_STATE_" + key] for key in
+                ("MAXIMIZED_VERT", "MAXIMIZED_HORZ", "FULLSCREEN", "HIDDEN")}
+
+        def prop(win, name, kind=Xatom.ATOM):
+            data = win.get_full_property(atoms[name], kind)
+            return list(data.value) if data else []
+
+        for xid in clients.value:
+            win = self.connection.create_resource_object("window", xid)
+            try:
+                kinds = prop(win, "WM_WINDOW_TYPE")
+                if kinds and atoms["WM_WINDOW_TYPE_NORMAL"] not in kinds:
+                    continue
+                if skip.intersection(prop(win, "WM_STATE")) or win.get_wm_transient_for():
+                    continue
+                if win.get_attributes().map_state != X.IsViewable:
+                    continue
+                margins = prop(win, "FRAME_EXTENTS", Xatom.CARDINAL)
+                l, r, t, b = margins if len(margins) == 4 else (0, 0, 0, 0)
+                pos = self.root.translate_coords(win, 0, 0)
+                geom = win.get_geometry()
+                frame = pos.x - l, pos.y - t, geom.width + l + r, geom.height + t + b
+                target = fit_rect(frame, width, height, top, bottom, left)
+                if frame == target:
+                    continue
+                x, y, w, h = target
+                # NorthWestGravity, all four fields, source = pager.
+                values = [X.NorthWestGravity | (15 << 8) | (2 << 12),
+                          x, y, max(1, w - l - r), max(1, h - t - b)]
+                event = protocol.event.ClientMessage(window=win, client_type=atoms["MOVERESIZE_WINDOW"],
+                                                      data=(32, values))
+                self.root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+            except (error.BadWindow, error.BadDrawable):
+                continue
+        self.connection.flush()

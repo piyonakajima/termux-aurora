@@ -15,6 +15,11 @@ from model import APPS, BASE, BY_ICON, CONFIG, FOLDERS, HOME, WALLS
 from model import app_for, dock_metrics, wallpaper
 from ui import Gdk, GLib, Gtk, Pango, Picker, message, panel, reserve, select_menu
 from ui import style, svg, tile
+from browser import Browsers
+from controls import Controls
+from layout import StableSize, profile
+from stage import Stage, stage_available
+from xscreen import Screen
 import gi
 gi.require_version("Wnck", "3.0")
 from gi.repository import Wnck
@@ -54,11 +59,23 @@ class Desktop:
         CONFIG.mkdir(exist_ok=True, parents=True)
         self.night = (CONFIG / 'night').exists()
         self.compact = (CONFIG / 'compact').exists()
-        self.pending = 0
+        self.staging = (CONFIG / "staging").exists()
+        self.pending = self.fit_timer = self.notice_timer = 0
+        self.zoom_timer = 0
+        self.sizes = StableSize()
         self.screen = Gdk.Screen.get_default()
         print("  ウインドウの一覧を取得します。")
         self.wm = Wnck.Screen.get_default()
         self.wm.force_update()
+        try:
+            self.xscreen = Screen()
+        except Exception as exc:
+            print(f"X11 に直接接続できません。GTK の画面情報を使います。{exc}")
+            self.xscreen = None
+        self.browsers = Browsers(self, after=GLib.timeout_add, screen=self.xscreen)
+        self.metrics = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(self.screen, self.metrics,
+                                                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
         print("  壁紙、メニューバー、Dock を作成します。")
         self.desktop = panel("desktop", desktop=True)
         self.picture = Gtk.Image()
@@ -66,6 +83,13 @@ class Desktop:
         self.bar = panel("bar")
         self.dock = panel("dock")
         self.picker = Picker(self.launch)
+        self.controls = Controls(self)
+        self.stage = Stage(self.wm, self.focus, self.schedule_fit)
+        self.toast = panel("notice")
+        self.toast_label = Gtk.Label()
+        self.toast_label.set_line_wrap(True)
+        self.toast.add(self.toast_label)
+        self.bar_icons = []
         self.last_launch = {}
         self.clock_day = 0
         self.current = None
@@ -73,6 +97,8 @@ class Desktop:
         self.make_bar()
         self.layout()
         self.screen.connect("size-changed", self.schedule)
+        # Termux:X11 can resize its root without a corresponding GDK notification.
+        GLib.timeout_add(700, self.watch_size)
         self.screen.connect("composited-changed", self.compositor)
         for event in ("active-window-changed", "window-opened", "window-closed"):
             self.wm.connect(event, self.update)
@@ -80,13 +106,67 @@ class Desktop:
         self.update()
 
     def compositor(self, *_):
-        for win in (self.bar, self.dock, self.picker.window):
+        for win in (self.bar, self.dock, self.picker.window, self.controls.window, self.toast):
             style(win, "solid", not self.screen.is_composited() or not self.screen.get_rgba_visual())
+
+    def dimensions(self):
+        if self.xscreen:
+            try:
+                return self.xscreen.size()
+            except Exception as exc:
+                print(f"X11 の画面サイズを読み取れません。{exc}")
+        return self.screen.get_width(), self.screen.get_height()
+
+    def watch_size(self):
+        size = self.dimensions()
+        if self.sizes.changed(size):
+            self.layout(size)
+        return True
 
     def schedule(self, *_):
         if self.pending:
             GLib.source_remove(self.pending)
-        self.pending = GLib.timeout_add(180, self.layout)
+        self.pending = GLib.timeout_add(160, self.settle)
+
+    def settle(self):
+        self.pending = 0
+        self.watch_size()
+        return False
+
+    def fit_screen(self):
+        self.layout()
+        self.notice(f"{self.profile.mode}    {self.width} × {self.height}")
+
+    def schedule_fit(self, *_):
+        if self.fit_timer:
+            GLib.source_remove(self.fit_timer)
+        self.fit_timer = GLib.timeout_add(220, self.fit_windows)
+
+    def fit_windows(self):
+        self.fit_timer = 0
+        if self.xscreen:
+            self.xscreen.fit_windows(self.width, self.height, self.profile.bar,
+                                     self.bottom, self.stage.left)
+        return False
+
+    def notice(self, text, ms=3200):
+        if self.notice_timer:
+            GLib.source_remove(self.notice_timer)
+            self.notice_timer = 0
+        self.toast.hide()
+        if text:
+            self.toast_label.set_max_width_chars(max(12, (self.width - 72) // 16))
+            self.toast_label.set_text(text)
+            self.toast.set_resizable(False)
+            self.toast.show_all()
+            w, h = self.toast.get_size()
+            self.toast.move(max(0, (self.width - w) // 2), max(0, self.height - self.bottom - h - 12))
+            self.notice_timer = GLib.timeout_add(ms, self.clear_notice)
+
+    def clear_notice(self):
+        self.notice_timer = 0
+        self.toast.hide()
+        return False
 
     def paint(self):
         width, height = self.width, self.height
@@ -104,23 +184,45 @@ class Desktop:
         win.show_all()
         win.move(x, y)
 
-    def layout(self):
-        self.pending = 0
-        self.width, self.height = self.screen.get_width(), self.screen.get_height()
-        self.picker.window.hide()
+    def layout(self, size=None):
+        self.width, self.height = size or self.dimensions()
+        self.sizes.reset((self.width, self.height))
+        self.profile = profile(self.width, self.height, DPI)
+        self.picker.viewport = self.width, self.height
+        if self.picker.window.is_visible():
+            self.picker.position()
+        self.controls.window.hide()
+        self.notice("")
         self.paint()
         self.clock()
-        w = self.width
-        style(self.bar, "narrow", w < 720)
+        scale = self.profile.scale
+        w, h = self.width, self.profile.bar
+        logical = w / scale
+        narrow = logical < 720 or self.profile.cover
+        style(self.bar, "narrow", narrow)
         for minimum, widget in self.menus:
-            widget.set_visible(w >= minimum)
-        self.current.set_max_width_chars(11 if w >= 800 else 6)
-        self.current.set_visible(w >= 425)
-        h = max(34, min(50, round(DPI * .31)))
+            widget.set_visible(logical >= minimum and not self.profile.cover)
+        self.current.set_max_width_chars(11 if logical >= 800 else 6)
+        self.app_button.set_visible(logical >= 315)
+        for img, name in self.bar_icons:
+            img.set_from_pixbuf(tile(name, round((22 if name == "home" else 18) * scale)))
+        font = round((13 if narrow else 14) * scale)
+        pad = round((8 if narrow else 10) * scale)
+        control = max(11, round(14 * min(scale, (w - 20) / 316, (self.height - h - 20) / 284)))
+        self.metrics.load_from_data(f"""
+            #bar button label {{ font-size: {font}px; }}
+            #bar button {{ padding: 0 {pad}px; }}
+            #controls label {{ font-size: {control}px; }}
+            #controls #heading {{ font-size: {control+2}px; }}
+            #controls #state {{ font-size: {control-2}px; }}
+        """.encode())
         self.place(self.bar, 0, 0, w, h)
         reserve(self.bar, w, top=h)
         self.make_dock()
-        return False
+        print(f"X11   {w} × {self.height}   {self.profile.mode}", flush=True)
+
+    def stage_possible(self):
+        return stage_available(self.width, self.height)
 
     def make_bar(self):
         bar = Gtk.Box()
@@ -134,6 +236,7 @@ class Desktop:
             btn.set_can_focus(False)
             if name:
                 btn.add(Gtk.Image.new_from_pixbuf(tile(name, 22 if name == "home" else 18)))
+                self.bar_icons.append((btn.get_child(), name))
                 btn.set_tooltip_text(label)
             else:
                 btn.set_label(label)
@@ -153,7 +256,8 @@ class Desktop:
         app.set_name("app")
         self.current = app.get_child()
         self.current.set_ellipsize(Pango.EllipsizeMode.END)
-        self.current.set_no_show_all(True)
+        self.app_button = app
+        app.set_no_show_all(True)
         button("ファイル", None, lambda b: select_menu(b, self.file_menu()), minimum=635)
         button("移動", None, lambda b: select_menu(b, self.places()), minimum=740)
         button("表示", None, lambda b: select_menu(b, self.options()), minimum=800)
@@ -161,13 +265,18 @@ class Desktop:
         button("ヘルプ", None, lambda b: select_menu(b, [("使い方", self.help),
                                                         ("Aurora について", self.about)]), minimum=865)
         self.date = button("00:00", None, self.calendar, end=True)
-        button("表示設定", "control", lambda b: select_menu(b, self.options()), end=True)
+        button("コントロールセンター", "control", self.controls.toggle, end=True)
         button("検索", "find", lambda _: self.picker.toggle(), end=True)
 
     def make_dock(self):
+        if self.zoom_timer:
+            GLib.source_remove(self.zoom_timer)
+            self.zoom_timer = 0
+        self.zoom_items = []
+        self.hover = None
         if self.dock.get_child():
             self.dock.get_child().destroy()
-        size, cell, width, height = dock_metrics(self.width, self.height, DPI, self.compact)
+        size, cell, width, height = dock_metrics(self.width, self.height, self.profile.dpi, self.compact)
         row = Gtk.Box()
         row.set_halign(Gtk.Align.CENTER)
         self.dock.add(row)
@@ -197,23 +306,47 @@ class Desktop:
             button.connect("clicked", lambda _, item=app: self.launch(item))
             button.connect("button-press-event", self.context, app)
             if not LITE:
-                button.connect("enter-notify-event", self.zoom, img, app.icon, min(size + 9, cell))
-                button.connect("leave-notify-event", self.zoom, img, app.icon, size)
+                i = len(self.zoom_items)
+                self.zoom_items.append([img, app.icon, size, min(size + 9, cell), size])
+                button.connect("enter-notify-event", self.zoom, i)
+                button.connect("leave-notify-event", self.zoom, None)
             row.pack_start(button, False, False, 0)
         self.place(self.dock, (self.width - width) // 2, self.height - height - 12, width, height)
-        reserve(self.dock, self.width, bottom=height + 18)
+        self.bottom = height + 18
+        reserve(self.dock, self.width, bottom=self.bottom)
+        self.stage.layout(self.staging, self.width, self.height, self.profile.bar, self.bottom, self.profile.dpi)
+        self.schedule_fit()
         self.update()
 
-    @staticmethod
-    def zoom(_, event, image, name, size):
+    def zoom(self, _, event, index):
         if event.detail != Gdk.NotifyType.INFERIOR:
-            image.set_from_pixbuf(tile(name, size))
+            self.hover = index
+            if not self.zoom_timer:
+                self.zoom_timer = GLib.timeout_add(20, self.animate)
         return False
+
+    def animate(self):
+        moving = False
+        for index, item in enumerate(self.zoom_items):
+            image, name, size, largest, current = item
+            distance = abs(self.hover - index) if self.hover is not None else 2
+            target = (largest if not distance else (size + largest) // 2 if distance == 1 else size)
+            if current != target:
+                item[4] += max(-2, min(2, target - current))
+                image.set_from_pixbuf(tile(name, item[4]))
+                moving |= item[4] != target
+        if not moving:
+            self.zoom_timer = 0
+        return moving
 
     def context(self, button, event, app):
         if event.button != 3 or not app.command:
             return False
-        entries = [("新しく開く", partial(spawn, *app.command))]
+        if app.icon == "browser":
+            entries = [("新しいウインドウ", partial(self.browsers.open, new_window=True)),
+                       ("軽量ブラウザで開く", partial(self.browsers.open, True))]
+        else:
+            entries = [("新しく開く", partial(spawn, *app.command))]
         entries.extend((w.get_name(), partial(self.focus, w)) for w in self.windows(app))
         select_menu(button, entries, above=True)
         return True
@@ -233,6 +366,8 @@ class Desktop:
             self.picker.toggle()
         elif app.icon == "calendar":
             self.calendar(self.date)
+        elif app.icon == "browser":
+            self.browsers.open()
         elif self.windows(app):
             self.focus(self.windows(app)[0])
         elif time.monotonic() - self.last_launch.get(app.icon, -10) > 1:
@@ -242,13 +377,15 @@ class Desktop:
     def update(self, *_):
         win = self.wm.get_active_window()
         self.current.set_text(title(win))
+        if win and win in self.windows() and self.profile.cover:
+            self.schedule_fit()
         running = {active_app(w) for w in self.windows()}
         for name, dot in self.dots.items():
             dot.set_opacity(1 if BY_ICON[name] in running else 0)
 
     def clock(self):
         now = datetime.datetime.now()
-        prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.width >= 505 else ""
+        prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.width / self.profile.scale >= 555 else ""
         self.date.set_label(prefix + now.strftime("%H:%M"))
         if self.clock_day and now.day != self.clock_day:
             self.make_dock()
@@ -281,6 +418,7 @@ class Desktop:
         return [("Aurora について", self.about), None,
                 ("設定…", partial(self.launch, BY_ICON["settings"])),
                 ("アプリを検索…", self.picker.toggle),
+                ("画面に合わせる", self.fit_screen),
                 ("タスクマネージャー…", partial(spawn, "xfce4-taskmanager")),
                 ("ターミナル", partial(self.launch, BY_ICON["terminal"])),
                 ("使い方", self.help), None, ("ログアウト…", self.logout)]
@@ -296,18 +434,48 @@ class Desktop:
             (f, partial(spawn, "thunar", str(HOME / f))) for f in FOLDERS]
 
     def options(self):
-        return [(f"壁紙を「{WALLS[int(not self.night)]}」に変更", partial(self.switch, "night")),
+        return [("コントロールセンター", self.controls.toggle),
+                ("画面に合わせる", self.fit_screen),
+                ("ステージを隠す" if self.staging else "ステージを表示", partial(self.switch, "staging")),
+                (f"壁紙を「{WALLS[int(not self.night)]}」に変更", partial(self.switch, "night")),
                 ("Dock を大きく" if self.compact else "Dock を小さく", partial(self.switch, "compact")),
                 ("デスクトップを表示", lambda: self.wm.toggle_showing_desktop(
                     not self.wm.get_showing_desktop())),
                 None, ("外観…", partial(spawn, "xfce4-appearance-settings")),
                 ("ディスプレイ…", partial(spawn, "xfce4-display-settings"))]
 
+    def tile_window(self, win, second):
+        if win.is_maximized():
+            win.unmaximize()
+            GLib.timeout_add(180, self.tile_frame, win, second)
+        else:
+            self.tile_frame(win, second)
+
+    def tile_frame(self, win, second):
+        if win not in self.windows() or win.is_fullscreen():
+            return False
+        x, y = self.stage.left, self.profile.bar
+        width, height = self.width - x, self.height - y - self.bottom
+        if width >= height:
+            x += width // 2 if second else 0
+            width = width - width // 2 if second else width // 2
+        else:
+            y += height // 2 if second else 0
+            height = height - height // 2 if second else height // 2
+        flags = Wnck.WindowMoveResizeMask
+        win.set_geometry(Wnck.WindowGravity.NORTHWEST, flags.X | flags.Y | flags.WIDTH | flags.HEIGHT,
+                         x, y, width, height)
+        return False
+
     def window_menu(self):
         win = self.wm.get_active_window()
         windows = self.windows()
         items = []
         if win and win in windows:
+            if not win.is_fullscreen():
+                side = self.width - self.stage.left >= self.height - self.bottom - self.profile.bar
+                items += [("左半分に配置" if side else "上半分に配置", partial(self.tile_window, win, False)),
+                          ("右半分に配置" if side else "下半分に配置", partial(self.tile_window, win, True)), None]
             items += [("最小化", win.minimize),
                       ("元に戻す" if win.is_maximized() else "最大化",
                        win.unmaximize if win.is_maximized() else win.maximize),
@@ -322,7 +490,7 @@ class Desktop:
     def help(self):
         message("Aurora の使い方", "虫眼鏡か Super + Space でアプリを検索。\n"
                 "Dock を右クリックすると別のウインドウを開けます。\n"
-                "右上のスイッチで壁紙と Dock のサイズを変更。\n"
+                "右上で壁紙、Dock、ステージと画面の表示を調整。\n"
                 "終了は左上の山のアイコンから「ログアウト」を選びます。")
 
     def logout(self):

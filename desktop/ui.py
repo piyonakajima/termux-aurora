@@ -66,11 +66,11 @@ def panel(name, desktop=False):
     return win
 
 
-def reserve(win, width, top=0, bottom=0):
+def reserve(win, width, top=0, bottom=0, left=0, height=0):
     # Describe the available work area to Xfwm. A maximized editor stays
     # above the dock and below the menu bar.
-    base = [0, 0, top, bottom]
-    values = base + [0, 0, 0, 0, 0, width - 1, 0, width - 1]
+    base = [left, 0, top, bottom]
+    values = base + [0, max(0, height - 1), 0, 0, 0, width - 1, 0, width - 1]
     win.get_display().sync()
     xid = str(win.get_window().get_xid())
     args = ["xprop", "-id", xid]
@@ -157,18 +157,22 @@ class Picker:
             label = app.get_display_name()
             key = (label + " " + (app.get_executable() or "")).casefold()
             self.entries.append((label, key, app.get_icon(), partial(self.start, app)))
-        screen = self.window.get_screen()
-        width, height = screen.get_width(), screen.get_height()
-        self.limit = min(7, max(1, (height - 166) // 44))
         self.entry.set_text("")
         self.refresh()
+        self.position()
+        self.window.present()
+        self.entry.grab_focus()
+
+    def position(self):
+        width, height = self.viewport
+        self.limit = min(7, max(1, (height - 166) // 44))
+        self.render()
         self.window.set_size_request(min(610, width - 36), -1)
         self.window.set_resizable(False)
         self.window.show_all()
-        self.window.move(max(0, (width - self.window.get_size()[0]) // 2),
-                         max(40, (height - self.window.get_size()[1]) // 3))
-        self.window.present()
-        self.entry.grab_focus()
+        # Use the new requisition; the previous allocation may be from the inner display.
+        size, _ = self.window.get_preferred_size()
+        self.window.move(max(0, (width - size.width) // 2), max(40, (height - size.height) // 3))
 
     def start(self, app):
         try:

@@ -34,10 +34,12 @@ BY_ICON = {a.icon: a for a in APPS}
 
 def dock_metrics(width, height, dpi, compact):
     """Fit every launch target, even after a Fold changes orientation."""
-    size = round((48 if compact else 64) * dpi / 110)
+    size = round(64 * dpi / 110)
     size = min(size, max(20, height // 7), 94)
     gap = 10 if width >= 640 else 4
     size = max(16, min(size, (width - 46) // len(APPS) - gap))
+    if compact:
+        size = min(size, max(24, round(size * .75)))
     cell = size + gap
     return size, cell, len(APPS) * cell + 32, size + 20
 

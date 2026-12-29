@@ -22,6 +22,16 @@ trap 'cat .screens/"$geometry".log; kill "$pid" "$xpid" 2>/dev/null || :' EXIT
 wait_window() {
     timeout 25 xdotool search --sync --onlyvisible --name "$1" | head -1
 }
+geometry_check() {
+    local want=$1 win=$2 width
+    for _ in {1..50}; do
+        width=$(xdotool getwindowgeometry --shell "$win" | sed -n 's/^WIDTH=//p')
+        if [[ $width == "$want" ]]; then return; fi
+        sleep .15
+    done
+    echo "Width $width, expected $want" >&2
+    return 1
+}
 wait_window '^Aurora bar$'
 wait_window '^Aurora dock$'
 sleep .8
@@ -33,18 +43,14 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     wm=$(xprop -root _NET_SUPPORTING_WM_CHECK | awk '{print $NF}')
     xprop -id "$wm" _NET_WM_NAME | grep -i openbox
     scrot -o .screens/safe.png
+    xdotool mousemove 1110 17 click 1
+    wait_window '^Aurora Control Center$'
+    sleep .4
+    scrot -o .screens/safe-controls.png
+    xdotool key Escape
+    sleep .25
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')"
     # Keep the session running across a fold and an unfold.
-    geometry_check() {
-        local want=$1 win=$2 width
-        for _ in {1..50}; do
-            width=$(xdotool getwindowgeometry --shell "$win" | sed -n 's/^WIDTH=//p')
-            if [[ $width == "$want" ]]; then return; fi
-            sleep .15
-        done
-        echo "Width $width, expected $want" >&2
-        return 1
-    }
     bar=$(wait_window '^Aurora bar$')
     desktop=$(wait_window '^Aurora desktop$')
     xrandr --fb 662x800 --output screen --off
@@ -121,5 +127,42 @@ sleep .5
 scrot -o .screens/maximized.png
 xdotool getactivewindow getwindowgeometry --shell
 xprop -root _NET_WORKAREA | grep -F '0, 34, 1440, 824'
+# Show the controls, turn on Stage and switch to Thunar from the first card.
+xdotool mousemove 1272 17 click 1
+controls=$(wait_window '^Aurora Control Center$')
+sleep .5
+scrot -o .screens/controls.png
+eval "$(xdotool getwindowgeometry --shell "$controls")"
+xdotool mousemove "$((X + WIDTH/4))" "$((Y + HEIGHT*4/5))" click 1
+stage=$(wait_window '^Aurora Stage$')
+sleep .6
+xprop -id "$stage" _NET_WM_STRUT_PARTIAL | grep -F '128, 0, 0, 0'
+xdotool mousemove 64 398 click 1
+sleep .5
+xdotool getactivewindow getwindowname | grep -Ei 'aurora|Thunar'
+scrot -o .screens/stage.png
+# A cover-width viewport hides Stage while preserving a search query.
+bar=$(wait_window '^Aurora bar$')
+desktop=$(wait_window '^Aurora desktop$')
+xdotool key ctrl+alt+space
+wait_window '^Aurora Search$'
+xdotool type terminal
+xrandr --fb 420x860 --output screen --off
+geometry_check 420 "$bar"
+geometry_check 420 "$desktop"
+sleep .6
+if xdotool search --onlyvisible --name '^Aurora Stage$'; then exit 1; fi
+wait_window '^Aurora Search$'
+scrot -o .screens/cover-search.png
+xdotool key Escape
+xrandr --fb 1440x960 --output screen --mode 1440x960
+geometry_check 1440 "$bar"
+geometry_check 1440 "$desktop"
+wait_window '^Aurora Stage$'
+sleep .5
+xdotool mousemove 571 901 click 1
+wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
+sleep .8
+scrot -o .screens/gtk-browser.png
 kill -0 "$pid"
-! grep -q 'Traceback (most recent call last)' .screens/"$geometry".log
+if grep -Eq 'Traceback|Gtk-CRITICAL|GLib-CRITICAL' .screens/"$geometry".log; then exit 1; fi

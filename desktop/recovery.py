@@ -8,7 +8,8 @@ import subprocess
 import tkinter as tk
 from tkinter import messagebox
 
-from model import APPS, BASE, BY_ICON, CONFIG, dock_metrics, results, wallpaper
+from model import APPS, BASE, BY_ICON, CONFIG, app_for, dock_metrics, results, wallpaper
+from layout import StableSize, profile
 from browser import Browsers
 from popover import show_menu
 
@@ -47,6 +48,7 @@ class Desktop:
         self.bubble = None
         self.notice_timer = None
         self.paint_timer = None
+        self.clients = None
         self.screen = None
         try:
             from xscreen import Screen
@@ -56,6 +58,7 @@ class Desktop:
         self.browsers = Browsers(self)
         self.picker = None
         self.date = None
+        self.sizes = StableSize()
         self.dimensions = None
         self.night = (CONFIG / "night").exists()
         self.compact = (CONFIG / "compact").exists()
@@ -68,6 +71,8 @@ class Desktop:
         self.root.bind_all("<Control-Alt-t>", lambda e: self.launch(BY_ICON["terminal"]))
         self.root.bind_all("<Control-Alt-space>", lambda e: self.search())
         self.root.after(1, self.tick)
+        if self.screen:
+            self.root.after(700, self.running_apps)
         self.root.mainloop()
         if self.screen:
             self.screen.connection.close()
@@ -85,20 +90,32 @@ class Desktop:
         self.children = [p for p in self.children if p.poll() is None]
         now = datetime.now()
         dims = self.dimensions_now()
-        if self.dimensions != dims or self.date != now.date():
-            self.dimensions, self.date = dims, now.date()
+        if self.sizes.changed(dims):
+            self.dimensions = dims
             self.layout()
-        prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.w >= 505 else ""
+        elif self.dimensions is None:
+            self.root.after(350, self.tick)
+            return
+        elif self.date != now.date():
+            self.layout()
+        prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.full_date else ""
         self.bar.itemconfigure("clock", text=prefix + now.strftime("%H:%M"))
-        self.root.after(850, self.tick)
+        self.root.after(350, self.tick)
 
     def dimensions_now(self):
         if self.screen:
-            return self.screen.size()
+            try:
+                return self.screen.size()
+            except Exception as exc:
+                print(f"X11 の画面サイズを読み取れません。{exc}")
         return self.root.winfo_screenwidth(), self.root.winfo_screenheight()
 
     def fit_screen(self):
-        self.dimensions = self.dimensions_now()
+        dims = self.dimensions_now()
+        if min(dims) < 120:
+            return
+        self.dimensions = dims
+        self.sizes.reset(dims)
         self.layout()
         self.notice(f"現在の X11 画面   {self.w} × {self.h}")
 
@@ -114,7 +131,7 @@ class Desktop:
             win.withdraw()
             win.overrideredirect(True)
             win.title("Aurora Status")
-            label = tk.Label(win, text=text, bg="#222441", fg="white", font=(FONT,-14),
+            label = tk.Label(win, text=text, bg="#222441", fg="white", font=(FONT, -round(14 * self.view.scale)),
                              padx=18, pady=10, wraplength=max(220, self.w-64))
             label.pack()
             label.bind("<Button-1>", lambda _: self.notice(""))
@@ -131,46 +148,111 @@ class Desktop:
             self.menu.close()
         if self.paint_timer:
             self.root.after_cancel(self.paint_timer)
+        self.notice("")
         self.w, self.h = self.dimensions
-        if self.picker and self.picker.winfo_exists():
-            self.picker.destroy()
-        self.size, self.cell, dw, dh = dock_metrics(self.w, self.h, DPI, self.compact)
+        self.date = datetime.now().date()
+        self.view = profile(self.w, self.h, DPI)
+        self.size, self.cell, dw, dh = dock_metrics(self.w, self.h, self.view.dpi, self.compact)
         dx, dy = (self.w - dw) // 2, self.h - dh - 12
         self.regions = [(self.back, 0, 0, self.w, self.h),
-                        (self.bar, 0, 0, self.w, 34), (self.dock, dx, dy, dw, dh)]
+                        (self.bar, 0, 0, self.w, self.view.bar), (self.dock, dx, dy, dw, dh)]
         for canvas, x, y, width, height in self.regions:
             canvas.delete("all")
             canvas.master.maxsize(self.w, self.h)
             canvas.master.geometry(f"{width}x{height}+{x}+{y}")
-        self.bar.create_text(48, 17, anchor="w", text="Aurora", fill="white", font=(FONT, -15, "bold"))
-        self.bar.create_text(self.w - 14, 17, anchor="e", text=datetime.now().strftime("%H:%M"),
-                             tags="clock", fill="white", font=(FONT, -14))
+        # Leave enough space between touch targets, including at high native
+        # resolutions where Tk's default pixel sizes are hard to tap.
+        scale = min(self.view.scale, self.w / 300)
+        mid = self.view.bar // 2
+        self.full_date = self.w >= 505 * scale
+        self.find_x = self.w - round((214 if self.full_date else 124) * scale)
+        self.spacing = round(44 * scale)
+        self.control_x = self.find_x + self.spacing
+        self.home_end = round(122 * scale)
+        self.bar.create_text(round(48 * scale), mid, anchor="w", text="Aurora", fill="white",
+                             font=(FONT, -round(15 * scale), "bold"))
+        self.bar.create_text(self.w - round(12 * scale), mid, anchor="e",
+                             text=datetime.now().strftime("%H:%M"), tags="clock",
+                             fill="white", font=(FONT, -round(14 * scale)))
         self.shortcuts = []
-        x = 126
+        x = self.home_end
         for label, key in [("ファイル", "files"), ("ブラウザ", "browser"), ("ターミナル", "terminal")]:
-            width = len(label) * 15 + 24
-            if x + width >= self.w - 225:
+            width = round((len(label) * 15 + 24) * scale)
+            if x + width >= self.find_x - self.spacing // 2:
                 break
-            self.bar.create_text(x + width//2, 17, text=label, fill="white", font=(FONT, -14))
+            self.bar.create_text(x + width//2, mid, text=label, fill="white",
+                                 font=(FONT, -round(14 * scale)))
             self.shortcuts.append((x, x + width, BY_ICON[key]))
             x += width
-        self.find_x = self.w - (198 if self.w >= 505 else 104)
-        self.icons = [(self.bar, 23, 17, "home", 22, "△"),
-                      (self.bar, self.find_x, 17, "find", 18, "検索"),
-                      (self.bar, self.find_x + 39, 17, "control", 19, "設定")]
+        self.icons = [(self.bar, round(23 * scale), mid, "home", round(22 * scale), "△"),
+                      (self.bar, self.find_x, mid, "find", round(18 * scale), "検索"),
+                      (self.bar, self.control_x, mid, "control", round(19 * scale), "設定")]
         for index, app in enumerate(APPS):
             x = 10 + index * self.cell + self.cell // 2
             if app.icon == "trash":
                 self.dock.create_line(x - self.cell // 2 + 6, 13, x - self.cell // 2 + 6, dh - 13, fill="#52629f")
                 x += 12
-            self.icons.append((self.dock, x, dh // 2, app.icon, self.size, app.name[:2]))
+            self.icons.append((self.dock, x, dh // 2 - 2, app.icon, self.size, app.name[:2]))
         for canvas, x, y, name, size, text in self.icons:
             canvas.create_text(x, y, text=text, tags=name, font=(FONT, -13), fill="white")
+        if self.picker and self.picker.winfo_exists():
+            # Android may change the X screen when the software keyboard opens.
+            # Resize the existing picker so its entry keeps the query and focus.
+            self.fit_search()
         self.root.update_idletasks()
+        if self.screen:
+            self.clients = None
+            self.workarea(dh + 18)
         if not hasattr(self, "wall"):
             print("[4/4] セーフモードの画面を作成しました。Termux:X11 を開いてください。", flush=True)
         print(f"X11   {self.w} × {self.h}", flush=True)
         self.paint_timer = self.root.after(120, self.paint)
+
+    def workarea(self, bottom):
+        # Tk's winfo_id() names the inner client, not the outer window that
+        # Openbox manages. Struts belong to the outer wrapper on X11.
+        try:
+            for window, edge in ((self.bar, {"top": self.view.bar}), (self.dock, {"bottom": bottom})):
+                inner = self.screen.connection.create_resource_object("window", window.master.winfo_id())
+                wrapper = inner.query_tree().parent
+                self.screen.reserve(wrapper.id, self.w, **edge)
+            self.screen.fit_windows(self.w, self.h, self.view.bar, bottom)
+        except Exception as exc:
+            print(f"ウインドウの配置を調整できません。{exc}")
+
+    def running_apps(self):
+        # Only request WM_CLASS when the list of clients actually changes.
+        # No polling subprocesses and no dependency on the GTK session.
+        try:
+            from Xlib import Xatom, error
+            prop = self.screen.root.get_full_property(self.screen.clients, Xatom.WINDOW)
+            clients = tuple(prop.value) if prop else ()
+            if self.clients != clients and self.dimensions:
+                running = set()
+                for xid in clients:
+                    try:
+                        win = self.screen.connection.create_resource_object("window", xid)
+                        names = win.get_wm_class() or ()
+                    except error.BadWindow:
+                        continue
+                    for name in names:
+                        app = app_for(name)
+                        if app:
+                            running.add(app.icon)
+                        elif name.casefold() == "xterm":
+                            running.add("terminal")
+                        elif name.casefold() in ("links", "links2", "xlinks", "xlinks2"):
+                            running.add("browser")
+                self.clients = clients
+                self.dock.delete("running")
+                for canvas, x, _, key, _, _ in self.icons:
+                    if canvas == self.dock and key in running:
+                        y = self.regions[-1][4] - 6
+                        self.dock.create_oval(x-3, y-3, x+3, y+3, fill="#ffffff", width=0, tags="running")
+        except Exception as exc:
+            print(f"起動中のアプリを確認できません。{exc}")
+            return
+        self.root.after(1200, self.running_apps)
 
     def paint(self):
         self.paint_timer = None
@@ -180,9 +262,13 @@ class Desktop:
             coast = wallpaper(self.night).decode().replace('width="1920" height="1280"', 'width="100%" height="100%"')
             source = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}">
               {coast}
-              <rect width="100%" height="34" fill="#101335" opacity=".21"/>
+              <rect width="100%" height="{self.view.bar}" fill="#101335" opacity=".26"/>
+              <defs><linearGradient id="glass" x2="0" y2="1">
+                <stop stop-color="#f5faff" stop-opacity=".44"/>
+                <stop offset="1" stop-color="#d1e4ff" stop-opacity=".26"/>
+              </linearGradient></defs>
               <rect x="{x+1}" y="{y+1}" width="{w-2}" height="{h-2}" rx="21"
-                    fill="#eaf2ff" fill-opacity=".36" stroke="white" stroke-opacity=".55"/>
+                    fill="url(#glass)" stroke="white" stroke-opacity=".55"/>
             </svg>"""
             self.wall = render(source.encode(), self.w, self.h)
             for canvas, left, top, _, _ in self.regions:
@@ -197,28 +283,48 @@ class Desktop:
             print(f"画像を読み込めませんでした。簡易表示で続けます。{exc}", flush=True)
 
     def bar_click(self, event):
-        closing = self.menu is not None
-        if closing:
+        previous = self.menu
+        if previous:
             self.menu.close()
         for left, right, app in self.shortcuts:
             if left <= event.x < right:
                 return self.launch(app)
-        if abs(event.x - self.find_x) <= 19:
+        if abs(event.x - self.find_x) <= self.spacing // 2:
             return self.search()
-        if event.x > self.find_x + 58:
+        if event.x > self.control_x + self.spacing // 2:
             return self.launch(BY_ICON["calendar"])
-        if not closing and (event.x < 126 or abs(event.x - self.find_x - 39) < 20):
-            show_menu(self, tile, x=8 if event.x < 126 else self.w - 300)
+        controls = abs(event.x - self.control_x) <= self.spacing // 2
+        if controls or event.x < self.home_end:
+            if not previous or previous.controls != controls:
+                show_menu(self, tile, controls=controls)
 
-    def toggle(self):
-        self.night = not self.night
-        self.paint()
+    def toggle(self, option="night"):
+        value = not getattr(self, option)
+        setattr(self, option, value)
+        if option == "night":
+            self.paint()
+        else:
+            self.layout()
+        try:
+            flag = CONFIG / option
+            if value:
+                CONFIG.mkdir(parents=True, exist_ok=True)
+                flag.touch()
+            else:
+                flag.unlink(missing_ok=True)
+        except OSError:
+            self.notice("設定を保存できませんでした。このセッションだけ変更します。")
 
     def dock_click(self, event):
-        for canvas, x, _, key, _, _ in self.icons:
+        for canvas, x, y, key, _, _ in self.icons:
             if canvas == self.dock and abs(event.x - x) <= self.cell // 2:
                 if self.menu:
                     self.menu.close()
+                # Animate the tapped icon only, with no idle animation loop.
+                icon = self.dock.find_withtag(key)
+                if icon:
+                    self.dock.coords(icon[0], x, y - 5)
+                    self.root.after(150, self.dock.coords, icon[0], x, y)
                 if key == "browser" and event.num == 3:
                     return self.browsers.open(True)
                 return self.launch(BY_ICON[key])
@@ -237,34 +343,60 @@ class Desktop:
         except OSError as exc:
             messagebox.showerror("起動できませんでした", str(exc), parent=self.bar.master)
 
+    def fit_search(self):
+        win = self.picker
+        scale = self.view.scale
+        width = min(round(480 * scale), self.w - 32)
+        top = self.view.bar + 36
+        height = min(round(340 * scale), max(72, self.regions[-1][2] - top - 10))
+        win.geometry(f"{width}x{height}+{(self.w-width)//2}+{max(top, (self.h-height)//3)}")
+        win.entry.configure(font=(FONT, -round(21 * scale)))
+        win.rows.configure(font=(FONT, -round(17 * scale)))
+
     def search(self):
         if self.picker and self.picker.winfo_exists():
             self.picker.lift()
+            self.picker.entry.focus_force()
             return
         win = self.picker = tk.Toplevel(self.root, bg="#f7f7fc")
         win.title("Aurora Search")
-        width = min(480, self.w - 32)
-        win.geometry(f"{width}x{min(340, self.h-140)}+{(self.w-width)//2}+{max(40, (self.h-340)//3)}")
-        entry = tk.Entry(win, font=(FONT, -21), relief="flat")
-        entry.pack(fill="x", padx=12, pady=12, ipady=5)
-        rows = tk.Listbox(win, font=(FONT, -17), bd=0, highlightthickness=0,
-                          activestyle="none", selectbackground="#1576ec", bg="#f7f7fc")
-        rows.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        entry = win.entry = tk.Entry(win, relief="flat", bg="#f7f7fc", fg="#171a25",
+                                    highlightthickness=0, insertbackground="#1376ff")
+        entry.pack(fill="x", padx=18, pady=10, ipady=5)
+        tk.Frame(win, bg="#d5d8e4", height=1).pack(fill="x", padx=12)
+        rows = win.rows = tk.Listbox(win, bd=0, highlightthickness=0, activestyle="none",
+                                     exportselection=False, selectbackground="#1576ec",
+                                     selectforeground="white", bg="#f7f7fc", fg="#171a25")
+        rows.pack(fill="both", expand=True, padx=12, pady=10)
+        self.fit_search()
         entries = [(a.name, " ".join((a.name, a.keywords, a.icon, *a.command)).casefold(), a)
                    for a in APPS if a.icon != "search"]
 
-        def refresh(_=None):
+        def refresh(event=None):
+            if event and event.keysym in ("Up", "Down"):
+                return
             rows.delete(0, "end")
             rows.items = results(entries, entry.get())
             for name, _, _ in rows.items:
                 rows.insert("end", "  " + name)
             rows.selection_set(0)
 
+        def move(event):
+            if rows.items:
+                step = 1 if event.keysym == "Down" else -1
+                index = ((rows.curselection() or (0,))[0] + step) % len(rows.items)
+                rows.selection_clear(0, "end")
+                rows.selection_set(index)
+                rows.see(index)
+            return "break"
+
         def choose(_):
             if rows.curselection():
                 app = rows.items[rows.curselection()[0]][2]
                 win.destroy()
                 self.launch(app)
+        entry.bind("<Up>", move)
+        entry.bind("<Down>", move)
         entry.bind("<KeyRelease>", refresh)
         rows.bind("<ButtonRelease-1>", choose)
         win.bind("<Return>", choose)

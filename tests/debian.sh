@@ -8,6 +8,7 @@ bash /mnt/provision.sh
 apt-get install -y --no-install-recommends xvfb xdotool scrot x11-xserver-utils
 cd /src
 /usr/bin/python3 tests/check.py
+/usr/bin/python3 -m unittest discover -s tests -p "test_*.py"
 runuser -u aurora -- bash /src/tests/x11.sh
 runuser -u aurora -- bash /src/tests/x11.sh small
 runuser -u aurora -- bash /src/tests/x11.sh safe
