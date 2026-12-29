@@ -228,6 +228,8 @@ class Desktop:
             prop = self.screen.root.get_full_property(self.screen.clients, Xatom.WINDOW)
             clients = tuple(prop.value) if prop else ()
             if self.clients != clients and self.dimensions:
+                if self.clients is not None and set(clients) - set(self.clients):
+                    self.screen.fit_windows(self.w, self.h, self.view.bar, self.regions[-1][4] + 18)
                 running = set()
                 for xid in clients:
                     try:

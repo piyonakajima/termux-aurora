@@ -33,6 +33,23 @@ def tile(name, size):
     return icon(name, size, day)
 
 
+def dock_glass(wall, x, y, width, height):
+    """Precompose the capsule for X servers without transparent windows."""
+    crop = wall.new_subpixbuf(x, y, width, height).copy()
+    radius = min(height // 3, 26)
+    shape = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">
+      <defs><linearGradient id="g" x2="0" y2="1">
+        <stop stop-color="#f5faff" stop-opacity=".46"/>
+        <stop offset="1" stop-color="#d1e4ff" stop-opacity=".28"/>
+      </linearGradient></defs>
+      <rect x=".5" y=".5" width="{width-1}" height="{height-1}" rx="{radius}"
+            fill="url(#g)" stroke="#fff" stroke-opacity=".56"/>
+    </svg>"""
+    svg(shape.encode(), width, height).composite(
+        crop, 0, 0, width, height, 0, 0, 1, 1, GdkPixbuf.InterpType.NEAREST, 255)
+    return crop
+
+
 def style(widget, name, enabled):
     context = widget.get_style_context()
     if enabled:
@@ -142,6 +159,7 @@ class Picker:
         self.entries = []
         self.matches = []
         self.limit = 6
+        self.scale = 1
 
     def toggle(self):
         if self.window.is_visible():
@@ -158,16 +176,18 @@ class Picker:
             key = (label + " " + (app.get_executable() or "")).casefold()
             self.entries.append((label, key, app.get_icon(), partial(self.start, app)))
         self.entry.set_text("")
-        self.refresh()
+        self.matches = self.entries
+        self.index = 0
         self.position()
         self.window.present()
         self.entry.grab_focus()
 
     def position(self):
         width, height = self.viewport
-        self.limit = min(7, max(1, (height - 166) // 44))
+        self.scale = min(self.scale, max(1, height / 490))
+        self.limit = min(7, max(1, int((height - 150 * self.scale) / (44 * self.scale))))
         self.render()
-        self.window.set_size_request(min(610, width - 36), -1)
+        self.window.set_size_request(min(round(610 * self.scale), width - 36), -1)
         self.window.set_resizable(False)
         self.window.show_all()
         # Use the new requisition; the previous allocation may be from the inner display.
@@ -198,11 +218,13 @@ class Picker:
             row = Gtk.Button()
             row.set_can_focus(False)
             box = Gtk.Box(spacing=10)
+            size = round(32 * self.scale)
             if isinstance(image, GdkPixbuf.Pixbuf):
-                pic = Gtk.Image.new_from_pixbuf(image)
+                pix = image.scale_simple(size, size, GdkPixbuf.InterpType.BILINEAR) if size != 32 else image
+                pic = Gtk.Image.new_from_pixbuf(pix)
             elif image:
                 pic = Gtk.Image.new_from_gicon(image, Gtk.IconSize.LARGE_TOOLBAR)
-                pic.set_pixel_size(32)
+                pic.set_pixel_size(size)
             else:
                 pic = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
             box.add(pic)

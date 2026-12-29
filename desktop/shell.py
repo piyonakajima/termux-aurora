@@ -14,7 +14,7 @@ if __name__ == "__main__":
 from model import APPS, BASE, BY_ICON, CONFIG, FOLDERS, HOME, WALLS
 from model import app_for, dock_metrics, wallpaper
 from ui import Gdk, GLib, Gtk, Pango, Picker, message, panel, reserve, select_menu
-from ui import style, svg, tile
+from ui import dock_glass, style, svg, tile
 from browser import Browsers
 from controls import Controls
 from layout import StableSize, profile
@@ -82,6 +82,7 @@ class Desktop:
         self.desktop.add(self.picture)
         self.bar = panel("bar")
         self.dock = panel("dock")
+        self.dock_bg = None
         self.picker = Picker(self.launch)
         self.controls = Controls(self)
         self.stage = Stage(self.wm, self.focus, self.schedule_fit)
@@ -102,12 +103,15 @@ class Desktop:
         self.screen.connect("composited-changed", self.compositor)
         for event in ("active-window-changed", "window-opened", "window-closed"):
             self.wm.connect(event, self.update)
+        self.wm.connect("window-opened", self.opened)
         GLib.timeout_add_seconds(5, self.clock)
         self.update()
 
     def compositor(self, *_):
         for win in (self.bar, self.dock, self.picker.window, self.controls.window, self.toast):
             style(win, "solid", not self.screen.is_composited() or not self.screen.get_rgba_visual())
+
+        self.make_dock()
 
     def dimensions(self):
         if self.xscreen:
@@ -136,6 +140,12 @@ class Desktop:
     def fit_screen(self):
         self.layout()
         self.notice(f"{self.profile.mode}    {self.width} × {self.height}")
+
+    def opened(self, _, win):
+        if not win.is_skip_tasklist():
+            # Some apps request their initial window size in CSS pixels.
+            # Constrain the mapped frame after the WM has applied its hints.
+            self.schedule_fit()
 
     def schedule_fit(self, *_):
         if self.fit_timer:
@@ -189,8 +199,7 @@ class Desktop:
         self.sizes.reset((self.width, self.height))
         self.profile = profile(self.width, self.height, DPI)
         self.picker.viewport = self.width, self.height
-        if self.picker.window.is_visible():
-            self.picker.position()
+        self.picker.scale = min(self.profile.scale, max(1, self.height / 490))
         self.controls.window.hide()
         self.notice("")
         self.paint()
@@ -202,7 +211,7 @@ class Desktop:
         style(self.bar, "narrow", narrow)
         for minimum, widget in self.menus:
             widget.set_visible(logical >= minimum and not self.profile.cover)
-        self.current.set_max_width_chars(11 if logical >= 800 else 6)
+        self.current.set_max_width_chars(14 if logical >= 390 else 10)
         self.app_button.set_visible(logical >= 315)
         for img, name in self.bar_icons:
             img.set_from_pixbuf(tile(name, round((22 if name == "home" else 18) * scale)))
@@ -212,10 +221,14 @@ class Desktop:
         self.metrics.load_from_data(f"""
             #bar button label {{ font-size: {font}px; }}
             #bar button {{ padding: 0 {pad}px; }}
+            #spot entry {{ font-size: {round(21 * self.picker.scale)}px; }}
+            #spot label {{ font-size: {round(15 * self.picker.scale)}px; }}
             #controls label {{ font-size: {control}px; }}
             #controls #heading {{ font-size: {control+2}px; }}
             #controls #state {{ font-size: {control-2}px; }}
         """.encode())
+        if self.picker.window.is_visible():
+            self.picker.position()
         self.place(self.bar, 0, 0, w, h)
         reserve(self.bar, w, top=h)
         self.make_dock()
@@ -279,7 +292,18 @@ class Desktop:
         size, cell, width, height = dock_metrics(self.width, self.height, self.profile.dpi, self.compact)
         row = Gtk.Box()
         row.set_halign(Gtk.Align.CENTER)
-        self.dock.add(row)
+        x = (self.width - width) // 2
+        y = self.height - height - 12
+        self.dock_bg = None
+        if (not self.screen.is_composited() or not self.screen.get_rgba_visual()) and min(x, y) >= 0:
+            stack = Gtk.Overlay()
+            self.dock_bg = Gtk.Image()
+            self.dock_bg.set_from_pixbuf(dock_glass(self.picture.get_pixbuf(), x, y, width, height))
+            stack.add(self.dock_bg)
+            stack.add_overlay(row)
+            self.dock.add(stack)
+        else:
+            self.dock.add(row)
         self.dots.clear()
         for app in APPS:
             if app.icon == "trash":
@@ -311,7 +335,7 @@ class Desktop:
                 button.connect("enter-notify-event", self.zoom, i)
                 button.connect("leave-notify-event", self.zoom, None)
             row.pack_start(button, False, False, 0)
-        self.place(self.dock, (self.width - width) // 2, self.height - height - 12, width, height)
+        self.place(self.dock, x, y, width, height)
         self.bottom = height + 18
         reserve(self.dock, self.width, bottom=self.bottom)
         self.stage.layout(self.staging, self.width, self.height, self.profile.bar, self.bottom, self.profile.dpi)
@@ -411,6 +435,8 @@ class Desktop:
         setattr(self, option, value)
         if option == "night":
             self.paint()
+            if self.dock_bg is not None:
+                self.make_dock()
         else:
             self.make_dock()
 

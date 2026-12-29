@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "desktop"))
 from model import BASE, FOLDERS, APPS, dock_metrics, results, wallpaper, app_for
 from defaults import setup
 from browser import Browsers
-from ui import Gtk, GdkPixbuf, icon, svg
+from ui import Gtk, GdkPixbuf, dock_glass, icon, svg
 
 
 class TestDesktop(unittest.TestCase):
@@ -29,6 +29,15 @@ class TestDesktop(unittest.TestCase):
                     self.assertGreater(cell, size)
         for night in (True, False):
             self.assertEqual(svg(wallpaper(night), 360, 240).get_width(), 360)
+
+    def test_glass_preserves_corners_and_wallpaper(self):
+        wall = svg(wallpaper(False), 360, 240)
+        before = wall.get_pixels()
+        glass = dock_glass(wall, 10, 140, 338, 60)
+        crop = wall.new_subpixbuf(10, 140, 338, 60).copy()
+        self.assertEqual(before, wall.get_pixels())
+        self.assertEqual(glass.get_pixels()[:4], crop.get_pixels()[:4])
+        self.assertNotEqual(glass.get_pixels(), crop.get_pixels())
 
     def test_picker(self):
         entries = [(a.name, f"{a.name} {a.icon} {a.keywords}".casefold()) for a in APPS]

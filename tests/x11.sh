@@ -9,6 +9,9 @@ if [[ ${1:-} == small ]]; then
 elif [[ ${1:-} == safe ]]; then
     export DISPLAY=:93 AURORA_SAFE=1
     geometry=1280x800
+elif [[ ${1:-} == fold ]]; then
+    export DISPLAY=:94
+    geometry=2208x2400
 fi
 cd "$HOME"
 mkdir -p "$HOME/.screens"
@@ -23,13 +26,13 @@ wait_window() {
     timeout 25 xdotool search --sync --onlyvisible --name "$1" | head -1
 }
 geometry_check() {
-    local want=$1 win=$2 width
+    local want=$1 win=$2 width field=${3:-WIDTH}
     for _ in {1..50}; do
-        width=$(xdotool getwindowgeometry --shell "$win" | sed -n 's/^WIDTH=//p')
+        width=$(xdotool getwindowgeometry --shell "$win" | sed -n "s/^${field}=//p")
         if [[ $width == "$want" ]]; then return; fi
         sleep .15
     done
-    echo "Width $width, expected $want" >&2
+    echo "$field $width, expected $want" >&2
     return 1
 }
 wait_window '^Aurora bar$'
@@ -38,6 +41,28 @@ sleep .8
 bash /opt/aurora/doctor.sh
 grep -F '[4/4]' .screens/"$geometry".log
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == fold ]]; then
+    # Exercise native pixel densities in a single session. These are sample
+    # viewports; Xvfb has no access to Android or a particular hinge sensor.
+    bar=$(wait_window '^Aurora bar$')
+    desktop=$(wait_window '^Aurora desktop$')
+    dock=$(wait_window '^Aurora dock$')
+    for size in 2208x1768 1080x2400 2208x1768; do
+        xrandr --fb "$size" --output screen --off
+        width=${size%x*}
+        height=${size#*x}
+        geometry_check "$width" "$bar"
+        geometry_check "$width" "$desktop"
+        geometry_check "$height" "$desktop" HEIGHT
+        sleep .6
+        eval "$(xdotool getwindowgeometry --shell "$dock")"
+        (( X >= 0 && width - 2 * X - WIDTH >= -2 && width - 2 * X - WIDTH <= 2 ))
+        (( Y + HEIGHT <= height && Y + HEIGHT >= height - 18 ))
+        scrot -o .screens/fold-"$size".png
+    done
+    if grep -Eq 'Traceback|Gtk-CRITICAL|GLib-CRITICAL' .screens/"$geometry".log; then exit 1; fi
+    exit 0
+fi
 if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     # No Xfce session or GTK application should be required for this path.
     wm=$(xprop -root _NET_SUPPORTING_WM_CHECK | awk '{print $NF}')
@@ -103,6 +128,9 @@ if [[ $geometry == 420x860 ]]; then
     xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')"
     width=$(xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | sed -n 's/^WIDTH=//p')
     (( width <= 420 ))
+    xdotool mousemove 82 815 click 1
+    wait_window '^Aurora Search$'
+    xdotool key Escape
     ! grep -q 'Traceback (most recent call last)' .screens/"$geometry".log
     exit
 fi
@@ -128,6 +156,8 @@ scrot -o .screens/maximized.png
 xdotool getactivewindow getwindowgeometry --shell
 xprop -root _NET_WORKAREA | grep -F '0, 34, 1440, 824'
 # Show the controls, turn on Stage and switch to Thunar from the first card.
+xdotool key alt+F9
+sleep .4
 xdotool mousemove 1272 17 click 1
 controls=$(wait_window '^Aurora Control Center$')
 sleep .5
@@ -140,7 +170,18 @@ xprop -id "$stage" _NET_WM_STRUT_PARTIAL | grep -F '128, 0, 0, 0'
 xdotool mousemove 64 398 click 1
 sleep .5
 xdotool getactivewindow getwindowname | grep -Ei 'aurora|Thunar'
+xdotool mousemove 994 798
+sleep .4
 scrot -o .screens/stage.png
+# Left tile action from the app menu. A full-size Thunar normally spans 820 px.
+xdotool mousemove 77 17 click 1
+sleep .3
+xdotool key Home Return
+sleep .5
+xdotool getactivewindow getwindowgeometry --shell
+eval "$(xdotool getactivewindow getwindowgeometry --shell)"
+(( WIDTH > 620 && WIDTH <= 656 ))
+scrot -o .screens/tiled.png
 # A cover-width viewport hides Stage while preserving a search query.
 bar=$(wait_window '^Aurora bar$')
 desktop=$(wait_window '^Aurora desktop$')
@@ -162,7 +203,9 @@ wait_window '^Aurora Stage$'
 sleep .5
 xdotool mousemove 571 901 click 1
 wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start'
-sleep .8
+xdotool mousemove 1100 837
+sleep 1
+xdotool getactivewindow getwindowgeometry --shell
 scrot -o .screens/gtk-browser.png
 kill -0 "$pid"
 if grep -Eq 'Traceback|Gtk-CRITICAL|GLib-CRITICAL' .screens/"$geometry".log; then exit 1; fi
