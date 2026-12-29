@@ -545,6 +545,12 @@ def ready():
     Gdk.Display.get_default().sync()
     faulthandler.cancel_dump_traceback_later()
     print("[4/4] デスクトップを作成しました。Termux:X11 を開いてください。", flush=True)
+    directory = os.environ.pop("AURORA_READY_DIR", None)
+    if directory:
+        try:
+            os.mkdir(os.path.join(directory, "ready"), 0o700)
+        except OSError:
+            print("自動切り替えを通知できません。手動で Termux:X11 を開いてください。", flush=True)
     return False
 
 

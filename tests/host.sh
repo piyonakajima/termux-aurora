@@ -25,7 +25,17 @@ MOCK
 cat >"$PREFIX/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
-echo "pd $*" >>"$PREFIX/log"
+ready=
+args=()
+for option in "$@"; do
+    if [[ $option == AURORA_READY_DIR=/tmp/.X11-unix/aurora-ready.* ]]; then
+        ready=$PREFIX/tmp/${option#AURORA_READY_DIR=/tmp/}
+        [[ -d $ready && ! -e $ready/ready ]]
+    else
+        args+=("$option")
+    fi
+done
+echo "pd ${args[*]}" >>"$PREFIX/log"
 case "$1 ${2:-}" in
     'install --help') echo '--name' ;;
     'login --help') echo "${MOCK_OPTIONS:---isolated --shared-x11}" ;;
@@ -78,6 +88,23 @@ case "$1 ${2:-}" in
                     echo "$$" >"$PREFIX/session"
                     exec sleep 20
                 fi
+                if [[ -n ${MOCK_LATE:-} ]]; then
+                    sleep .6
+                    mkdir "$ready/ready"
+                    echo 'late desktop ready'
+                    exit 0
+                fi
+                if [[ -n $ready && ${MOCK_SESSION:-0} == 0 ]]; then
+                    # Keep the session alive while the launcher opens the app.
+                    sleep .3
+                    echo 'desktop ready' >>"$PREFIX/log"
+                    mkdir "$ready/ready"
+                    for ((n=0; n<120; n++)); do
+                        if [[ -f $PREFIX/switched ]]; then exit 0; fi
+                        sleep .02
+                    done
+                    exit 9
+                fi
                 exit "${MOCK_SESSION:-0}"
                 ;;
             /opt/aurora/doctor.sh|root|aurora) ;;
@@ -116,6 +143,9 @@ MOCK
 cat >"$PREFIX/bin/am" <<'MOCK'
 #!/usr/bin/env bash
 echo "am $*" >>"$PREFIX/log"
+if [[ ${!#} == com.termux.x11/com.termux.x11.MainActivity ]]; then
+    touch "$PREFIX/switched"
+fi
 MOCK
 cat >"$PREFIX/bin/pm" <<'MOCK'
 #!/usr/bin/env bash
@@ -178,11 +208,24 @@ fi
 TERMUX_X11_XSTARTUP=unrelated aurora --legacy --bgra --lite --dpi 144
 logged 'x11 :1 -nolisten tcp -dpi 144 -legacy-drawing -force-bgra'
 logged 'am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity'
+[[ $(grep -E '^(desktop ready|am start)' "$PREFIX/log" | head -1) == 'desktop ready' ]]
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=1 AURORA_DPI=144 /bin/bash /opt/aurora/start.sh'
 [[ ! -e $socket ]]
+rm "$PREFIX/switched"
+TERMUX__USER_ID=12 aurora --hidpi
+logged 'am start --user 12 -n com.termux.x11/com.termux.x11.MainActivity'
+rm "$PREFIX/switched"
 MOCK_SESSION=42 expect_failure aurora
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=110 /bin/bash /opt/aurora/start.sh'
-[[ ! -e $socket ]]
+[[ ! -e $socket && ! -e $PREFIX/switched ]]
+# Expire the timer only in a disposable launcher. A late desktop stays
+# usable but must not steal focus after the user is told to switch manually.
+sed 's/SECONDS + 45/SECONDS + 0/' "$launcher" >"$tmp/timeout.sh"
+MOCK_LATE=1 bash "$tmp/timeout.sh" >"$tmp/late.log" 2>&1
+grep -q '自動切り替えを見送ります' "$tmp/late.log"
+grep -q 'late desktop ready' "$tmp/late.log"
+[[ ! -e $socket && ! -e $PREFIX/switched ]]
+if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
 opens=$(grep -c '^am start' "$PREFIX/log")
 aurora --manual --lite --dpi 130
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=1 AURORA_DPI=130 /bin/bash /opt/aurora/start.sh'
@@ -190,7 +233,7 @@ aurora --legacy --safe --safe --dpi 120
 logged 'x11 :1 -nolisten tcp -dpi 120 -legacy-drawing'
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=120 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 [[ $(grep -c '^am start' "$PREFIX/log") == "$opens" && ! -e $socket ]]
-! grep -q '^pref ' "$PREFIX/log"
+[[ $(grep -c '^pref ' "$PREFIX/log") == 2 ]]
 expect_failure aurora --android
 expect_failure aurora chrome https://example.com
 MOCK_ANDROID=1 TERMUX__USER_ID=12 aurora --safe --android --hidpi >"$tmp/hd.log"
@@ -256,6 +299,8 @@ with out.open("w") as log:
         await_file(prefix / "finished")
 PY
 if grep -Eq '^pd (kill|ps)( |$)' "$PREFIX/log"; then exit 1; fi
+[[ ! -e $PREFIX/switched ]]
+if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora
 expect_failure bash install.sh

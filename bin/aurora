@@ -150,11 +150,15 @@ xpid=
 guest_pid=
 bridge_pid=
 bridge_dir=
+ready_dir=
 running_job() {
     [[ -n $1 ]] && jobs -pr | grep -Fxq "$1"
 }
 stop_session() {
     trap '' INT TERM HUP
+    if [[ -n $ready_dir && -d $ready_dir && ! -L $ready_dir ]]; then
+        rmdir -- "$ready_dir/ready" "$ready_dir" 2>/dev/null || :
+    fi
     if running_job "$bridge_pid"; then kill "$bridge_pid" 2>/dev/null || :; fi
     if [[ -n $bridge_dir && -d $bridge_dir && ! -L $bridge_dir ]]; then
         if [[ -p $bridge_dir/open ]]; then rm -f -- "$bridge_dir/open"; fi
@@ -238,14 +242,34 @@ if (( android )); then
     fi
 fi
 printf 'デスクトップの使用中はこのタブにプロンプトが戻りません。\n'
-if (( manual )); then
-    printf 'Termux を表示したまま [4/4] まで待ち、その後に Termux:X11 を開いてください。\n'
+if (( ! manual )) && ready_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora-ready.XXXXXXXX"); then
+    # A listening X11 socket only means the empty root window is available.
+    # Share one fresh marker per launch through the existing --shared-x11 mount.
+    guest_options+=("AURORA_READY_DIR=/tmp/.X11-unix/${ready_dir##*/}")
+    printf 'Termux を表示したままお待ちください。[4/4] の後に Termux:X11 を開きます。\n'
 else
-    printf 'Termux:X11 に切り替えます。\n'
-    am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity 8>&- 9>&- ||
-        printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
+    printf 'Termux を表示したまま [4/4] まで待ち、その後に Termux:X11 を開いてください。\n'
 fi
 "${login[@]}" --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE="$lite" AURORA_DPI="$dpi" \
     "${guest_options[@]}" /bin/bash /opt/aurora/start.sh <&0 8>&- 9>&- &
 guest_pid=$!
+if [[ -n $ready_dir ]]; then
+    deadline=$((SECONDS + 45))
+    while kill -0 "$guest_pid" 2>/dev/null && kill -0 "$xpid" 2>/dev/null; do
+        if [[ -d $ready_dir/ready ]]; then
+            user_id=${TERMUX__USER_ID:-0}
+            [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
+            timeout -k 1s 8s am start --user "$user_id" -n com.termux.x11/com.termux.x11.MainActivity \
+                </dev/null 8>&- 9>&- ||
+                printf 'Android のアプリ一覧から Termux:X11 を開いてください。\n' >&2
+            break
+        fi
+        if (( SECONDS >= deadline )); then
+            printf '自動切り替えを見送ります。[4/4] が出たら Termux:X11 を開いてください。\n' >&2
+            printf '[3/4] で止まる場合は、終了後に aurora --safe --dpi %s を試してください。\n' "$dpi" >&2
+            break
+        fi
+        sleep 0.2
+    done
+fi
 wait "$guest_pid"

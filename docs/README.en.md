@@ -39,7 +39,7 @@ cd termux-aurora &&
 bash install.sh && aurora
 ```
 
-On subsequent launches, run `aurora`. If the screen stays in Termux, open Termux:X11 from your app drawer.
+On subsequent launches, run `aurora`. Keep Termux in the foreground until the desktop reports `[4/4]`. Aurora then opens Termux:X11. If startup takes longer than 45 seconds, the session keeps running and you can open Termux:X11 yourself once you see `[4/4]`.
 
 To end a session, save your work and choose **ログアウト** (Log out) from the mountain icon at the top left. Closing the X11 app alone can leave Linux running.
 
@@ -75,7 +75,7 @@ If the desktop looks blurry after unfolding, log out and try `aurora --safe --hi
 | --- | --- |
 | Slow rendering | `aurora --lite` to disable transparency and Dock magnification |
 | Small text | `aurora --dpi 144` to enlarge text without changing resolution. Valid values range from 90 to 192 |
-| Startup slows down when Android switches apps | `aurora --manual` keeps Termux visible. Open Termux:X11 when you see `[4/4]` |
+| Switch apps manually | `aurora --manual` keeps Termux visible. Open Termux:X11 when you see `[4/4]` |
 | Startup stalls at `[3/4]` | `aurora --safe` starts a smaller desktop using Tk and Openbox. Wait for `[4/4]` in Termux |
 | Black screen with a cursor after `[4/4]` | `aurora --legacy` |
 | Red and blue swapped | `aurora --bgra` |

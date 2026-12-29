@@ -21,6 +21,10 @@ elif [[ ${1:-} == hidpi ]]; then
 fi
 cd "$HOME"
 mkdir -p "$HOME/.screens"
+if [[ ${AURORA_SAFE:-0} != 1 ]]; then
+    export AURORA_READY_DIR
+    AURORA_READY_DIR=$(mktemp -d "$HOME/aurora-ready.XXXXXXXX")
+fi
 Xvfb "$DISPLAY" -screen 0 "${geometry}x24" -nolisten tcp -noreset &
 xpid=$!
 trap 'kill "$xpid" 2>/dev/null || :' EXIT
@@ -57,6 +61,9 @@ wait_window '^Aurora dock$'
 sleep .8
 bash /opt/aurora/doctor.sh
 grep -F '[4/4]' .screens/"$geometry".log
+if [[ -n ${AURORA_READY_DIR:-} ]]; then
+    rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
+fi
 xprop -root _NET_WORKAREA
 if [[ ${1:-} == fold ]]; then
     # Exercise native pixel densities in a single session. These are sample
