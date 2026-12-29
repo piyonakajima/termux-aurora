@@ -31,6 +31,8 @@ def screen(tool, data):
             return "ログイン選択"
     elif b"signinwithchatgpt" in words or b"signinwithdevicecode" in words:
         return "ログイン選択"
+    elif b"codex" in words and b"project" in words and b"proceed" in words:
+        return "プロジェクト確認"
     if b"yesitrust" in words or b"doyoutrustthe" in words or b"trustthisfolder" in words:
         return "作業フォルダ確認"
     return None

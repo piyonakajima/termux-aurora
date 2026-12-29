@@ -6,7 +6,7 @@ export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 echo aurora-termux-v1 >/etc/aurora-termux-v1
 apt-get -qq update
 apt-get -y -qq --no-install-recommends install ca-certificates git openssh-client tmux ripgrep \
-    python3 curl unzip gcc make binutils libc6-dev libtalloc-dev pkg-config gawk
+    python3 curl unzip gcc make binutils libc6-dev libtalloc-dev pkg-config gawk uthash-dev
 
 # Match the Termux source archive and digest, using an ARM64 Linux build
 # (glibc, no Android shmem). Do not deploy this binary to Android.
@@ -27,9 +27,24 @@ run_guest() {
     runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
         timeout -k 5s "$1" /usr/local/bin/proot -r / -w /home/aurora "${@:2}"
 }
-# Failure to start Bash must fail CI before the node/npm install.
+install -Dm644 /src/desktop/agent_probe.py /opt/aurora/agent_probe.py
+getconf PAGESIZE
+# Android and Linux have different loaders. Diagnose a host loader failure
+# separately and use the matching upstream release on a glibc host.
+if ! run_guest 15s /bin/bash -ec 'echo "Termux PRoot ready"'; then
+    echo "Checking glibc loader on this host"
+    run_guest 10s -v 5 /bin/true 2>&1 | tail -45 || :
+    src=$(mktemp -d)
+    git -C "$src" init -q
+    revision=25dc6a3134891f98a79f57ce1c2c1b23ff15cad1
+    git -C "$src" fetch --depth=1 https://github.com/proot-me/proot.git "$revision"
+    git -C "$src" checkout --detach FETCH_HEAD
+    test "$(git -C "$src" rev-parse HEAD)" = "$revision"
+    make -C "$src/src" -j2 WITHOUT_PYTHON=1 HAS_LOADER_32BIT= install
+    /usr/local/bin/proot --version
+fi
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
 bash /src/desktop/dev-deps.sh
 run_guest 220s /usr/local/bin/aurora-dev install
 run_guest 75s /usr/local/bin/aurora-dev doctor
-run_guest 80s /usr/bin/python3 /src/desktop/agent_probe.py
+run_guest 80s /usr/local/bin/aurora-dev verify

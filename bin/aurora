@@ -19,7 +19,8 @@ aurora youtube  セーフモードで Aurora を起動して内部の専用ウ�
 aurora youtube-android  Android 版 Chrome で YouTube を開く
 aurora dev      Aurora 内で AI 開発ウインドウを開く
 aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（指定なしで全件）
-aurora dev doctor   開発ツールの起動とバージョンを確認
+aurora dev doctor   開発ツールのバージョンを確認
+aurora dev verify   Claude Code と Codex の初期画面を検査（ログイン不要）
 aurora dev tmux|claude|codex|cmux   今のタブで Debian のツールを起動
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
@@ -124,7 +125,7 @@ case ${1:-} in
                     if (( $# == 2 )); then
                         case $2 in claude|codex|cmux) ;; *) die 'claude、codex、cmux のいずれかを指定してください。' ;; esac
                     fi ;;
-                claude|codex|cmux|tmux|doctor) (( $# == 1 )) || die '追加の引数は不要です。' ;;
+                claude|codex|cmux|tmux|doctor|verify) (( $# == 1 )) || die '追加の引数は不要です。' ;;
                 *) usage >&2; exit 2 ;;
             esac
             mode=devcli
@@ -219,14 +220,24 @@ case $mode in
         if [[ ${dev_args[0]} == install ]]; then
             proot-distro login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps.sh 9>&-
         fi
-        "${login[@]}" -- /usr/local/bin/aurora-dev "${dev_args[@]}" 9>&-
-        exit 0 ;;
+        if [[ ${dev_args[0]} == verify ]]; then
+            printf 'Aurora  %s\n' "$(uname -m)"
+            dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro 2>/dev/null || :
+            printf '一時フォルダーで初期画面を確認します。ログインやモデルへの送信は行いません。\n'
+        fi
+        status=0
+        "${login[@]}" -- /usr/local/bin/aurora-dev "${dev_args[@]}" 9>&- || status=$?
+        case $status in
+            135|139|255)
+                echo "Debian の実行が終了しました（$status）。aurora shell でも起動しない場合は Termux で pkg update && pkg install proot proot-distro を試してください。" >&2 ;;
+        esac
+        exit "$status" ;;
     shell) "${login[@]}" 9>&-; exit 0 ;;
     root) proot-distro login aurora --isolated --user root 9>&-; exit 0 ;;
     doctor)
         result=0
         printf 'Termux  %s\n' "$(uname -m)"
-        dpkg-query -W -f='${Package}  ${Version}\n' proot-distro termux-x11-nightly pulseaudio 2>/dev/null || :
+        dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro termux-x11-nightly pulseaudio 2>/dev/null || :
         command -v termux-x11 >/dev/null || { printf 'termux-x11 がありません。bash install.sh を再実行してください。\n'; result=1; }
         if ! command -v pulseaudio >/dev/null || ! command -v pactl >/dev/null; then
             printf '音声出力には Termux で pkg install pulseaudio を実行してください。\n'

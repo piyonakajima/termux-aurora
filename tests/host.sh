@@ -136,7 +136,7 @@ case "$1 ${2:-}" in
             /opt/aurora/dev-deps.sh)
                 [[ $4 == --user && $5 == root && $# == 8 ]]
                 exit "${MOCK_DEPS:-0}" ;;
-            install|doctor|claude|codex|cmux|tmux)
+            install|doctor|verify|claude|codex|cmux|tmux)
                 [[ $4 == --user && $5 == aurora && $6 == -- && $7 == /usr/local/bin/aurora-dev ]]
                 exit "${MOCK_DEV:-0}" ;;
             root|aurora) ;;
@@ -300,11 +300,14 @@ logged 'pd login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps
 logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install'
 aurora dev install codex
 logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install codex'
-for sub in claude codex cmux tmux doctor; do
+for sub in claude codex cmux tmux doctor verify; do
     aurora dev "$sub"
     logged "pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev $sub"
 done
 MOCK_DEV=7 expect_failure aurora dev doctor
+MOCK_DEV=139 expect_failure aurora dev verify
+grep -Fq 'pkg install proot proot-distro' "$tmp/output"
+expect_failure aurora dev verify --accept
 [[ $(grep -c '^x11 ' "$PREFIX/log" || :) == 0 ]]
 socket="$PREFIX/tmp/.X11-unix/X1"
 touch "$socket"

@@ -10,6 +10,7 @@ usage() {
 aurora-dev [tmux]                          開発用の tmux に接続
 aurora-dev install [claude|codex|cmux]     省略時は 3 つをインストール
 aurora-dev doctor                          インストール状態を確認
+aurora-dev verify                          Claude Code と Codex の初期画面を検査
 aurora-dev claude|codex|cmux               現在のディレクトリで起動
 HELP
 }
@@ -95,6 +96,9 @@ case ${1-tmux} in
         result=0
         for name in "${tools[@]}"; do install_one "$name" || result=$?; done
         exit "$result"
+        ;;
+    verify)
+        exec /usr/bin/python3 -I /opt/aurora/agent_probe.py
         ;;
     doctor)
         cd /

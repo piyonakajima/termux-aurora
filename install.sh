@@ -34,7 +34,7 @@ command -v flock >/dev/null || pkg install -y util-linux
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
 flock -n 9 || die 'Aurora と Debian シェルを終了し、ほかのインストールが終わってから再実行してください。'
 pkg install -y x11-repo
-pkg install -y proot-distro termux-x11-nightly util-linux pulseaudio
+pkg install -y proot proot-distro termux-x11-nightly util-linux pulseaudio
 # Check capabilities instead of relying on the version number in a package name.
 install_help=$(proot-distro install --help 2>&1)
 login_help=$(proot-distro login --help 2>&1)
