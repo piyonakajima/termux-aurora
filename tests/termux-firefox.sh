@@ -51,6 +51,16 @@ build
 echo 'Termux PRoot v5.1.107.80, deliver tagged traps'
 probe
 
+# Model the non-root login extensions and the directory-backed /dev/shm
+# used by proot-distro. Do not enable --sysvipc for the private launcher.
+echo 'Private desktop and YouTube rendering with proot-distro login flags'
+install -d -m 700 -o aurora -g aurora "$src/links" "$src/shm"
+runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
+    PROOT_L2S_DIR="$src/links" timeout -k 4s 95s "$src/src/proot" \
+    --kill-on-exit --link2symlink -L --change-id="$(id -u aurora):$(id -g aurora)" \
+    -r / -w /home/aurora --bind="$src/shm:/dev/shm" \
+    /usr/bin/python3 -I /src/desktop/firefox_probe.py --check
+
 runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/bin:/bin \
     TEST_PROOT="$src/src/proot" timeout -k 5s 110s xvfb-run -a -s '-screen 0 1080x1400x24' \
     dbus-run-session -- bash /src/tests/firefox-arm64.sh

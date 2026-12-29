@@ -51,6 +51,64 @@ class RenderingTests(unittest.TestCase):
         self.assertIn("OK", output)
         self.assertIn("youtube --compat", output)
 
+    def test_exit_details_are_allowlisted_and_never_expose_logs(self):
+        self.firefox.returncode = -11
+        self.firefox.communicate.return_value = (
+            b'private/path expected absolute path: "--shm-helper"\n'
+            b'Sandbox: seccomp sandbox violation: private exited on signal 31', None)
+        self.assertEqual(probe.main("--youtube"), 1)
+        self.assertEqual(self.spawn.call_count, 1)
+        output = self.out.getvalue()
+        for value in ("SIGNAL 11", "PNG=なし", "SYSVIPC", "SECCOMP", "child-signal=31",
+                      "Firefox 描画（YouTube 互換）  EXIT"):
+            self.assertIn(value, output)
+        self.assertNotIn("private", output)
+
+    def test_missing_image_and_failure_after_rendering_are_distinct(self):
+        self.firefox.communicate.return_value = (b"Failure taking screenshot: private", None)
+        self.assertEqual(probe.main("--desktop"), 1)
+        self.assertIn("code=0 PNG=なし SCREENSHOT", self.out.getvalue())
+        self.assertIn("NO_IMAGE", self.out.getvalue())
+        self.assertNotIn("private", self.out.getvalue())
+        self.firefox.returncode = 7
+        with patch("pathlib.Path.is_file", return_value=True), patch.object(probe, "painted", return_value=True):
+            self.assertEqual(probe.main("--desktop"), 1)
+        self.assertIn("code=7 PNG=描画済み", self.out.getvalue())
+        self.assertIn("Firefox 描画（標準）  EXIT", self.out.getvalue())
+
+    def test_check_reports_both_but_launch_only_requires_selected_mode(self):
+        with patch.object(probe, "attempt", side_effect=["EXIT", "OK", "OK"]) as attempt:
+            self.assertEqual(probe.main("--check"), 1)
+            self.assertEqual(probe.main("--youtube"), 0)
+        self.assertEqual([call.kwargs["youtube"] for call in attempt.call_args_list],
+                         [False, True, True])
+
+    def test_youtube_probe_matches_compatibility_preferences_in_disposable_home(self):
+        import browser
+        with tempfile.TemporaryDirectory() as tmp, patch.object(browser, "CONFIG", Path(tmp)):
+            seed = browser.compatibility_profile(144, youtube=True, recovery=True)
+            actual = (seed / "user.js").read_text().splitlines()
+
+        def render(timeout):
+            args, kwargs = self.spawn.call_args
+            self.assertTrue(args[0][-1].startswith("data:"))
+            self.assertNotIn("youtube.com", str(args))
+            self.assertEqual(kwargs["env"]["GDK_GL"], "disable")
+            self.assertNotIn("MOZ_DISABLE_CONTENT_SANDBOX", kwargs["env"])
+            home = Path(kwargs["env"]["HOME"])
+            prefs = (home / "profile/user.js").read_text().splitlines()
+            self.assertIn('user_pref("javascript.options.ion", false);', prefs)
+            self.assertIn(probe.NO_SHARED_LIST.strip(), prefs)
+            self.assertTrue(set(prefs) <= set(actual))
+            (home / "page.png").touch()
+            return b"", None
+
+        self.firefox.communicate.side_effect = render
+        with patch.object(probe, "painted", return_value=True):
+            self.assertEqual(probe.main("--youtube"), 0)
+        self.assertEqual(self.spawn.call_count, 1)
+        self.assertFalse(self.spawn.call_args.kwargs["cwd"].exists())
+
     def test_timeout_kills_only_diagnostic_group(self):
         self.firefox.pid = 12345
         self.firefox.communicate.side_effect = subprocess.TimeoutExpired("private", 38)

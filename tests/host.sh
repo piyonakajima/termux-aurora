@@ -134,6 +134,15 @@ case "$1 ${2:-}" in
                 fi
                 exit "${MOCK_SESSION:-0}"
                 ;;
+            --check|--youtube|--desktop)
+                [[ $# == 11 && $3 == --isolated && $4 == --user && $5 == aurora && $6 == --no-sysvipc &&
+                    $7 == -- && $8 == /usr/bin/python3 && $9 == -I ]]
+                if [[ ${10} == - ]]; then
+                    [[ $(cat) == source-firefox ]]
+                else
+                    [[ ${10} == /opt/aurora/firefox_probe.py ]]
+                fi
+                exit "${MOCK_NET:-0}" ;;
             /opt/aurora/netcheck.py|/opt/aurora/firefox_probe.py)
                 [[ $# == 9 && $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- &&
                     $7 == /usr/bin/python3 && $8 == -I ]]
@@ -335,6 +344,20 @@ MOCK_PROBE=dns bash bin/aurora net --dns
 MOCK_PROBE=firefox bash bin/aurora net --firefox
 logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I - --dns'
 logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I -'
+expect_failure aurora net --firefox --no-sysvipc
+(
+    export MOCK_OPTIONS='--isolated --shared-x11 --no-sysvipc'
+    aurora net --firefox --no-sysvipc
+    logged 'pd login aurora --isolated --user aurora --no-sysvipc -- /usr/bin/python3 -I /opt/aurora/firefox_probe.py --check'
+    for target in --desktop --youtube --check; do
+        bash bin/aurora net --firefox --no-sysvipc "$target"
+        logged "pd login aurora --isolated --user aurora --no-sysvipc -- /usr/bin/python3 -I - $target"
+    done
+    expect_failure aurora net --dns --no-sysvipc
+    expect_failure aurora net --firefox --youtube
+    expect_failure aurora net --firefox --no-sysvipc --desktop --youtube
+    expect_failure aurora net --firefox --no-sysvipc https://example.com/
+)
 expect_failure aurora net --dns localhost
 expect_failure aurora net --firefox --dns
 expect_failure aurora net https://example.com/

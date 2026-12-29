@@ -19,6 +19,7 @@ aurora cast [home]  画面全体をテレビに映す設定を開く（home で 
 aurora net      Debian から YouTube と Wikipedia への接続を検査
 aurora net --dns      Debian で YouTube と画像配信先、Wikipedia の名前解決だけを検査
 aurora net --firefox  一時プロファイルで外部ページを開かずに Firefox の文字描画を検査
+aurora net --firefox --no-sysvipc  共有メモリ補助機能を使わず通常と YouTube 互換の描画を検査
 aurora chrome   Android 版 Chrome で Google を開く
 aurora youtube  セーフモードで Aurora を起動して内部の専用ウインドウで YouTube を開く
 aurora youtube --compat  タブが落ちる場合に、別の設定で YouTube を開く
@@ -147,6 +148,7 @@ TEXT
 
 mode=desktop
 net_test=
+probe_mode=
 youtube_compat=0
 no_sysvipc=0
 dpi=
@@ -206,9 +208,19 @@ case ${1:-} in
         mode=net
         shift
         if (( $# )); then
-            [[ $# == 1 && ( $1 == --dns || $1 == --firefox ) ]] || die '使い方  aurora net [--dns|--firefox]'
             net_test=$1
             shift
+            if [[ $net_test == --firefox && ${1:-} == --no-sysvipc ]]; then
+                no_sysvipc=1
+                shift
+                probe_mode=--check
+                if [[ ${1:-} == --desktop || ${1:-} == --youtube || ${1:-} == --check ]]; then
+                    probe_mode=$1
+                    shift
+                fi
+            fi
+            [[ $# == 0 && ( $net_test == --dns || $net_test == --firefox ) ]] ||
+                die '使い方  aurora net [--dns|--firefox [--no-sysvipc [--desktop|--youtube|--check]]]'
         fi ;;
     shell|root|doctor|chrome|youtube-android)
         mode=$1
@@ -249,7 +261,7 @@ if [[ -z $dpi ]]; then
     if (( hidpi )); then dpi=144; fi
 fi
 (( ! android || safe )) || die '--android は --safe と一緒に指定してください。'
-(( ! no_sysvipc || safe )) || die '--no-sysvipc は --safe と一緒に指定してください。'
+(( ! no_sysvipc || safe )) || [[ $net_test == --firefox ]] || die '--no-sysvipc は --safe または net --firefox と一緒に指定してください。'
 (( ! legacy )) || xargs_extra=(-legacy-drawing "${xargs_extra[@]}")
 (( ! safe )) || guest_options+=(AURORA_SAFE=1)
 
@@ -319,6 +331,15 @@ check_owner || die 'Aurora の Debian 環境を確認できません。aurora he
 socket=$PREFIX/tmp/.X11-unix/X1
 display_lock=$PREFIX/tmp/.aurora-display.lock
 login=(proot-distro login aurora --isolated --user aurora)
+# Android's linker can reject PRoot's --shm-helper re-exec. Only skip
+# emulated SysV IPC when explicitly requested, as some clients require it.
+if (( no_sysvipc )); then
+    if ! login_help=$(proot-distro login --help 2>&1) || [[ $login_help != *--no-sysvipc* ]]; then
+        die 'この proot-distro では --no-sysvipc が使えません。このオプションを外して起動してください。'
+    fi
+    login+=(--no-sysvipc)
+    echo 'このセッションでは PRoot の共有メモリ補助機能を使いません。'
+fi
 case $mode in
     devcli)
         if [[ ${dev_args[0]} == install ]]; then
@@ -342,7 +363,10 @@ case $mode in
         args=()
         case $net_test in
             --dns) args+=(--dns) ;;
-            --firefox) script=firefox_probe.py; limit=95s ;;
+            --firefox)
+                script=firefox_probe.py
+                limit=95s
+                if [[ -n $probe_mode ]]; then args+=("$probe_mode"); fi ;;
             *)
                 dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro 2>/dev/null || :
                 printf 'Debian から YouTube と Wikipedia に接続します。\n' ;;
@@ -426,15 +450,6 @@ if ! flock -n 8; then
     (( ! youtube_compat )) || die '作業を保存して Aurora からログアウトし、もう一度互換モードを起動してください。'
     [[ $mode != youtube ]] || die '起動中の Aurora の Dock で赤い再生ボタンを押してください。'
     die 'Aurora はすでに起動しています。Termux:X11 を開いてください。'
-fi
-# Android's linker can reject PRoot's --shm-helper re-exec. Only skip
-# emulated SysV IPC when explicitly requested, as some clients require it.
-if (( no_sysvipc )); then
-    if ! login_help=$(proot-distro login --help 2>&1) || [[ $login_help != *--no-sysvipc* ]]; then
-        die 'この proot-distro では --no-sysvipc が使えません。このオプションを外して起動してください。'
-    fi
-    login+=(--no-sysvipc)
-    echo 'このセッションでは PRoot の共有メモリ補助機能を使いません。'
 fi
 # Truncate only after acquiring the lock. A failed second launch must
 # never erase the active session's audio identifier.

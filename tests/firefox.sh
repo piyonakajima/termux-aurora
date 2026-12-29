@@ -71,18 +71,22 @@ FAIL_BUILD=yes expect_error --check
 ! compgen -G "$PREFIX/libexec/.aurora-build.*" >/dev/null || exit 1
 : >"$TEST_LOG"
 bash firefox.sh --check
-[[ $(cat "$TEST_LOG") == $'make\nnet --firefox' ]]
+[[ $(cat "$TEST_LOG") == $'make\nnet --firefox --no-sysvipc --check' ]]
 flock -u 8
 : >"$TEST_LOG"
+FAIL_TEST=1 expect_error --desktop
+[[ $(cat "$TEST_LOG") == 'net --firefox --no-sysvipc --desktop' ]]
+: >"$TEST_LOG"
 FAIL_TEST=1 expect_error
-[[ $(cat "$TEST_LOG") == 'net --firefox' ]]
+grep -q 'aurora --safe --dpi 144' "$t/out"
+[[ $(cat "$TEST_LOG") == 'net --firefox --no-sysvipc --youtube' ]]
 : >"$TEST_LOG"
 bash firefox.sh
-[[ $(cat "$TEST_LOG") == $'net --firefox\nyoutube --compat --no-sysvipc' ]]
+[[ $(cat "$TEST_LOG") == $'net --firefox --no-sysvipc --youtube\nyoutube --compat --no-sysvipc' ]]
 : >"$TEST_LOG"
 echo '# unrelated menu copy update' >>firefox.sh
 bash firefox.sh --desktop
-[[ $(cat "$TEST_LOG") == $'net --firefox\n--safe --dpi 144 --no-sysvipc' ]]
+[[ $(cat "$TEST_LOG") == $'net --firefox --no-sysvipc --desktop\n--safe --dpi 144 --no-sysvipc' ]]
 [[ $(command -v proot) == "$PREFIX/bin/proot" ]]
 grep -q 'exit 121' "$PREFIX/bin/proot"
 echo "Private PRoot launcher tests passed."

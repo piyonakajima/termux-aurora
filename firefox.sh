@@ -96,8 +96,11 @@ fi
    ! -L $dest/proot && ! -L $dest/loader ]] || die '専用の PRoot を確認できません。'
 export PATH="$dest:$PATH" PD_PROOT_BIN="$dest/proot"
 echo '専用の PRoot で文字描画を確認します。'
-if ! bash "$src/bin/aurora" net --firefox; then
-    die '専用の PRoot でも描画を確認できません。デスクトップを起動せずに終了します。'
+# Use the same IPC settings as the session. On Play builds the linker
+# may reject PRoot's --shm-helper before Firefox has rendered anything.
+if ! bash "$src/bin/aurora" net --firefox --no-sysvipc "--$mode"; then
+    echo '描画検査に失敗しました。YouTube は開いていません。' >&2
+    die '通常のデスクトップだけ使う場合は aurora --safe --dpi 144 を実行してください。'
 fi
 [[ $mode != check ]] || exit 0
 if [[ $mode == desktop ]]; then
