@@ -23,7 +23,7 @@ manager = browser.Browsers(shell, after=lambda *_: None)
 manager.open(manager.YOUTUBE)
 sys.exit(manager.processes[manager.YOUTUBE].wait())
 PY
-/usr/local/bin/proot -r / -w "$HOME" python3 -u launch.py &
+"${TEST_PROOT:-/usr/local/bin/proot}" -r / -w "$HOME" python3 -u launch.py &
 player=$!
 trap 'kill "$wm" "$player" 2>/dev/null || :' EXIT
 win=$(timeout 65s xdotool search --sync --onlyvisible --name 'Aurora Start.*Firefox|Firefox.*Aurora Start' | head -n1)

@@ -1,7 +1,7 @@
 diff --git a/src/tracee/event.c b/src/tracee/event.c
 --- a/src/tracee/event.c
 +++ b/src/tracee/event.c
-@@ -1188,6 +1188,13 @@
+@@ -708,6 +708,13 @@
  					VERBOSE(tracee, 4, "suppressed SIGSYS after void syscall");
  					tracee->skip_next_seccomp_signal = false;
  					tracee->restore_sysarg1_after_sigsys = false;
