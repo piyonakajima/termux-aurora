@@ -227,8 +227,9 @@ aurora dev verify
 | `Debian  aarch64` | PRoot が Debian を起動しました。`page` はメモリのページサイズです。 |
 | `claude  OK` と `codex  OK` | 両方の初期画面を確認しました。 |
 | `codex sandbox  OK` | Codex の保護機能を有効にしたまま、コマンドで一時ファイルを読み取れました。 |
+| `codex files  OK` | Codex がファイルモードで一時ファイルの中身を正しく取得しました。 |
 
-`codex sandbox  NG` だけが出たときは終了コード 3 です。Termux で `aurora dev install codex` を実行してから `aurora dev verify codex` で再確認します。Android の制限でマウントの隔離ができない場合があります。保護を解除せず、必要なら SSH で自分の Linux 開発機に接続してください。
+`codex sandbox  NG` で `codex files  OK` なら、[ファイルモード](#codex-ファイルモード) を使えます。通常のシェルは動かないため、検査の終了コードは 3 のままです。`codex files  NG` なら、Termux で `aurora dev install codex` を実行してから `aurora dev verify codex` で再確認してください。
 
 「AI 開発」と `aurora dev codex` は、共有バックグラウンドサーバーを使わずに `codex --no-daemon` を起動します。古い Codex でこのオプションが認識されない場合は `aurora dev install codex` で更新します。
 
@@ -238,11 +239,23 @@ aurora dev verify
 aurora dev live
 ```
 
-`y` と入力すると利用枠を消費し、料金が発生する場合があります。Aurora はツールごとに新しい一時フォルダを用意し、モデルに `probe.txt` を読ませます。ファイル内の乱数は質問文に含めません。返答が一致したときだけ `OK` を表示します。各ツールの制限時間は 120 秒です。編集や GitHub への書き込みは試しません。
+`y` と入力すると利用枠を消費し、料金が発生する場合があります。Aurora はツールごとに新しい一時フォルダを用意し、モデルに `probe.txt` を読ませます。Claude Code には Read だけを、Codex にはファイルモードの読み取り用ツールを渡します。ファイル内の乱数は質問文に含めません。返答が一致したときだけ `OK` を表示します。各ツールの制限時間は 120 秒です。編集や GitHub への書き込みは試しません。
 
 読み取れなければ同じ依頼内の足し算に答えるよう指定しています。計算だけ正しい場合は、モデルが応答できてもファイルを読めなかったと判定し、`NG` を表示します。
 
 片方だけなら `aurora dev live claude` または `aurora dev live codex` を使います。Debian ユーザーのログインを使い、シェルの API キーは引き継ぎません。相談時は判定行だけ共有し、ログイン画面は送らないでください。
+
+### Codex ファイルモード
+
+Galaxy Fold の PRoot では Codex の初期画面が開いても、コマンドの実行前に「マウントを隔離できません」と出ることがあります。[Codex 側の報告](https://github.com/openai/codex/issues/47402) と同じ症状です。ファイルモードは Codex の [MCP 連携](https://developers.openai.com/codex/mcp/) を使い、シェルを起動せずにファイルをやり取りします。
+
+1. 「AI 開発」で Debian の `~/Projects` 以下にあるプロジェクトを一つ選び、「Codex ファイル」を押します。Termux から `aurora dev files` を実行するか、フォルダが未選択の場合は、専用の `~/Projects/AuroraFiles` が開きます。
+2. 画面のパスを確認して `y` で開始します。初回は Codex にログインします。空のフォルダなら「project_propose で hello.py に、今日の日付を表示する Python プログラムを新規提案して」と頼んでみてください。
+3. `/exit` で Codex を終了すると、Aurora がファイルごとに差分を表示します。`y` を入力したファイルだけ保存します。Enter で見送った案や、異常終了した回の案は残りません。実行やテストには「ここで Bash を開く」を使います。
+
+このモードでは Codex のシェルを無効にして読み取り専用のサンドボックスを指定します。Aurora は標準入出力でローカルのファイルツールと接続します。待ち受けポートを開いたり、Codex の設定ファイルを書き換えたりしません。選択したフォルダの内容は AI に送られ得るので、共有できるファイルだけを入れてください。
+
+ファイルツールは UTF-8 のテキストを 1 ファイル 96 KiB まで扱います。隠しファイル、シンボリックリンク、複数のハードリンクを持つファイル、代表的な鍵ファイルは対象外です。変更案は一度に 16 ファイルまでです。既存の実行ファイルや、提案後に更新されたファイルの上書きは拒否します。新規ファイルは既存フォルダ内に作れます。シェルでのテスト実行や Git 操作は自動化しません。
 
 ### うまく動かないとき
 
@@ -300,7 +313,7 @@ exit
 
 `bash tests/start.sh` は仮想端末で番号メニューの全項目と管理外コマンドの起動拒否を検証します。`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
 
-[開発ツールのテスト](../tests/agents-smoke.sh) は Linux ARM64 で PRoot 5.5.0 をビルドします。PRoot 内の一般ユーザーで Bash の起動、公開パッケージの導入、バージョン表示、Claude Code と Codex の初期画面を検査します。途中で失敗するとテストは通りません。Docker が Codex のサンドボックス起動を制限した場合は、コマンド実行の未確認を警告として記録します。スマホでは Termux が配布する PRoot を使います。Android 実機とログイン後の動作は [Fold での動作確認](#fold-での動作確認) で確かめます。
+[開発ツールのテスト](../tests/agents-smoke.sh) は Linux ARM64 で PRoot 5.5.0 をビルドします。PRoot 内の一般ユーザーで Bash の起動、公開パッケージの導入、バージョン表示、Claude Code と Codex の初期画面を検査します。途中で失敗するとテストは通りません。Codex の App Server からファイルツールを呼び出し、一時ファイルの値が一致することも必須です。Docker が Codex のサンドボックス起動を制限した場合は、コマンド実行の未確認を警告として記録します。スマホでは Termux が配布する PRoot を使います。Android 実機とログイン後の動作は [Fold での動作確認](#fold-での動作確認) で確かめます。
 
 [更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。
 

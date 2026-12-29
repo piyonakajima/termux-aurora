@@ -80,7 +80,9 @@ To install one package, append `claude`, `codex` or `cmux` to `aurora dev instal
 
 Use `aurora dev doctor` to check CLI versions. Run `aurora dev verify` in Termux to open both CLIs in temporary terminals and test a local file read with `codex sandbox`. Startup can require internet access. This check needs no login and sends no prompts. An exit code of 3 means both requested screens opened but the sandbox read failed. Keep the sandbox enabled. Android may limit command execution under PRoot.
 
-After signing in to each CLI, `aurora dev live` asks the models to read separate random values from temporary files and compares their answers. Entering `y` starts real requests that may consume quota or incur charges. Append `claude` or `codex` to either command to check only that tool. Never post login links or credentials.
+If `codex sandbox` fails but `codex files` passes, select one folder under Debian’s `~/Projects` and tap **Codex ファイル**. The Termux shortcut `aurora dev files` opens `~/Projects/AuroraFiles`. The CLI runs with a read-only sandbox and its shell tool disabled. A local stdio MCP server offers listing, reading and drafting changes. Share only files suitable for AI processing. After `/exit`, inspect each diff and enter `y` to save it. Skipped drafts are discarded. Run tests and Git commands manually. See the [file mode limits](guide.md#codex-ファイルモード).
+
+After signing in to each CLI, `aurora dev live` asks the models to read separate random values from temporary files and compares their answers. Codex uses the read-only file tool for this check. Entering `y` starts real requests that may consume quota or incur charges. Append `claude` or `codex` to either command to check only that tool. Never post login links or credentials.
 
 ## Display options
 

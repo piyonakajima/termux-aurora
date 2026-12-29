@@ -46,6 +46,10 @@ class LiveTests(unittest.TestCase):
             self.assertNotIn(value.decode(), str(argv))
             if argv[0] == "codex":
                 self.assertIn("--ignore-user-config", argv)
+                self.assertIn("features.shell_tool=false", argv)
+                self.assertIn("project_read", argv[-1])
+                self.assertTrue(any(v.startswith("mcp_servers.aurora_project.args=") and str(root) in v
+                                    for v in argv))
                 self.assertEqual(argv[argv.index("--sandbox")+1], "read-only")
                 (root / "answer.txt").write_bytes(value + b"\n")
                 value = b"private output"

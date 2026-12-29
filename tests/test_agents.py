@@ -84,6 +84,14 @@ class TestDev(unittest.TestCase):
             self.assertEqual(self.spawn.call_args.kwargs["cwd"], self.home)
             self.assertEqual(self.spawn.call_args.args[0][-1], "cmux")
 
+    def test_files_mode_reuses_codex_package(self):
+        with patch("agents.shutil.which", side_effect=lambda cmd, **kw: cmd == "codex"):
+            gui = self.gui()
+            self.assertTrue(gui.available["files"])
+            gui.activate("files")
+            self.assertEqual(self.spawn.call_args.args[0][-2:], ["--run", "files"])
+            self.assertIn("/exit", gui.message)
+
     def test_targets_fit_cover_and_tiny_viewports(self):
         for w, h in ((320, 640), (1080, 2400), (2208, 1768), (720, 320)):
             with self.subTest(width=w, height=h):
