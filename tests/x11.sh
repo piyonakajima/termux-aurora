@@ -12,6 +12,12 @@ elif [[ ${1:-} == safe ]]; then
 elif [[ ${1:-} == fold ]]; then
     export DISPLAY=:94
     geometry=2208x2400
+elif [[ ${1:-} == hidpi ]]; then
+    export DISPLAY=:95 AURORA_SAFE=1 AURORA_DPI=144
+    export AURORA_ANDROID="$HOME/test-android"
+    mkfifo "$AURORA_ANDROID"
+    exec 6<>"$AURORA_ANDROID"
+    geometry=2048x1800
 fi
 cd "$HOME"
 mkdir -p "$HOME/.screens"
@@ -61,6 +67,27 @@ if [[ ${1:-} == fold ]]; then
         scrot -o .screens/fold-"$size".png
     done
     if grep -Eq 'Traceback|Gtk-CRITICAL|GLib-CRITICAL' .screens/"$geometry".log; then exit 1; fi
+    exit 0
+fi
+if [[ ${1:-} == hidpi ]]; then
+    xprop -root _NET_WORKAREA | grep -F '0, 84, 2048, 1584'
+    xrdb -query | grep -E '^Xft.dpi:[[:space:]]+144$'
+    xdotool getwindowgeometry --shell "$(wait_window '^Aurora bar$')" | grep -Fx 'HEIGHT=84'
+    xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | grep -Fx 'HEIGHT=114'
+    xdotool mousemove 46 42 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 230 876
+    sleep .5
+    scrot -o .screens/hidpi.png
+    xdotool click 1
+    IFS= read -t 4 -r -N 1 -u 6 msg
+    [[ $msg == Y ]]
+    xdotool mousemove 46 42 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 230 788 click 1
+    IFS= read -t 4 -r -N 1 -u 6 msg
+    [[ $msg == C ]]
+    if grep -Eq 'Traceback|画像を読み込めません|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0
 fi
 if [[ ${AURORA_SAFE:-0} == 1 ]]; then
@@ -117,6 +144,9 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     xdotool mousemove 486 744 click 1
     sleep .5
     xdotool getactivewindow getwindowname | grep 'Aurora Start.*Firefox'
+    # A mapped window alone doesn't catch a crashed content process.
+    # Navigate to a local HTTP origin, then check JavaScript in the new tab.
+    python3 /src/tests/page.py
     kill -0 "$pid"
     if grep -Eq 'Traceback|画像を読み込めません|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0

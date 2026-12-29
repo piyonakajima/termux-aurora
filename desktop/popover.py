@@ -8,13 +8,20 @@ FONT = "Noto Sans CJK JP"
 INK = "#1e2333"
 
 
+def rasterize(xml):
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.write(xml.encode())
+    loader.close()
+    return tk.PhotoImage(data=loader.get_pixbuf().save_to_bufferv("png", [], [])[1], format="png")
+
+
 @lru_cache(maxsize=2)
 def glass(width, height):
     # Tk on X11 has no per-pixel window transparency. Composite the softly
     # shaded panel over a matching slice of the wallpaper in the same canvas.
-    import gi
-    gi.require_version("GdkPixbuf", "2.0")
-    from gi.repository import GdkPixbuf
     xml = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">
       <defs>
         <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
@@ -29,10 +36,21 @@ def glass(width, height):
       <rect x="8" y="4" width="{width-16}" height="{height-16}" rx="15" fill="url(#frost)"
             fill-opacity=".95" stroke="#fff" stroke-opacity=".85"/>
     </svg>"""
-    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-    loader.write(xml.encode())
-    loader.close()
-    return tk.PhotoImage(data=loader.get_pixbuf().save_to_bufferv("png", [], [])[1], format="png")
+    return rasterize(xml)
+
+
+@lru_cache(maxsize=9)
+def symbol(name, size):
+    paths = {
+        "chrome": """<circle cx="13" cy="13" r="12" fill="#087df1"/>
+          <g fill="none" stroke="white" stroke-width="1.4">
+            <circle cx="13" cy="13" r="8.5"/><ellipse cx="13" cy="13" rx="3.6" ry="8.5"/>
+            <path d="M5.5 10h15m-15 6h15"/></g>""",
+        "youtube": """<rect y="4" width="26" height="18" rx="5" fill="#f42d42"/>
+          <path d="M10 8.5v9l8-4.5z" fill="white"/>""",
+    }
+    return rasterize(f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+                     f'viewBox="0 0 26 26">{paths[name]}</svg>')
 
 
 class Menu:
@@ -64,6 +82,13 @@ class Menu:
                 ("photos", "夜の壁紙", desktop.toggle),
                 ("search", "小さい Dock", partial(desktop.toggle, "compact")),
             ]
+        elif getattr(desktop, "android_available", False):
+            actions[-1:-1] = [
+                ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
+                ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
+            ]
+        separators = set(range(1, len(actions))) if controls else {4, 6, len(actions) - 1}
+        inset = 19 + 12 * len(separators)
         top = desktop.view.bar
         scale = min(desktop.view.scale, (desktop.w - 4) / 298)
         width = min(round(298 * scale), desktop.w - 4)
@@ -74,8 +99,8 @@ class Menu:
         else:
             header = round(54 * scale) if available >= 330 * scale else 11
         row = self.row = max(14, min(round((56 if controls else 44) * scale),
-                                    (available - header - 43) // len(actions)))
-        height = min(available, header + row * len(actions) + 43)
+                                    (available - header - inset) // len(actions)))
+        height = min(available, header + row * len(actions) + inset)
         win.geometry(f"{width}x{height}+{left}+{top}")
         c = self.canvas = tk.Canvas(win, bg="#f4f6fc", highlightthickness=0, bd=0)
         c.pack(fill="both", expand=True)
@@ -106,7 +131,7 @@ class Menu:
                           fill="#616983", font=(FONT, -round(12 * scale)))
         y = header
         for i, (key, title, callback) in enumerate(actions):
-            if controls or i in (0, 4, 6):
+            if i == 0 or i in separators:
                 if i:
                     y += 12
                 c.create_line(24, y - 6, width - 24, y - 6, fill="#cdd2e0")
@@ -118,7 +143,8 @@ class Menu:
                 23, bottom, 14, bottom, 14, bottom-9,
                 smooth=True, fill="#1674ed", state="hidden")
             if key:
-                self.picture(tile, key, min(round(26 * scale), row - 3), icon_x, center)
+                icon = symbol if key in ("chrome", "youtube") else tile
+                self.picture(icon, key, min(round(26 * scale), row - 3), icon_x, center)
             else:
                 r = min(round(11 * scale), (row - 2) // 2)
                 c.create_oval(icon_x-r, center-r, icon_x+r, center+r, fill="#ee5656", width=0)

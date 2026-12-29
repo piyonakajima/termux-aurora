@@ -11,5 +11,6 @@ cd /src
 /usr/bin/python3 -m unittest discover -s tests -p "test_*.py"
 runuser -u aurora -- bash /src/tests/x11.sh
 runuser -u aurora -- bash /src/tests/x11.sh small
+runuser -u aurora -- bash /src/tests/x11.sh hidpi
 runuser -u aurora -- bash /src/tests/x11.sh safe
 runuser -u aurora -- bash /src/tests/x11.sh fold

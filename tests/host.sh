@@ -49,6 +49,20 @@ case "$1 ${2:-}" in
                 ;;
             /opt/aurora/start.sh)
                 [[ -e $PREFIX/tmp/.X11-unix/X1 ]]
+                if [[ -n ${MOCK_ANDROID:-} ]]; then
+                    for option in "$@"; do
+                        if [[ $option == AURORA_ANDROID=* ]]; then
+                            pipe=$PREFIX/tmp/${option#AURORA_ANDROID=/tmp/}
+                            [[ -p $pipe ]]
+                            printf 'xY' >"$pipe"
+                            for ((n=0; n<120; n++)); do
+                                if grep -q 'youtube.com' "$PREFIX/log"; then exit 0; fi
+                                sleep .02
+                            done
+                        fi
+                    done
+                    exit 7
+                fi
                 if [[ ${MOCK_STAY:-} == stalled ]]; then
                     # Acknowledge TERM but stay alive until explicitly released.
                     trap 'touch "$PREFIX/term"' TERM
@@ -107,7 +121,16 @@ cat >"$PREFIX/bin/pm" <<'MOCK'
 #!/usr/bin/env bash
 echo 'package:/data/app/com.termux.x11/base.apk'
 MOCK
-chmod +x "$PREFIX/bin/"{termux-x11,am,pm,pkg,proot-distro}
+cat >"$PREFIX/bin/termux-x11-preference" <<'MOCK'
+#!/usr/bin/env bash
+echo "pref $*" >>"$PREFIX/log"
+if [[ $1 == list ]]; then
+    echo '"displayResolutionMode"="native"'
+    echo '"displayFilteringMode"="nearest"'
+    echo '"unrelated"="private"'
+fi
+MOCK
+chmod +x "$PREFIX/bin/"{termux-x11,termux-x11-preference,am,pm,pkg,proot-distro}
 expect_failure() {
     if "$@" >"$tmp/output" 2>&1; then
         printf 'Unexpected success: %s\n' "$*" >&2
@@ -167,6 +190,24 @@ aurora --legacy --safe --safe --dpi 120
 logged 'x11 :1 -nolisten tcp -dpi 120 -legacy-drawing'
 logged 'pd login aurora --isolated --user aurora --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=120 AURORA_SAFE=1 /bin/bash /opt/aurora/start.sh'
 [[ $(grep -c '^am start' "$PREFIX/log") == "$opens" && ! -e $socket ]]
+! grep -q '^pref ' "$PREFIX/log"
+expect_failure aurora --android
+expect_failure aurora chrome https://example.com
+MOCK_ANDROID=1 TERMUX__USER_ID=12 aurora --safe --android --hidpi >"$tmp/hd.log"
+grep -q 'native / nearest' "$tmp/hd.log"
+if grep -q 'private' "$tmp/hd.log"; then exit 1; fi
+logged 'pref displayResolutionMode:native displayFilteringMode:nearest'
+logged 'pref list'
+logged 'x11 :1 -nolisten tcp -dpi 144 -legacy-drawing'
+logged 'am start --user 12 -a android.intent.action.VIEW -d https://www.youtube.com/ com.android.chrome'
+[[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == 1 ]]
+if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
+TERMUX__USER_ID=0 aurora chrome
+TERMUX__USER_ID=0 aurora youtube
+logged 'am start --user 0 -a android.intent.action.VIEW -d https://www.google.com/ com.android.chrome'
+logged 'am start --user 0 -a android.intent.action.VIEW -d https://www.youtube.com/ com.android.chrome'
+aurora --dpi 160 --hidpi --safe
+logged 'x11 :1 -nolisten tcp -dpi 160 -legacy-drawing'
 MOCK_STAY=1 aurora --dpi 90 &
 host_pid=$!
 for ((i=0;i<100;i++)); do [[ -s $PREFIX/session ]] && break; sleep 0.05; done

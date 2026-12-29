@@ -6,7 +6,10 @@ export XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11 GDK_BACKEND=x11
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 export XDG_DATA_HOME="$HOME/.local/share"
 export NO_AT_BRIDGE=1 GIO_USE_VOLUME_MONITOR=unix
-unset DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
+# Older Termux PRoot-Distro builds lack the Firefox shared-memory workaround
+# added by upstream in 5.10.3. Keep the browser content sandbox enabled.
+export MOZ_SHM_NO_SEALS=1
+unset DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER MOZ_FAKE_NO_SANDBOX MOZ_DISABLE_CONTENT_SANDBOX
 cd "$HOME"
 echo "[1/4] X11 ($DISPLAY) に接続します。"
 timeout -k 2s 12s xdpyinfo >/dev/null || { echo "X11 $DISPLAY に接続できません。" >&2; exit 1; }

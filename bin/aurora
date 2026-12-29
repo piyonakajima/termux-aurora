@@ -5,13 +5,17 @@ set -euo pipefail
 die() { printf 'Aurora  %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'HELP'
-aurora [--lite] [--legacy] [--manual] [--safe] [--bgra] [--dpi 90〜192]
+aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [--dpi 90〜192]
   --lite     描画の負荷を軽減
   --legacy   カーソルしか表示されない場合の互換描画
   --manual   Termux を手前に残し、起動後に手動で Termux:X11 を開く
   --safe     Openbox と Tk で起動（--manual と --legacy を含む）
+  --hidpi    Termux:X11 の表示設定を native / nearest に保存し、標準 DPI を 144 に変更
+  --android  セーフモードに Android 版 Chrome と YouTube のメニューを追加
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
+aurora chrome   Android 版 Chrome で Google を開く
+aurora youtube  Android 版 Chrome で YouTube を開く
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
 aurora doctor   インストール状態を確認
@@ -19,7 +23,9 @@ HELP
 }
 
 mode=desktop
-dpi=110
+dpi=
+hidpi=0
+android=0
 lite=0
 manual=0
 safe=0
@@ -28,7 +34,7 @@ guest_options=()
 xargs_extra=()
 case ${1:-} in
     -h|--help) usage; exit 0 ;;
-    shell|root|doctor)
+    shell|root|doctor|chrome|youtube)
         mode=$1
         shift
         (( $# == 0 )) || die 'サブコマンドに引数は付けられません。'
@@ -38,6 +44,8 @@ while (( $# )); do
     case $1 in
         --lite) lite=1 ;;
         --legacy) legacy=1 ;;
+        --hidpi) hidpi=1 ;;
+        --android) android=1 ;;
         --manual) manual=1 ;;
         --safe) safe=1; manual=1; legacy=1 ;;
         --bgra) xargs_extra+=(-force-bgra) ;;
@@ -51,10 +59,33 @@ while (( $# )); do
     esac
     shift
 done
+if [[ -z $dpi ]]; then
+    dpi=110
+    if (( hidpi )); then dpi=144; fi
+fi
+(( ! android || safe )) || die '--android は --safe と一緒に指定してください。'
 (( ! legacy )) || xargs_extra=(-legacy-drawing "${xargs_extra[@]}")
 (( ! safe )) || guest_options+=(AURORA_SAFE=1)
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
+# Only these two host-defined destinations can be opened. Never interpret
+# guest bytes as a command, package name, URL or intent parameter.
+android_browser() {
+    local url user_id=${TERMUX__USER_ID:-0}
+    [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
+    case $1 in
+        C|chrome) url=https://www.google.com/ ;;
+        Y|youtube) url=https://www.youtube.com/ ;;
+        *) return 1 ;;
+    esac
+    if ! timeout -k 1s 8s am start --user "$user_id" -a android.intent.action.VIEW -d "$url" com.android.chrome; then
+        printf 'Android 版 Chrome の起動を確認できません。アプリ一覧から Chrome を開いてください。\n' >&2
+        return 1
+    fi
+}
+case $mode in
+    chrome|youtube) android_browser "$mode"; exit ;;
+esac
 command -v proot-distro >/dev/null || die 'proot-distro がありません。bash install.sh を再実行してください。'
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
 flock -sn 9 || die 'インストールが終了してから起動してください。'
@@ -117,11 +148,18 @@ fi
 # session-management subcommands, and other logins may use this container.
 xpid=
 guest_pid=
+bridge_pid=
+bridge_dir=
 running_job() {
     [[ -n $1 ]] && jobs -pr | grep -Fxq "$1"
 }
 stop_session() {
     trap '' INT TERM HUP
+    if running_job "$bridge_pid"; then kill "$bridge_pid" 2>/dev/null || :; fi
+    if [[ -n $bridge_dir && -d $bridge_dir && ! -L $bridge_dir ]]; then
+        if [[ -p $bridge_dir/open ]]; then rm -f -- "$bridge_dir/open"; fi
+        rmdir -- "$bridge_dir" 2>/dev/null || :
+    fi
     # Closing X11 first releases guest applications waiting on the display.
     if running_job "$xpid"; then
         kill "$xpid" 2>/dev/null || :
@@ -147,6 +185,24 @@ trap stop_session EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+# --hidpi is explicit because these two preferences persist across X11 sessions.
+# Read back the values since some APK versions return success for usage errors.
+configure_pixels() {
+    local prefs
+    command -v termux-x11-preference >/dev/null || return 1
+    timeout -k 1s 8s termux-x11-preference displayResolutionMode:native displayFilteringMode:nearest \
+        </dev/null >/dev/null 8>&- 9>&- || return 1
+    prefs=$(timeout -k 1s 8s termux-x11-preference list </dev/null 8>&- 9>&-) || return 1
+    grep -Fxq '"displayResolutionMode"="native"' <<<"$prefs" &&
+        grep -Fxq '"displayFilteringMode"="nearest"' <<<"$prefs"
+}
+if (( hidpi )); then
+    if configure_pixels; then
+        echo "Termux:X11   native / nearest   ${dpi} dpi"
+    else
+        echo '解像度を確認できません。Termux:X11 の Preferences → Output → Display resolution mode で native を選んでください。' >&2
+    fi
+fi
 unset TERMUX_X11_XSTARTUP
 TMPDIR="$PREFIX/tmp" termux-x11 :1 -nolisten tcp -dpi "$dpi" "${xargs_extra[@]}" 8>&- 9>&- &
 xpid=$!
@@ -158,6 +214,29 @@ for ((i=0; i<150; i++)); do
     sleep 0.1
 done
 (( i < 150 )) || die 'X11 の準備が 15 秒以内に完了しませんでした。aurora doctor を実行してください。'
+if (( android )); then
+    # Shared X11 is already mounted by proot-distro. No host home/storage bind.
+    if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
+        mkfifo -m 600 "$bridge_dir/open"; then
+        (
+            last=-3
+            while IFS= read -r -N 1 key; do
+                case $key in
+                    C|Y)
+                        if (( SECONDS - last >= 2 )); then
+                            last=$SECONDS
+                            android_browser "$key" </dev/null || :
+                        fi
+                        ;;
+                esac
+            done
+        ) <>"$bridge_dir/open" 8>&- 9>&- &
+        bridge_pid=$!
+        guest_options+=("AURORA_ANDROID=/tmp/.X11-unix/${bridge_dir##*/}/open")
+    else
+        printf 'Android 連携を開始できません。Termux で aurora youtube を使えます。\n' >&2
+    fi
+fi
 printf 'デスクトップの使用中はこのタブにプロンプトが戻りません。\n'
 if (( manual )); then
     printf 'Termux を表示したまま [4/4] まで待ち、その後に Termux:X11 を開いてください。\n'

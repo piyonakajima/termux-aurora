@@ -14,6 +14,14 @@ trap cleanup EXIT
 if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     manager=Openbox
     echo '[2/4] X11 に接続しました。Openbox を起動します。'
+    # Openbox does not run an XSettings daemon. Give Xft clients the same
+    # density as Tk, even if the X server ignored the initial -dpi flag.
+    timeout -k 1s 4s xrdb -merge -nocpp <<EOF || echo "Xft の DPI を変更できませんでした。" >&2
+Xft.dpi: ${AURORA_DPI:-110}
+Xft.antialias: 1
+Xft.hinting: 1
+Xft.hintstyle: hintslight
+EOF
     openbox --sm-disable --config-file /opt/aurora/openbox.xml &
     wm=$!
 else

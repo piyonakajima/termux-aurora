@@ -4,6 +4,7 @@ import calendar
 from datetime import datetime
 from functools import lru_cache
 import os
+import stat
 import subprocess
 import tkinter as tk
 from tkinter import messagebox
@@ -43,6 +44,8 @@ def tile(name, size, day=0):
 class Desktop:
     def __init__(self):
         self.root = tk.Tk(className="Aurora")
+        self.android_pipe = os.environ.get("AURORA_ANDROID")
+        self.android_available = bool(self.android_pipe)
         self.children = []
         self.menu = None
         self.bubble = None
@@ -109,6 +112,26 @@ class Desktop:
             except Exception as exc:
                 print(f"X11 の画面サイズを読み取れません。{exc}")
         return self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+
+    def open_android(self, action):
+        # The Termux listener accepts only fixed single-byte requests.
+        # Never send URLs, page contents or the current clipboard.
+        key = {"chrome": b"C", "youtube": b"Y"}[action]
+        if not self.android_available:
+            self.notice(f"Termux で aurora {action} を実行してください。", 6500)
+            return
+        try:
+            fd = os.open(self.android_pipe, os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+            try:
+                if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+                    raise OSError("Expected a named pipe")
+                os.write(fd, key)
+            finally:
+                os.close(fd)
+        except OSError:
+            self.notice(f"Termux で aurora {action} を実行してください。", 6500)
+            return
+        self.notice(f"Chrome が開かない場合は Termux で aurora {action} を実行してください。", 6000)
 
     def fit_screen(self):
         dims = self.dimensions_now()
@@ -258,25 +281,33 @@ class Desktop:
 
     def paint(self):
         self.paint_timer = None
-        _, x, y, w, h = self.regions[-1]
+        _, _, _, w, h = self.regions[-1]
         try:
             # Composite glass against the wallpaper, even without a compositor.
             coast = wallpaper(self.night).decode().replace('width="1920" height="1280"', 'width="100%" height="100%"')
             source = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}">
               {coast}
               <rect width="100%" height="{self.view.bar}" fill="#101335" opacity=".26"/>
-              <defs><linearGradient id="glass" x2="0" y2="1">
-                <stop stop-color="#f5faff" stop-opacity=".44"/>
-                <stop offset="1" stop-color="#d1e4ff" stop-opacity=".26"/>
-              </linearGradient></defs>
-              <rect x="{x+1}" y="{y+1}" width="{w-2}" height="{h-2}" rx="21"
-                    fill="url(#glass)" stroke="white" stroke-opacity=".55"/>
             </svg>"""
             self.wall = render(source.encode(), self.w, self.h)
             for canvas, left, top, _, _ in self.regions:
                 canvas.delete("wall")
                 canvas.create_image(-left, -top, anchor="nw", image=self.wall, tags="wall")
                 canvas.tag_lower("wall")
+            # Keep the glass in the Dock window. Baking it into the desktop
+            # leaves an exposed strip when the window manager moves the Dock.
+            glass = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}">
+              <defs><linearGradient id="glass" x2="0" y2="1">
+                <stop stop-color="#f5faff" stop-opacity=".44"/>
+                <stop offset="1" stop-color="#d1e4ff" stop-opacity=".26"/>
+              </linearGradient></defs>
+              <rect x="1" y="1" width="{w-2}" height="{h-2}" rx="{min(round(21 * self.view.scale), h // 3)}"
+                    fill="url(#glass)" stroke="white" stroke-opacity=".55"/>
+            </svg>"""
+            self.glass = render(glass.encode(), w, h)
+            self.dock.delete("glass")
+            self.dock.create_image(0, 0, anchor="nw", image=self.glass, tags="glass")
+            self.dock.tag_raise("glass", "wall")
             for canvas, px, py, name, size, _ in self.icons:
                 photo = tile(name, size, self.date.day if name == "calendar" else 0)
                 canvas.delete(name)

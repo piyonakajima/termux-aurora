@@ -50,7 +50,9 @@ class Browsers:
                 d.notice("軽量ブラウザは起動中です。")
             return
         w, h = (d.width, d.height) if self.gtk else (d.w, d.h)
-        width, height = max(280, min(1100, w - 36)), max(160, min(760, h - 184))
+        scale = max(1, int(os.environ.get("AURORA_DPI", "110")) / 110)
+        width = max(280, min(round(1100 * scale), w - 36))
+        height = max(160, min(round(760 * scale), h - round(184 * scale)))
         env = os.environ.copy()
         if light:
             # Links' built-in bitmap fonts lack Japanese glyphs. Use the
@@ -58,7 +60,7 @@ class Browsers:
             args = ["links2", "-g", "-driver", "x", "-mode", f"{width}x{height}",
                     "-font", CJK, "-font-bold", CJK_BOLD,
                     "-font-monospaced", CJK, "-font-monospaced-bold", CJK_BOLD,
-                    "-html-user-font-size", "18", START]
+                    "-html-user-font-size", str(round(18 * scale)), START]
             d.notice("軽量ブラウザを開きます")
         else:
             # Keep the user's regular profile and sandbox. Prefer software

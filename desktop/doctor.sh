@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-for cmd in dbus-run-session xprop xdpyinfo xwininfo xfsettingsd xfwm4 xfconf-query xfce4-terminal openbox xterm links2 \
+for cmd in dbus-run-session xprop xrdb xdpyinfo xwininfo xfsettingsd xfwm4 xfconf-query xfce4-terminal openbox xterm links2 \
     thunar mousepad firefox-esr ristretto xfce4-settings-manager; do
     command -v "$cmd" >/dev/null || { echo "$cmd が見つかりません。"; exit 1; }
 done
