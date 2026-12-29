@@ -45,7 +45,10 @@ class Page(BaseHTTPRequestHandler):
                   ctx.drawImage(video, 0, 0);
                   const [r, g, b] = ctx.getImageData(8, 8, 1, 1).data;
                   document.title = "VP9 RGB " + [r,g,b];
-                  if (r > 230 && g < 24 && b < 24) {
+                  // This is a decode check, not a color calibration. The same
+                  // red converts to [253,0,0] or [255,24,0] with different
+                  // YUV matrices. Allow up to 32 levels per channel.
+                  if (r >= 223 && g <= 32 && b <= 32) {
                     clearInterval(sample);
                     document.title = "Aurora HTTP and VP9 OK";
                   }
