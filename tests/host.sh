@@ -761,4 +761,8 @@ echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora
 expect_failure bash install.sh
 [[ $(<"$PREFIX/owner") == unrelated ]]
+# No Android SDK is required for the counter API tests.
+if java --list-modules 2>/dev/null | grep '^jdk.compiler@' >/dev/null; then
+    bash "$src/tests/traffic.sh"
+fi
 printf 'Host tests passed.\n'

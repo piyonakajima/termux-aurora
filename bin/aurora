@@ -294,7 +294,7 @@ if [[ ${AURORA_FIREFOX_SPEED:-1} == 0 ]]; then guest_options+=(AURORA_FIREFOX_SP
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
 traffic_dex=$PREFIX/libexec/aurora-traffic.dex
-traffic_sha=8c7a462898f9bd48260bd5b667dca5b9a3d2b65d74da64da6b79e4af409c3ca7
+traffic_sha=b8b1c7f67ef117e60544f24de8ad44fcd6f16b744183869d1cbd7784c3177bfc
 traffic_vm=/system/bin/app_process
 if [[ ! -x $traffic_vm ]]; then traffic_vm=app_process; fi
 traffic_available() {

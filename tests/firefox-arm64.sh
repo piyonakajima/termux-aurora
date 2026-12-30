@@ -73,11 +73,16 @@ run_browser() (
             echo 'YouTube homepage title not confirmed.'
         fi
     fi
-    # page.py opened a second tab. Close it first so the profile's warning
-    # about quitting with multiple tabs cannot delay the next X11 session.
-    xdotool key ctrl+w
+    # Return from the test page to the start page before closing Firefox.
+    xdotool key --clearmodifiers ctrl+w
     timeout 15s xdotool search --sync --onlyvisible --name 'Aurora Start.*Firefox|Firefox.*Aurora Start' >/dev/null
-    xdotool key ctrl+w
+    # A fresh ESR profile can also open a first-run tab. Only send a close
+    # key to this disposable browser while it still owns the active window.
+    for tab in 1 2 3; do
+        sleep .45
+        [[ $(xdotool getactivewindow 2>/dev/null || :) == "$win" ]] || break
+        xdotool key --clearmodifiers ctrl+w
+    done
     # A PRoot tree may retain background processes after the window closes.
     # Bound teardown separately from the checks above. The EXIT trap reaps
     # this session's test wrapper without involving another Firefox session.
