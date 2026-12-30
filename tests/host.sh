@@ -149,6 +149,22 @@ case "$1 ${2:-}" in
                 fi
                 exit "${MOCK_SESSION:-0}"
                 ;;
+            --phone)
+                [[ $# == 10 && $3 == --isolated && $4 == --user && $5 == aurora &&
+                   $6 == -- && $7 == /usr/bin/python3 && $8 == -I ]]
+                if [[ $9 == - ]]; then
+                    [[ $(cat) == phone-source ]]
+                else
+                    [[ $9 == /opt/aurora/codex_login.py ]]
+                fi
+                case ${MOCK_PHONE:-ok} in
+                    ready) echo ready; exit 0 ;;
+                    bad) echo 'https://auth.openai.com.invalid/oauth/authorize?state=example'; exit 0 ;;
+                    error) exit 2 ;;
+                esac
+                echo 'https://auth.openai.com/oauth/authorize?state=example&code_challenge=mock'
+                if [[ ${MOCK_PHONE:-ok} != cancelled ]]; then echo complete; fi
+                ;;
             --check|--youtube|--desktop)
                 [[ $# == 11 && $3 == --isolated && $4 == --user && $5 == aurora && $6 == --no-sysvipc &&
                     $7 == -- && $8 == /usr/bin/python3 && $9 == -I ]]
@@ -398,6 +414,7 @@ expect_failure aurora dev unknown
 expect_failure aurora dev files /
 expect_failure aurora dev pair extra
 expect_failure aurora dev login https://example.org
+expect_failure aurora dev phone https://example.org
 MOCK_DEPS=1 expect_failure aurora dev install
 if grep -q '/usr/local/bin/aurora-dev' "$PREFIX/log"; then exit 1; fi
 aurora dev install
@@ -675,6 +692,26 @@ if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
     aurora --manual 2>"$tmp/stale"
     [[ ! -e $PREFIX/unsafe ]]
     if grep -Eq '^runtime |AURORA_FIREFOX_COMPAT=1' "$PREFIX/log"; then exit 1; fi
+)
+# Android Chrome is opened only for an explicit request from Termux. The
+# Android stub sees a fake address, but it must never reach user-facing output.
+(
+    export TERMUX__USER_ID=12
+    count=$(grep -c '^am start' "$PREFIX/log" || :)
+    MOCK_PHONE=bad expect_failure aurora dev phone
+    MOCK_PHONE=error expect_failure aurora dev phone
+    MOCK_PHONE=ready aurora dev phone >"$tmp/phone" 2>&1
+    [[ $(grep -c '^am start' "$PREFIX/log" || :) == "$count" ]]
+    echo phone-source >desktop/codex_login.py
+    bash bin/aurora dev phone >"$tmp/phone" 2>&1
+    logged 'pd login aurora --isolated --user aurora -- /usr/bin/python3 -I - --phone'
+    logged 'am start --user 12 -a android.intent.action.VIEW -d https://auth.openai.com/oauth/authorize?state=example&code_challenge=mock com.android.chrome'
+    if grep -Eq 'oauth/authorize|code_challenge' "$tmp/phone"; then exit 1; fi
+    MOCK_PHONE=cancelled expect_failure aurora dev phone
+    MOCK_AM=denied expect_failure aurora dev phone
+    if grep -Eq 'private details|oauth/authorize|code_challenge' "$tmp/output"; then exit 1; fi
+    MOCK_DEV=1 expect_failure aurora dev phone
+    rm -f "$PREFIX/denied"
 )
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora

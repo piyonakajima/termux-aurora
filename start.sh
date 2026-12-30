@@ -19,6 +19,7 @@ Aurora
   9 ネット接続検査 10 Firefox 描画検査
  11 Firefox 対応デスクトップ
  12 Firefox 対応デスクトップ＋YouTube
+ 13 Codex にログイン（Android 版 Chrome）
   0 終了
 11 と 12 は ARM64 で標準の PRoot が 5.1.107.80 の場合に使えます。
 初回は Firefox 専用に 5.1.107.96 をビルドします。標準版は残ります。
@@ -38,8 +39,9 @@ MENU
             10) set -- net --firefox; break ;;
             11) set -- firefox --desktop; break ;;
             12) set -- firefox; break ;;
+            13) set -- dev phone; break ;;
             0) exit 0 ;;
-            *) echo '0 から 12 までの数字を入力してください。' ;;
+            *) echo '0 から 13 までの数字を入力してください。' ;;
         esac
     done
 fi
@@ -75,6 +77,8 @@ case ${1:-} in
         exec bash "$src/firefox.sh" "$@" ;;
     net)
         exec bash "$source_launcher" "$@" ;;
+    dev)
+        if [[ ${2:-} == phone ]]; then exec bash "$source_launcher" "$@"; fi ;;
 esac
 
 # Match install.sh exactly, including its Termux-specific interpreter path.

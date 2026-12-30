@@ -93,6 +93,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 10 | 標準の PRoot で Firefox の文字描画を検査 | `aurora net --firefox` |
 | 11 | Firefox 対応デスクトップだけを起動 | `bash firefox.sh --desktop` |
 | 12 | Firefox 対応デスクトップで YouTube も開く | `bash firefox.sh` |
+| 13 | Android 版 Chrome で Codex にログイン | `bash start.sh dev phone` |
 
 11 と 12 は描画検査が両方とも `FONT` になる ARM64 端末向けです。Termux 標準の PRoot が 5.1.107.80 の場合に、端末上で [Firefox 専用の PRoot 5.1.107.96](docs/guide.md#描画検査で両方とも-font-になる場合) をビルドします。
 
@@ -186,6 +187,14 @@ cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora
 </details>
 
 ## AI 開発
+
+Firefox の認証画面が重いときは、Galaxy の Chrome で Codex にログインできます。開いている認証用の窓と「Codex Login」を閉じ、Termux の新しいセッションで次を実行してください。Aurora は起動したままで構いません。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash start.sh dev phone
+```
+
+Chrome で ChatGPT にログインして接続を許可します。Termux に「Codex ログイン済み」と出たら、Aurora Dev 右上の「再確認」を押してください。[Chrome が開かないときの対処](docs/guide.md#ログインと並行作業)
 
 Aurora に Codex を入れてある場合は、Aurora からログアウトして Debian のシェルも閉じ、Termux で次の 1 行を実行します。Firefox の設定を残したまま開発モードを更新します。
 

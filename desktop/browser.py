@@ -49,6 +49,12 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False, directory=None)
                   b'user_pref("browser.shell.checkDefaultBrowser", false);\n'
                   b'user_pref("browser.aboutwelcome.enabled", false);\n'
                   b'user_pref("browser.tabs.warnOnClose", true);\n')
+    if directory is not None:
+        # Each login uses a fresh profile. Keep first-run tabs from loading
+        # alongside the authentication page on every attempt.
+        extra += (b'user_pref("browser.startup.homepage_override.mstone", "ignore");\n'
+                  b'user_pref("startup.homepage_welcome_url", "");\n'
+                  b'user_pref("startup.homepage_welcome_url.additional", "");\n')
     if recovery:
         # Mirror ESR 153's LoadStartupJSPrefs troubleshooting choices. Keep
         # JavaScript and its baseline interpreter, sandbox and site isolation.

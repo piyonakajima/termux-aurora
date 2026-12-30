@@ -1,9 +1,12 @@
 """ChatGPT browser login via a private Codex app-server stdio connection."""
 import json
 import os
+import select
 import signal
+import stat
 import subprocess
-from time import monotonic
+import sys
+from time import monotonic, sleep
 from urllib.parse import parse_qs, urlsplit
 
 
@@ -135,3 +138,49 @@ class Login:
             pass
         self.proc.stdout.close()
         stop_group(self.proc)
+
+
+def phone_login(out):
+    """One foreground login. Only the initiating Termux pipe receives the URL."""
+    if not stat.S_ISFIFO(os.fstat(out.fileno()).st_mode):
+        return 2
+    # A closed reader means Termux stopped or Android rejected the intent.
+    reader = select.poll()
+    reader.register(out, select.POLLERR | select.POLLHUP)
+    env = dict(os.environ, PATH=os.path.expanduser("~/.local/bin") + ":/usr/local/bin:/usr/bin:/bin")
+    status = subprocess.run(["/usr/local/bin/aurora-dev", "status"], cwd="/", env=env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, timeout=15)
+    if status.returncode == 0:
+        print("ready", file=out, flush=True)
+        return 0
+    if status.returncode != 1:
+        return 2
+    session = Login(env)
+    sent = False
+    try:
+        while not reader.poll(0):
+            result = session.poll()
+            if result is not None:
+                if result and sent:
+                    print("complete", file=out, flush=True)
+                    return 0
+                return 1
+            if not sent and session.url:
+                if not valid_url(session.url):
+                    return 1
+                print(session.url, file=out, flush=True)
+                sent = True
+            sleep(.2)
+        return 1
+    finally:
+        session.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--phone"]:
+        sys.exit(2)
+    try:
+        sys.exit(phone_login(sys.stdout))
+    except (OSError, subprocess.TimeoutExpired, KeyboardInterrupt):
+        sys.exit(1)

@@ -27,6 +27,7 @@ aurora youtube --compat  タブが落ちる場合に、別の設定で YouTube �
 aurora youtube --compat --no-sysvipc  --shm-helper のエラーが出る場合の検査用
 aurora youtube-android  Android 版 Chrome で YouTube を開く
 aurora dev      AI 開発を開く。Codex のログインには Aurora 内の Firefox を使う
+aurora dev phone   Android 版 Chrome で Codex にログイン。X11 と Firefox は起動しません
 aurora dev login   端末で Codex のデバイスコードを表示
 aurora dev status  Codex のログイン状態を確認
 aurora dev pair    Codex と読み取り専用の Codex を tmux で起動
@@ -124,6 +125,9 @@ TEXT
 TEXT
             ;;
         dev) cat <<'TEXT'
+  aurora dev phone
+Firefox が遅いときは、認証中の窓を閉じて Termux で実行します。
+Android 版 Chrome で接続を許可してから、Aurora Dev の「再確認」を押してください。
   aurora dev
 「AI 開発」の「ログイン」を押すと Aurora 内の Firefox が開きます。
 Firefox で ChatGPT にログインし、Codex への接続を許可してください。
@@ -197,7 +201,7 @@ case ${1:-} in
                 verify|live)
                     (( $# == 1 )) || { (( $# == 2 )) && [[ $2 == claude || $2 == codex ]]; } ||
                         die '対象は claude または codex を1つ指定するか、省略してください。' ;;
-                claude|codex|cmux|tmux|doctor|files|pair|mix|login|status|review) (( $# == 1 )) || die '追加の引数は不要です。' ;;
+                claude|codex|cmux|tmux|doctor|files|pair|mix|login|phone|status|review) (( $# == 1 )) || die '追加の引数は不要です。' ;;
                 *) usage >&2; exit 2 ;;
             esac
             mode=devcli
@@ -287,8 +291,8 @@ fi
 (( ! safe )) || guest_options+=(AURORA_SAFE=1)
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
-# Each request maps to one fixed Android intent. Never interpret guest data
-# as a URL, package, device name or command. Only Android can start mirroring.
+# The desktop bridge maps one byte to one fixed Android intent. The separate
+# foreground login below never accepts a URL from the desktop or command line.
 start_android_activity() {
     local user_id=${TERMUX__USER_ID:-0} output
     [[ $user_id =~ ^[0-9]+$ ]] || user_id=0
@@ -352,6 +356,41 @@ check_owner || die 'Aurora の Debian 環境を確認できません。aurora he
 socket=$PREFIX/tmp/.X11-unix/X1
 display_lock=$PREFIX/tmp/.aurora-display.lock
 login=(proot-distro login aurora --isolated --user aurora)
+
+# Keep the short-lived authorization request off the terminal, desktop FIFO,
+# clipboard and disk. The local callback and credentials stay with Codex.
+phone_browser() {
+    local address result
+    IFS= read -r -t 65 -n 16385 address || return 1
+    if [[ $address == ready ]]; then return 0; fi
+    [[ ${#address} -le 16384 && $address == 'https://auth.openai.com/oauth/authorize?'?* &&
+       $address != *[[:space:][:cntrl:]]* && $address != *'#'* && $address != *'\'* ]] || return 1
+    start_android_activity -a android.intent.action.VIEW -d "$address" com.android.chrome </dev/null ||
+        return 1
+    unset address
+    echo 'Chrome で接続を許可し、Termux に戻ってください。開かない場合は Ctrl+C で中止できます。'
+    IFS= read -r -t 610 -n 16 result && [[ $result == complete ]]
+}
+
+if [[ $mode == devcli && ${dev_args[0]:-} == phone ]]; then
+    set +x
+    here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+    source_file=/dev/null
+    helper=/opt/aurora/codex_login.py
+    # A new Termux tab can run the checkout copy alongside an existing desktop.
+    if [[ $here != "$PREFIX/bin" && -f $here/../desktop/codex_login.py ]]; then
+        source_file=$here/../desktop/codex_login.py
+        helper=-
+    fi
+    echo 'Codex を確認しています。未ログインなら Android 版 Chrome を開きます。'
+    if "${login[@]}" -- /usr/bin/python3 -I "$helper" --phone <"$source_file" 9>&- 2>/dev/null |
+        phone_browser && "${login[@]}" -- /usr/local/bin/aurora-dev status 9>&-; then
+        echo 'Aurora Dev を開いている場合は「再確認」を押してください。'
+        exit 0
+    fi
+    die 'ログインを確認できません。Chrome が使えない場合は aurora dev login でデバイスコードを使えます。'
+fi
+
 # Saved by firefox.sh --enable after testing a specific PRoot + loader pair.
 # Never source the record or select a build by scanning the cache. Scope the
 # alternate PATH to the guest login, leaving X11 and PulseAudio untouched.

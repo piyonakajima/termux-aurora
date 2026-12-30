@@ -369,6 +369,22 @@ git clone https://github.com/piyonakajima/termux-aurora.git
 
 ### ログインと並行作業
 
+#### Galaxy の Chrome で認証する
+
+Aurora 内の Firefox が重いときは、認証用 Firefox と「Codex Login」を閉じます。Termux で左端から右にスワイプし、NEW SESSION を押してください。デスクトップも作業中のタブも終了する必要はありません。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash start.sh dev phone
+```
+
+スマホの Chrome が開くまで Termux を手前に置いてください。ChatGPT にログインして接続を許可します。Termux に「Codex ログイン済み」と出たら、Aurora Dev の「再確認」を押します。すでにログイン済みなら Chrome の起動は省略します。開発モードを更新済みなら `aurora dev phone` でも同じ操作ができます。
+
+この方法では、Codex が発行した認証 URL を Android 版 Chrome に渡します。Chrome で使用中のアカウントを確認してください。認証完了の通知は同じスマホの Debian 内で動く Codex が受け取ります。認証 URL は端末に表示せず、クリップボードにもコピーしません。
+
+Chrome が開かないときや、認証後に localhost に接続できないときは Termux で Ctrl+C を押し、`aurora dev status` で状態を確認します。未ログインなら `aurora dev login` で下記のデバイスコードを使えます。
+
+#### Aurora 内の Firefox で認証する
+
 Aurora Dev の「ログイン」か、使いたい Codex のボタンを押してください。未ログインなら Aurora 内の Firefox で OpenAI の認証ページが開きます。ChatGPT にログインして接続を許可すると、認証用の窓が閉じます。Aurora は Codex のログイン状態を再確認してから、先に選んだ作業を開始します。通常のログインにデバイスコードの設定は不要です。
 
 認証には [Codex のブラウザログイン](https://developers.openai.com/codex/app-server/) と Firefox の一時プロファイルを使います。既存のタブや保存済みの Cookie は読み込みません。認証結果は同じ Debian 内の Codex が受け取ります。ログイン URL を Android に転送したり、クリップボードにコピーしたりする必要はありません。ログイン専用の窓は認証後に閉じるので、ほかの作業には使わないでください。
@@ -388,6 +404,7 @@ Firefox が開かなければ「やり直す」を押すか、次の手順で [�
 | 操作 | Termux から起動 | 内容 |
 | --- | --- | --- |
 | Codex の状態確認 | `aurora dev status` | アカウント情報を表示せず、ログイン状態を確認 |
+| Chrome でログイン | `aurora dev phone` | Firefox と X11 を起動せずに認証 |
 | 端末だけでログイン | `aurora dev login` | デバイスコードで認証。ログイン済みなら再認証せずに終了 |
 | Codex × 2 | `aurora dev pair` | Codex、Review、Bash の 3 タブ。Review は Codex の読み取り専用モード |
 | Codex ＋ Claude | `aurora dev mix` | Codex、Claude、Bash の 3 タブ |

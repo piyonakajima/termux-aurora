@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 import browser
-from codex_login import Login, valid_url
+from codex_login import Login, phone_login, valid_url
 
 URL = ("https://auth.openai.com/oauth/authorize?state=example&code_challenge=mock"
        "&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback")
@@ -73,6 +73,44 @@ class LoginTests(unittest.TestCase):
         login.deadline = 0
         self.assertIs(login.poll(), False)
 
+    def test_phone_browser_receives_only_a_valid_request_on_a_pipe(self):
+        for status, url, completed, wanted, result in (
+            (0, None, False, "ready\n", 0),
+            (2, None, False, "", 2),
+            (1, URL.replace("localhost", "example.org").replace("127.0.0.1", "example.org"),
+             True, "", 1),
+            (1, URL, False, URL + "\n", 1),
+            (1, URL, True, URL + "\ncomplete\n", 0),
+        ):
+            r, w = os.pipe()
+            with self.subTest(status=status, completed=completed), os.fdopen(r) as incoming, \
+                    patch("codex_login.Login") as start, patch("codex_login.sleep"), \
+                    patch("subprocess.run", return_value=Mock(returncode=status)):
+                login = start.return_value
+                login.url = url
+                login.poll.side_effect = [None, None, completed]
+                with os.fdopen(w, "w") as out:
+                    self.assertEqual(phone_login(out), result)
+                self.assertEqual(incoming.read(), wanted)
+                if status == 1:
+                    login.close.assert_called_once_with()
+                else:
+                    start.assert_not_called()
+
+    def test_phone_login_stops_when_the_android_reader_closes(self):
+        with tempfile.TemporaryFile(mode="w+") as f:
+            self.assertEqual(phone_login(f), 2)
+            self.assertEqual(f.tell(), 0)
+        r, w = os.pipe()
+        with os.fdopen(w, "w") as out, patch("codex_login.Login") as start, \
+                patch("subprocess.run", return_value=Mock(returncode=1)), \
+                patch("codex_login.sleep", side_effect=lambda _: os.close(r)):
+            login = start.return_value
+            login.url = URL
+            login.poll.return_value = None
+            self.assertEqual(phone_login(out), 1)
+            login.close.assert_called_once_with()
+
     def test_private_firefox_keeps_the_sandbox_and_logs_no_url(self):
         with tempfile.TemporaryDirectory() as directory, patch("subprocess.Popen") as spawn, \
                 patch.dict(os.environ, {"AURORA_CAST": "test", "MOZ_DISABLE_CONTENT_SANDBOX": "1"},
@@ -83,8 +121,22 @@ class LoginTests(unittest.TestCase):
             self.assertIn("--no-remote", args)
             self.assertEqual(args[args.index("--profile")+1], directory)
             self.assertEqual(args[-2:], ["--private-window", URL])
-            self.assertIn("gfx.e10s.font-list.shared", Path(directory, "user.js").read_text())
+            prefs = Path(directory, "user.js").read_text()
+            self.assertIn("gfx.e10s.font-list.shared", prefs)
+            self.assertIn('user_pref("browser.startup.homepage_override.mstone", "ignore");', prefs)
+            self.assertIn('user_pref("startup.homepage_welcome_url", "");', prefs)
+            self.assertIn('user_pref("startup.homepage_welcome_url.additional", "");', prefs)
+            for key in ("sandbox", "fission", "security.", URL):
+                self.assertNotIn(key, prefs)
             self.assertNotIn("AURORA_CAST", opts["env"])
             self.assertNotIn("MOZ_DISABLE_CONTENT_SANDBOX", opts["env"])
             self.assertEqual(opts["stderr"], subprocess.DEVNULL)
             self.assertEqual(opts["stdout"], subprocess.DEVNULL)
+
+    def test_login_startup_preferences_stay_out_of_persistent_profiles(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(browser, "CONFIG", Path(directory)):
+            for youtube in (False, True):
+                profile = browser.compatibility_profile(144, youtube=youtube, recovery=True)
+                prefs = (profile / "user.js").read_text()
+                self.assertNotIn("homepage_override.mstone", prefs)
+                self.assertNotIn("homepage_welcome_url", prefs)

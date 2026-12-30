@@ -74,7 +74,9 @@ When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora
 
 ## Coding tools
 
-Already using Codex in Aurora? Log out of Aurora, close all Debian shells and run this once in Termux. It updates Aurora Dev without upgrading packages or changing your Firefox settings.
+If login is slow, close the sign-in window and Codex Login, leaving Aurora running. Open a new Termux session and run `cd ~/termux-aurora && git pull --ff-only && bash start.sh dev phone` (menu item 13). This sends the Codex authorization URL to Chrome on the same phone. Approve the connection in Chrome, wait for Termux to confirm sign-in and tap **再確認** in Aurora Dev. After updating the launcher, `aurora dev phone` also works. If the callback fails, check `aurora dev status` and use device sign-in if needed.
+
+To update Aurora Dev, log out of Aurora, close all Debian shells and run this once in Termux. It keeps your Firefox settings and skips package upgrades.
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora dev

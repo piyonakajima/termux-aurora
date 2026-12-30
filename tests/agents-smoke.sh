@@ -88,6 +88,15 @@ with tempfile.TemporaryDirectory(prefix=".login-", dir=Path.home()) as home:
         raise SystemExit("Codex attempted to open the system browser")
 print("Codex browser handoff and cancellation passed without signing in.")
 PY
+# Test the checkout login path under PRoot with a real client, but no browser
+# or account. Closing the pipe must promptly cancel the pending login.
+set +e
+run_guest 55s /usr/bin/python3 -I - --phone </src/desktop/codex_login.py |
+    ( IFS= read -r -t 50 address && [[ $address == 'https://auth.openai.com/oauth/authorize?'?* ]] )
+phone_status=("${PIPESTATUS[@]}")
+set -e
+[[ ${phone_status[*]} == '1 0' ]]
+echo 'Phone login produced the expected request and stopped when the reader left.'
 # Validate the installed clients' actual flags without starting a model request.
 run_guest 30s /bin/bash -ec '
     export PATH=$HOME/.local/bin:$PATH
