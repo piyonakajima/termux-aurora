@@ -66,9 +66,10 @@ ensure_codex() {
         echo '対話型の端末で aurora-dev login を実行してください。' >&2
         return 2
     fi
-    echo 'ChatGPT の「設定」→「セキュリティ」でデバイスコードによるログインを有効にしてください。'
-    echo 'この端末に表示される OpenAI 公式のリンクをスマホのブラウザで開き、コードを入力します。'
-    echo 'コードは他の人に教えず、この端末を開いたままにしてください。'
+    echo 'ChatGPT の「設定」→「セキュリティ」で'
+    echo 'デバイスコードのログインを有効にします。'
+    echo 'コードは OpenAI の認証ページだけに入力し、'
+    echo '完了までこの画面を閉じないでください。'
     (cd / && codex login --device-auth)
 }
 

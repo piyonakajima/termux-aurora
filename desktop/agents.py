@@ -116,7 +116,7 @@ class DeviceLogin:
         window.configure(bg="#f1f4fa")
         window.columnconfigure(0, weight=1)
         window.rowconfigure(1, weight=1)
-        self.info = tk.Label(window, text="コードが出たら下のボタンから入力してください。",
+        self.info = tk.Label(window, text="コードが出たら、下の青いボタンを押してください。",
                              font=(FONT, -px(13)), wraplength=w-px(18), bg="#f1f4fa", fg="#1b304d")
         self.info.grid(row=0, column=0, pady=px(6))
         holder = tk.Frame(window, bg="#141a30", bd=0)
@@ -401,10 +401,11 @@ class Launcher:
         label(width-31, 87, "変更  ›", 14, "#154fbb", True, "e")
         status = {0: "ログイン済み", 1: "未ログイン", 127: "未導入", None: "確認中"}.get(self.auth_status, "確認が必要")
         card("login", 16, 124, width-16, 173, "#e1f3ec" if self.auth_status == 0 else "#e1ebff")
-        label(30, 148, "Codex", 15, bold=True)
-        label(90, 148, status, 12, "#156249" if self.auth_status == 0 else "#334c78")
-        label(width-30, 148, "接続済み" if self.auth_status == 0 else "ログイン  ›", 14,
-              "#156249" if self.auth_status == 0 else "#174fba", True, "e")
+        # One text item keeps the status clear of the name at high X11 DPI.
+        label(30, 148, "Codex   " + status, 13 if width >= 370 else 12,
+              "#156249" if self.auth_status == 0 else "#213557", True)
+        if self.auth_status not in (0, 127):
+            label(width-30, 148, "ログイン  ›", 14, "#174fba", True, "e")
         label(20, 194, "並行して作業", 13, "#445475", True)
         for n, (tool, subtitle) in enumerate((("pair", "実装 ＋ 読み取り専用のレビュー"),
                                               ("mix", "2 つの AI に個別に依頼"))):

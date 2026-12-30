@@ -186,7 +186,20 @@ if [[ ${1:-} == dev ]]; then
     echo 'Device sign-in button and both Codex tabs passed with mock clients.'
     socket=$(PYTHONPATH=/opt/aurora python3 -c 'import team; print(team.server(team.project_dir(),"pair")[2])')
     tmux -L "$socket" list-windows -t pair
+    terminal=$(wait_window '^Aurora Dev Codex')
+    eval "$(xdotool getwindowgeometry --shell "$terminal")"
+    sleep .4
     scrot -o .screens/dev-pair.png
+    # The centre of the bottom status line is the Review tab. Send a real
+    # pointer click through xterm; selecting it via tmux would skip mouse input.
+    [[ $(tmux -L "$socket" display-message -p -t 'pair:' '#W') == Codex ]]
+    xdotool mousemove --window "$terminal" "$((WIDTH/2))" "$((HEIGHT-22))" click 1
+    for _ in {1..20}; do
+        [[ $(tmux -L "$socket" display-message -p -t 'pair:' '#W') != Review ]] || break
+        sleep .1
+    done
+    [[ $(tmux -L "$socket" display-message -p -t 'pair:' '#W') == Review ]]
+    echo 'Switched to Review by clicking the tmux tab.'
     tmux -L "$socket" kill-server
     rm "$HOME/.local/bin/"{codex,claude}
     sleep .5
