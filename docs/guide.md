@@ -219,7 +219,21 @@ cd ~/termux-aurora && git pull --ff-only && bash start.sh
 
 11 は標準の描画、12 は [YouTube 互換モード](#youtube-のタブが落ちるとき) の描画を検査します。選んだ設定が `OK` ならセーフモードで起動します。Termux に `[4/4]` が出たら Termux:X11 を開きます。11 では必要なときに Dock からブラウザを開いてください。12 は Aurora 内の Firefox で YouTube 公式サイトを開きます。`bash firefox.sh --check` は両方の設定を検査して終了します。
 
-専用の PRoot と `--no-sysvipc` は、起動前の検査とデスクトップの両方に適用されます。ログアウト後に `aurora` だけで起動すると通常版に戻ります。メニューの 10 と `aurora net --firefox` は標準の PRoot を検査するため、専用版が動いていても `FONT` と出る場合があります。
+専用の PRoot と `--no-sysvipc` は、起動前の検査とデスクトップの両方に適用されます。メニューの 11 と 12 は次回の起動設定を変更しません。メニューの 10 と `aurora net --firefox` は標準の PRoot を検査するため、専用版が動いていても `FONT` と出る場合があります。
+
+#### 通常起動で専用版を使う
+
+メニューの 12 でページが表示できたら、Aurora からログアウトし、開いている Debian シェルも終了します。Termux で一度だけ実行してください。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora
+```
+
+`--enable` はメニューの 12 と同じ描画検査を行います。成功したら起動コマンドとブラウザの起動処理を更新し、検査を通った専用版と追跡設定を保存します。既存のビルドが一致すればそのまま使います。Debian の再インストールは不要です。
+
+次回は `aurora` だけで通常のデスクトップが開きます。起動ログに「Firefox 互換設定を使います」と表示されます。ブラウザは自動で開きません。コンパスを押すとスタートページが開き、履歴を `~/.config/aurora/firefox-desktop-compat` に保存します。赤い再生ボタンはメニューの 12 と同じ `~/.config/aurora/firefox-youtube-compat` を使います。以前の Firefox の履歴やログイン状態はそのまま残ります。
+
+`aurora --safe` と `aurora youtube` でも保存した設定を使います。専用版ではデスクトップ全体で PRoot の共有メモリ補助機能を止めるため、他のアプリに影響したり動作が遅くなったりする場合があります。今回だけ標準版に戻すには `aurora --stock` を使います。専用版やローダーが変わって検証できない場合も標準版で起動します。`aurora shell` 、`aurora dev` 、診断は標準版のままです。
 
 #### 再検査で errno=38 が出たとき
 

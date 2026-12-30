@@ -15,6 +15,9 @@ elif [[ ${1:-} == safe ]]; then
 elif [[ ${1:-} == dev ]]; then
     export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1
     geometry=1190x1540
+elif [[ ${1:-} == firefox ]]; then
+    export DISPLAY=:101 AURORA_FIREFOX_COMPAT=1
+    geometry=1280x960
 elif [[ ${1:-} == youtube ]]; then
     export DISPLAY=:98 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_YOUTUBE=1
     geometry=1344x896
@@ -203,6 +206,18 @@ if [[ ${1:-} == stalled-* ]]; then
 fi
 if [[ ${AURORA_SAFE:-0} != 1 ]]; then
     grep -F '[4/4] デスクトップ' .screens/"$geometry".log
+fi
+if [[ ${1:-} == firefox ]]; then
+    # The ordinary GTK desktop stays idle until the user taps the compass.
+    if grep -Fq 'Firefox 診断' .screens/"$geometry".log; then exit 1; fi
+    dock_click 3
+    main=$(wait_window 'Aurora Start.*Firefox|Firefox.*Aurora Start')
+    xprop -id "$main" WM_CLASS | grep -i firefox
+    prefs=$HOME/.config/aurora/firefox-desktop-compat/user.js
+    grep -Fq '"gfx.e10s.font-list.shared", false' "$prefs"
+    grep -Fq '"javascript.options.ion", false' "$prefs"
+    grep -F 'Firefox 診断  デスクトップ互換モード' .screens/"$geometry".log
+    exit 0
 fi
 if [[ ${1:-} == fold ]]; then
     # Exercise native pixel densities in a single session. These are sample

@@ -182,6 +182,62 @@ class TestBrowsers(unittest.TestCase):
             self.assertNotIn(disabled, prefs)
         self.assertEqual(usual.read_bytes(), original + b"// keep\n")
 
+    def test_desktop_recovery_uses_matching_settings_in_separate_profiles(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        self.firefox.stdout, self.links.stdout = io.BytesIO(), io.BytesIO()
+        with patch.dict("os.environ", {"AURORA_FIREFOX_COMPAT": "1",
+                                       "DBUS_SESSION_BUS_ADDRESS": "unix:path=/test"}, clear=True):
+            self.browser.open()
+            self.browser.open(Browsers.YOUTUBE)
+        self.assertEqual(self.spawn.call_count, 2)
+        for call, kind, profile, url in (
+                (self.spawn.call_args_list[0], Browsers.FIREFOX, "firefox-desktop-compat", START),
+                (self.spawn.call_args_list[1], Browsers.YOUTUBE, "firefox-youtube-compat", "https://www.youtube.com/")):
+            cmd, env = call.args[0], call.kwargs["env"]
+            self.assertEqual(cmd[0], "firefox-esr")
+            self.assertEqual(cmd[-1], url)
+            self.assertIn("--new-instance", cmd)
+            self.assertEqual(cmd[cmd.index("--profile") + 1], str(root / profile))
+            self.assertEqual(cmd[cmd.index("--class") + 1], kind)
+            self.assertEqual(env["GDK_GL"], "disable")
+            self.assertNotIn("AURORA_FIREFOX_COMPAT", env)
+            self.assertEqual(call.kwargs["stdout"], subprocess.PIPE)
+        prefs = (root / "firefox-desktop-compat" / "user.js").read_text()
+        self.assertEqual(prefs, (root / "firefox-youtube-compat" / "user.js").read_text())
+        self.assertIn('user_pref("gfx.e10s.font-list.shared", false);', prefs)
+        self.assertIn('user_pref("media.av1.enabled", false);', prefs)
+        self.assertFalse((root / "firefox-compat").exists())
+
+    def test_tk_recovery_reuses_compass_profile_for_extra_window(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        self.firefox.stdout, self.links.stdout = io.BytesIO(), io.BytesIO()
+        tk = SimpleNamespace(w=662, h=800, screen=self.screen, root=SimpleNamespace(after=self.schedule),
+                             notice=Mock())
+        browser = Browsers(tk)
+        with patch.dict("os.environ", {"AURORA_FIREFOX_COMPAT": "1"}, clear=True):
+            browser.open()
+            self.screen.browser.return_value = True
+            browser.open()
+            self.spawn.assert_called_once()
+            browser.open(new_window=True)
+        cmd = self.spawn.call_args.args[0]
+        self.assertEqual(cmd[:3], ["dbus-run-session", "--", "firefox-esr"])
+        self.assertNotIn("--new-instance", cmd)
+        self.assertEqual(cmd[cmd.index("--profile") + 1], str(root / "firefox-desktop-compat"))
+        self.assertEqual(cmd[-2:], ["--new-window", START])
+        self.assertIs(browser.processes[Browsers.FIREFOX], self.firefox)
+
+    def test_youtube_only_option_does_not_change_compass_or_second_tap(self):
+        with patch.dict("os.environ", {"AURORA_YOUTUBE_COMPAT": "1"}, clear=True):
+            self.browser.open()
+        self.assertNotIn("--profile", self.spawn.call_args.args[0])
+        with patch.dict("os.environ", {"AURORA_FIREFOX_COMPAT": "1"}, clear=True):
+            self.browser.open()
+        self.assertEqual(self.spawn.call_args.args[0][0], "links2")
+        self.assertNotIn("AURORA_FIREFOX_COMPAT", self.spawn.call_args.kwargs["env"])
+
     def test_recovery_appends_font_pref_only_to_stock_predecessor(self):
         from firefox_probe import NO_SHARED_LIST
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

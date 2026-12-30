@@ -13,6 +13,7 @@ runuser -u aurora -- bash /src/tests/upgrade.sh
 runuser -u aurora -- bash /src/tests/dev.sh
 runuser -u aurora -- bash /src/tests/x11.sh dev
 runuser -u aurora -- bash /src/tests/sound.sh
+runuser -u aurora -- bash /src/tests/x11.sh firefox
 runuser -u aurora -- bash /src/tests/x11.sh
 runuser -u aurora -- bash /src/tests/x11.sh small
 runuser -u aurora -- bash /src/tests/x11.sh hidpi

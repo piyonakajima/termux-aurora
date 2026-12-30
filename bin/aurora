@@ -5,11 +5,12 @@ set -euo pipefail
 die() { printf 'Aurora  %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'HELP'
-aurora [--lite] [--legacy] [--manual] [--safe] [--hidpi] [--android] [--bgra] [--dpi 90〜192]
+aurora [--lite] [--legacy] [--manual] [--safe] [--stock] [--hidpi] [--android] [--bgra] [--dpi 90〜192]
   --lite     描画の負荷を軽減
   --legacy   カーソルしか表示されない場合の互換描画
   --manual   Termux を手前に残し、起動後に手動で Termux:X11 を開く
   --safe     Openbox と Tk で起動（--manual と --legacy を含む）
+  --stock    今回だけ標準の PRoot と Firefox の設定で起動
   --no-sysvipc  --safe 起動時に PRoot の共有メモリ補助機能を使わない（検査用）
   --hidpi    Termux:X11 の表示設定を native / nearest に保存し、標準 DPI を 144 に変更
   --android  セーフモードでコンパスと「ブラウザ」から Android 版 Chrome を開く
@@ -99,6 +100,8 @@ HTTP 403 でも名前解決には成功しています。名前解決だけを�
 Firefox 自身の確認は about:networking#dnslookuptool を開き、www.youtube.com を入力して Resolve を押します。
 IPs にアドレスが出れば、その時点でその名前を解決できています。
 aurora net --firefox でも FONT が出たら、外部サイトを開かなくても文字描画に失敗しています。
+専用版で表示できたら、ログアウト後にリポジトリで bash firefox.sh --enable を実行すると通常起動でも使えます。
+設定後も aurora net --firefox は標準版を検査します。今回だけ標準版に戻すには aurora --stock を使います。
 軽量ブラウザで Google に更新を求められたら、G キーで https://lite.duckduckgo.com/lite/ を開きます。
 軽量版の検索欄は DuckDuckGo Lite 用です。JavaScript や YouTube 動画には対応しません。
 タブが落ちたら「Firefox（互換）」を選びます。セーフモードでは左上の山、通常モードではコンパスの右クリックで開けます。
@@ -157,6 +160,7 @@ android=0
 lite=0
 manual=0
 safe=0
+stock=0
 legacy=0
 guest_options=()
 xargs_extra=()
@@ -236,6 +240,7 @@ while (( $# )); do
         --android) android=1 ;;
         --manual) manual=1 ;;
         --safe) safe=1; manual=1; legacy=1 ;;
+        --stock) stock=1 ;;
         --no-sysvipc) no_sysvipc=1 ;;
         --bgra) xargs_extra+=(-force-bgra) ;;
         --dpi)
@@ -331,8 +336,38 @@ check_owner || die 'Aurora の Debian 環境を確認できません。aurora he
 socket=$PREFIX/tmp/.X11-unix/X1
 display_lock=$PREFIX/tmp/.aurora-display.lock
 login=(proot-distro login aurora --isolated --user aurora)
-# Android's linker can reject PRoot's --shm-helper re-exec. Only skip
-# emulated SysV IPC when explicitly requested, as some clients require it.
+# Saved by firefox.sh --enable after testing a specific PRoot + loader pair.
+# Never source the record or select a build by scanning the cache. Scope the
+# alternate PATH to the guest login, leaving X11 and PulseAudio untouched.
+use_saved_firefox() {
+    local record=$1 name trace digest extra dir loader hash version options
+    [[ -f $record && ! -L $record && -O $record ]] || return 1
+    read -r name trace digest extra <"$record" || return 1
+    [[ $name =~ ^aurora-firefox-a179d3e8a4e0-[a-f0-9]{12}$ && ( $trace == fast || $trace == full ) &&
+       $digest =~ ^[a-f0-9]{64}$ && -z $extra && $(uname -m) == aarch64 ]] || return 1
+    dir=$PREFIX/libexec/$name
+    loader=${PREFIX%/usr}/applib/libproot-loader.so
+    if [[ ! -f $loader ]]; then loader=$dir/loader; fi
+    [[ -d $dir && ! -L $dir && -O $dir && -f $dir/proot && -x $dir/proot && ! -L $dir/proot &&
+       -f $loader && ! -L $dir/loader ]] || return 1
+    hash=$(sha256sum "$dir/proot" "$loader" | sha256sum) || return 1
+    [[ ${hash:0:64} == "$digest" ]] || return 1
+    version=$(dpkg-query -W -f='${Version}' proot) || return 1
+    [[ $version == 5.1.107.80 || $version == 5.1.107.80-* ]] || return 1
+    options=$(proot-distro login --help 2>&1) && [[ $options == *--no-sysvipc* ]] || return 1
+    local -a runtime=(env -u PROOT_NO_SECCOMP "PD_PROOT_BIN=$dir/proot" "PATH=$dir:$PATH")
+    if [[ $trace == full ]]; then runtime+=(PROOT_NO_SECCOMP=1); fi
+    login=("${runtime[@]}" "${login[@]}" --no-sysvipc)
+    guest_options+=(AURORA_FIREFOX_COMPAT=1)
+    echo 'Firefox 互換設定を使います。専用の PRoot 5.1.107.96 で起動します。'
+}
+record=$PREFIX/libexec/aurora-firefox.conf
+if [[ ( $mode == desktop || $mode == youtube ) && $stock == 0 && $no_sysvipc == 0 &&
+      $android == 0 && -e $record ]]; then
+    use_saved_firefox "$record" ||
+        echo 'Firefox の互換設定を確認できないため標準版で起動します。再設定は bash firefox.sh --enable です。' >&2
+fi
+# Explicit one-off sessions and probes supply their own PRoot environment.
 if (( no_sysvipc )); then
     if ! login_help=$(proot-distro login --help 2>&1) || [[ $login_help != *--no-sysvipc* ]]; then
         die 'この proot-distro では --no-sysvipc が使えません。このオプションを外して起動してください。'

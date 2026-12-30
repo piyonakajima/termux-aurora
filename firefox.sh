@@ -1,15 +1,18 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Opt-in, checkout-only launcher. Use an independently built PRoot for this
-# process tree only. No replacement of the package, user shell or Firefox.
+# The private PRoot is session-only unless --enable saves a successful probe.
+# Never replace Termux's package or the user's Firefox profile.
 set -euo pipefail
 die() { echo "$*" >&2; exit 1; }
+usage='使い方  bash firefox.sh [--check|--desktop|--enable]'
+enable=0
 case ${1:-} in
     --check) mode=check ;;
     --desktop) mode=desktop ;;
+    --enable) mode=youtube; enable=1 ;;
     "") mode=youtube ;;
-    *) die '使い方  bash firefox.sh [--check|--desktop]' ;;
+    *) die "$usage" ;;
 esac
-(( $# <= 1 )) || die '使い方  bash firefox.sh [--check|--desktop]'
+(( $# <= 1 )) || die "$usage"
 [[ -n ${PREFIX:-} && -x $PREFIX/bin/proot-distro && -x $PREFIX/bin/bash ]] ||
     die 'Aurora を導入済みの Termux から実行してください。'
 [[ $(uname -m) == aarch64 ]] || die 'この検査は ARM64 端末用です。'
@@ -137,7 +140,7 @@ fi
 if (( status != 0 )); then
     echo '描画検査に失敗しました。YouTube は開いていません。' >&2
     printf '診断結果  %s\n' "$report" >&2
-    if [[ $mode == youtube && -t 0 && -t 1 && -d $src/.git ]]; then
+    if [[ $mode == youtube && $enable == 0 && -t 0 && -t 1 && -d $src/.git ]]; then
         # Do not propagate the old private build or automatic retry into a new run.
         export PATH="$original_path"
         unset PD_PROOT_BIN
@@ -147,6 +150,9 @@ if (( status != 0 )); then
     die '通常のデスクトップだけ使う場合は aurora --safe --dpi 144 を実行してください。'
 fi
 [[ $mode != check ]] || exit 0
+if (( enable )); then
+    exec bash "$src/install.sh" --firefox-only
+fi
 if [[ $mode == desktop ]]; then
     echo '専用の PRoot でデスクトップを起動します。ブラウザは Dock から開けます。'
     exec bash "$src/bin/aurora" --safe --dpi 144 --no-sysvipc

@@ -33,7 +33,8 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False):
     """Use an independent profile, leaving the regular Firefox profile untouched."""
     name = "firefox-youtube" if youtube else "firefox-compat"
     if recovery:
-        name = "firefox-youtube-compat"
+        # Both windows use the tested settings but must not lock the same profile.
+        name = "firefox-youtube-compat" if youtube else "firefox-desktop-compat"
     profile = CONFIG / name
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     prefs = profile / "user.js"
@@ -42,7 +43,7 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False):
     extra = (b'user_pref("gfx.x11-egl.force-disabled", true);\n'
              b'user_pref("widget.dmabuf.enabled", false);\n'
              b'user_pref("dom.ipc.processPrelaunch.enabled", false);\n')
-    if youtube:
+    if youtube or recovery:
         # Prefer VP9 or H.264 over AV1 on a CPU-only PRoot display.
         extra += (b'user_pref("media.av1.enabled", false);\n'
                   b'user_pref("browser.shell.checkDefaultBrowser", false);\n'
@@ -54,7 +55,7 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False):
         for option in ("baselinejit", "ion", "native_regexp", "jithints",
                        "self_hosted.use_shared_memory"):
             extra += f'user_pref("javascript.options.{option}", false);\n'.encode()
-    # Test Firefox's alternative font-list path only in YouTube recovery.
+    # Keep the alternative font-list path in sync with the rendering probe.
     font_pref = b'user_pref("gfx.e10s.font-list.shared", false);\n' if recovery else b""
     try:
         with prefs.open("xb") as out:
@@ -205,7 +206,11 @@ class Browsers:
         # Browser subprocesses do not need the shell's Android opener path.
         env.pop("AURORA_ANDROID", None)
         env.pop("AURORA_CAST", None)
-        recovery = env.pop("AURORA_YOUTUBE_COMPAT", "") == "1" and kind == self.YOUTUBE
+        video = kind == self.YOUTUBE
+        desktop_compat = env.pop("AURORA_FIREFOX_COMPAT", "") == "1"
+        youtube_compat = env.pop("AURORA_YOUTUBE_COMPAT", "") == "1"
+        recovery = ((desktop_compat and kind in (self.FIREFOX, self.YOUTUBE))
+                    or (youtube_compat and video))
         if kind == self.LINKS:
             # Links' built-in bitmap fonts lack Japanese glyphs. Use the
             # Japanese face (index 0) of Debian's Noto CJK collections.
@@ -221,10 +226,9 @@ class Browsers:
                 env.pop(key, None)
             env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
                        GDK_BACKEND="x11", GIO_USE_VFS="local", MOZ_SHM_NO_SEALS="1")
-            video = kind == self.YOUTUBE
             args = ["firefox-esr", "--width", str(width), "--height", str(height),
                     "--new-window", YOUTUBE_HOME if video else START]
-            if kind == self.COMPAT or video:
+            if kind == self.COMPAT or video or recovery:
                 env["GDK_GL"] = "disable"
                 try:
                     profile = compatibility_profile(dpi, youtube=video, recovery=recovery)
@@ -232,12 +236,18 @@ class Browsers:
                     print(f"Firefox の互換プロファイルを作成できません。{exc}")
                     self.failed(kind)
                     return
-                args[1:1] = ["--new-instance", "--profile", str(profile), "--class", kind]
+                args[1:1] = ["--profile", str(profile), "--class", kind]
+                # Let an existing compass window handle a New Window request.
+                if not existing:
+                    args.insert(1, "--new-instance")
             if not env.get("DBUS_SESSION_BUS_ADDRESS"):
                 args = ["dbus-run-session", "--", *args]
-            if recovery:
+            if recovery and video:
                 print("Firefox 診断  YouTube 互換モード。専用の履歴と設定を使います。", flush=True)
                 d.notice("YouTube を互換モードで開きます", 11000)
+            elif recovery and not existing:
+                print("Firefox 診断  デスクトップ互換モード。専用の履歴と設定を使います。", flush=True)
+                d.notice("Firefox を互換モードで起動中…  もう一度押すと軽量版", 11000)
             elif video:
                 d.notice("Aurora 内で YouTube を開きます", 11000)
             elif kind == self.COMPAT:

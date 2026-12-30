@@ -171,6 +171,14 @@ cd ~/termux-aurora && git pull --ff-only && bash firefox.sh
 
 検査に失敗したら、問い合わせには `FF2` で始まる結果を使えます。修正版が出たら、その画面で Enter を押すと GitHub から更新を取得して再検査します。終了するには `q` を入力して Enter を押します。
 
+`bash firefox.sh` でページが表示できたら、[通常起動にも同じ設定を保存](docs/guide.md#通常起動で専用版を使う) できます。Aurora からログアウトし、Debian シェルも閉じてから Termux で一度だけ実行します。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora
+```
+
+次回からは `aurora` だけで起動します。コンパスはスタートページ、赤い再生ボタンは YouTube を開きます。2 つのウインドウは同じ互換設定を使い、履歴とログイン状態は別々に保存します。今回だけ標準の PRoot と元の Firefox の設定で開くには `aurora --stock` を使います。
+
 ログアウト後に `aurora youtube --compat` で [YouTube の互換モード](docs/guide.md#youtube-のタブが落ちるとき) を試せます。以前の履歴やログイン状態は引き継ぎません。
 
 ブラウザや YouTube のために Android アプリを追加する必要はありません。起動メニューの 4、11、12 で Firefox が失敗しても、Android 版 Chrome には切り替わりません。[ブラウザの使い分け](docs/guide.md#ブラウザの起動)

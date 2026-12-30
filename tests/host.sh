@@ -55,6 +55,10 @@ for option in "$@"; do
     fi
 done
 echo "pd ${args[*]}" >>"$PREFIX/log"
+if [[ -n ${PD_PROOT_BIN:-} ]]; then
+    [[ $(command -v proot) == "$PD_PROOT_BIN" ]]
+    echo "runtime ${PROOT_NO_SECCOMP:-fast} $PD_PROOT_BIN ${!#}" >>"$PREFIX/log"
+fi
 case "$1 ${2:-}" in
     'install --help') echo '--name' ;;
     'login --help') echo "${MOCK_OPTIONS:---isolated --shared-x11}" ;;
@@ -79,6 +83,13 @@ case "$1 ${2:-}" in
             /mnt/provision.sh)
                 [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $# == 8 ]]
                 exit "${MOCK_PROVISION:-0}"
+                ;;
+            -se)
+                [[ $3 == --isolated && $4 == --no-sysvipc && $5 == --bind &&
+                   $6 == "$PWD/desktop:/mnt" && $7 == -- && $8 == /bin/bash && $# == 9 ]]
+                # Run the real selective install against the disposable desktop.
+                sed 's|^live=/opt/aurora$|live=$PREFIX/live|;s|/mnt/browser.py|../new-browser.py|g' |
+                    bash -se
                 ;;
             /opt/aurora/start.sh)
                 [[ -e $PREFIX/tmp/.X11-unix/X1 && -n $cast ]]
@@ -243,6 +254,7 @@ printf '0\taurora\tmodule-aaudio-sink.c\tprivate\tSUSPENDED\n'
 MOCK
 cat >"$PREFIX/bin/dpkg-query" <<'MOCK'
 #!/usr/bin/env bash
+if [[ ${*: -1} == proot ]]; then echo "${TEST_VERSION:-5.1.107.80}"; exit; fi
 echo 'proot-distro  5.test'
 MOCK
 cat >"$PREFIX/bin/xprop" <<'MOCK'
@@ -597,6 +609,55 @@ if grep -Eq '^pd (kill|ps)( |$)' "$PREFIX/log"; then exit 1; fi
 if compgen -G "$PREFIX/tmp/.X11-unix/au.*" >/dev/null; then exit 1; fi
 [[ ! -e $PREFIX/switched ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
+# Enable an existing Play build without package installs. Only substitute the
+# build cache key and the guest paths. Use the actual probe and launch wiring.
+(
+    export MOCK_OPTIONS='--isolated --shared-x11 --no-sysvipc'
+    unset PROOT_NO_SECCOMP PD_PROOT_BIN
+    cp -r "$src/compat" .
+    cp "$src/desktop/browser.py" desktop/
+    mkdir -p "$PREFIX/live" "$tmp/applib"
+    touch "$PREFIX/live/start.sh" "$tmp/applib/libproot-loader.so"
+    cp "$src/desktop/"{model,layout}.py "$PREFIX/live"
+    ln -s "$repo/desktop/browser.py" "$PREFIX/new-browser.py"
+    echo old >"$PREFIX/live/browser.py"
+    printf '#!/bin/bash\necho aarch64\n' >"$PREFIX/bin/uname"
+    chmod +x "$PREFIX/bin/uname"
+    build="$PREFIX/libexec/aurora-firefox-a179d3e8a4e0-abcde1234567"
+    mkdir -p "$build"
+    cp /bin/true "$build/proot"
+    sed 's|^dest=.*|dest=$PREFIX/libexec/aurora-firefox-a179d3e8a4e0-abcde1234567|' "$src/firefox.sh" >firefox.sh
+    record=$PREFIX/libexec/aurora-firefox.conf
+    pkgs=$(grep -c '^pkg ' "$PREFIX/log")
+    MOCK_NET=76 expect_failure bash firefox.sh --enable
+    [[ ! -e $record && $(<"$PREFIX/live/browser.py") == old ]]
+    bash firefox.sh --enable
+    [[ -f $record && $(grep -c '^pkg ' "$PREFIX/log") == "$pkgs" ]]
+    cmp desktop/browser.py "$PREFIX/live/browser.py"
+    logged "runtime 1 $build/proot --youtube"
+    : >"$PREFIX/log"
+    aurora
+    logged "runtime 1 $build/proot /opt/aurora/start.sh"
+    logged 'pd login aurora --isolated --user aurora --no-sysvipc --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=110 AURORA_FIREFOX_COMPAT=1 /bin/bash /opt/aurora/start.sh'
+    logged 'am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity'
+    rm "$PREFIX/switched"
+    aurora youtube
+    grep -Fq 'AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 AURORA_FIREFOX_COMPAT=1' "$PREFIX/log"
+    : >"$PREFIX/log"
+    aurora --stock --manual
+    aurora shell
+    aurora net --firefox
+    aurora dev
+    TEST_VERSION=5.1.107.99 aurora --manual 2>"$tmp/stale"
+    grep -Fq '標準版で起動' "$tmp/stale"
+    echo changed >>"$tmp/applib/libproot-loader.so"
+    aurora --manual 2>"$tmp/stale"
+    grep -Fq '標準版で起動' "$tmp/stale"
+    echo 'touch "$PREFIX/unsafe"' >"$record"
+    aurora --manual 2>"$tmp/stale"
+    [[ ! -e $PREFIX/unsafe ]]
+    if grep -Eq '^runtime |AURORA_FIREFOX_COMPAT=1' "$PREFIX/log"; then exit 1; fi
+)
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora
 expect_failure bash install.sh
