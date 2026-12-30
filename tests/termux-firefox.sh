@@ -131,8 +131,11 @@ for call in set_robust_list rseq; do
             /usr/bin/python3 -I - --youtube </src/desktop/firefox_probe.py >"$src/thread-result" || status=$?
         cat "$src/thread-result"
         if (( status != 0 )); then
-            # Only the observed device symptom is expected in this comparison.
-            grep -Fq 'PNG=なし child-signal=31' "$src/thread-result"
+            # This deliberately broken setup can lose more than one child.
+            # The probe sorts signals, so a sibling's 11 can precede SIGSYS.
+            # Require the SIGSYS result and missing PNG in this control only.
+            [[ $status == 76 ]]
+            grep -Eq 'PNG=なし (child-signal=11 )?child-signal=31( |$)' "$src/thread-result"
             echo "Reproduced Firefox child SIGSYS for $call $trace (status $status)"
         fi
     done
