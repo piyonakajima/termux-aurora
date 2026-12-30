@@ -1,6 +1,9 @@
 """Exercise Firefox navigation, JavaScript and VP9 over loopback HTTP."""
 from base64 import b64decode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import re
+import statistics
 import subprocess
 import sys
 import threading
@@ -23,6 +26,44 @@ RED_WEBM = (
 )
 
 
+def list_benchmark():
+    """Time JavaScript and DOM layout before loading the video. No remote data."""
+    # Compute expected results independently of the browser. Two warm-ups and
+    # seven measured updates alternate between three overlapping filter sets.
+    ranked = sorted(range(6000), key=lambda i: (i * 7919) % 65521, reverse=True)
+    expected = [[f"Clip {i}" for i in ranked if i % 6 >= cutoff][:60]
+                for cutoff in (1, 2, 3)]
+    return b"""<ul id="results"></ul><script>
+      (() => {
+        const expected = EXPECTED_ROWS;
+        const data = JSON.stringify(Array.from({length: 6000}, (_, id) => ({
+          title: "Clip " + id, score: id * 7919 % 65521, topic: id % 6
+        })));
+        const list = document.getElementById("results");
+        const times = [];
+        for (let i = 0; i < 9; i++) {
+          const filter = i % 3;
+          const start = performance.now();
+          const rows = JSON.parse(data).filter(r => r.topic > filter)
+                          .sort((a, b) => b.score - a.score).slice(0, 60);
+          list.replaceChildren(...rows.map(r => {
+            const li = document.createElement("li");
+            li.textContent = r.title;
+            return li;
+          }));
+          const height = list.offsetHeight; // include synchronous layout, not paint
+          const ms = performance.now() - start;
+          const labels = Array.from(list.children, li => li.textContent);
+          if (!height || JSON.stringify(labels) !== JSON.stringify(expected[filter]))
+            throw new Error("Incorrect list output");
+          if (i >= 2) times.push(ms.toFixed(2));
+        }
+        window.listTimes = " list=" + times.join(",");
+        list.remove();
+      })();
+    </script>""".replace(b"EXPECTED_ROWS", json.dumps(expected).encode())
+
+
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/read":
@@ -36,7 +77,8 @@ class Page(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        self.reply("text/html", b"""<!doctype html><title>Test page</title>
+        bench = list_benchmark() if self.server.benchmark else b""
+        self.reply("text/html", b"<!doctype html><title>Test page</title>" + bench + b"""
             <p>Local page</p><video src="/red.webm" muted controls></video>
             <script>
               const video = document.querySelector("video");
@@ -63,7 +105,7 @@ class Page(BaseHTTPRequestHandler):
                   // YUV matrices. Allow up to 32 levels per channel.
                   if (r >= 223 && g <= 32 && b <= 32) {
                     clearInterval(sample);
-                    document.title = "Aurora HTTP and VP9 OK";
+                    document.title = "Aurora HTTP and VP9 OK" + (window.listTimes || "");
                   }
                 } catch (e) {
                   document.title = e.name;
@@ -84,6 +126,7 @@ def send(*args):
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
+    server.benchmark = sys.argv[1:] in (["classic"], ["fast"])
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         if sys.argv[1:] == ["links"]:
@@ -101,6 +144,17 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
         send("key", "Return")
         send("search", "--sync", "--onlyvisible", "--name", "Aurora HTTP and VP9 OK")
         print("Firefox navigation, HTTP, JavaScript, text rendering, VP9 playback and 2D canvas passed.")
+        if server.benchmark:
+            title = subprocess.check_output(["xdotool", "getactivewindow", "getwindowname"],
+                                            text=True, timeout=5)
+            match = re.search(r" list=([0-9.,]+)", title)
+            if not match:
+                raise RuntimeError("The browser did not validate the rendered list")
+            times = [float(value) for value in match[1].split(",")]
+            if len(times) != 7 or statistics.median(times) <= 0:
+                raise RuntimeError(f"Invalid Firefox timing sample {times}")
+            print(f"Firefox list benchmark {sys.argv[1]} (6000 records, 60 rows, JS + layout): "
+                  f"median {statistics.median(times):.2f} ms, samples {times} ms")
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         subprocess.run(["xdotool", "getactivewindow", "getwindowname"], timeout=5)
         subprocess.run(["scrot", "-o", ".screens/video-failure.png"], timeout=5)

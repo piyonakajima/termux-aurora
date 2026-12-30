@@ -108,6 +108,8 @@ cd "$HOME/termux-aurora" && bash start.sh
 
 虫眼鏡をタップして `terminal` と入力し、<kbd>Enter</kbd> を押すとターミナルが開きます。ファイルを開きたいときは `finder` でも検索できます。結果はスクロールできます。通常モードでは Page Up と Page Down にも対応しています。
 
+右上の ↓ は受信、↑ は送信です。Termux 全体の通信速度を毎秒更新します。数字をタップすると直近60秒の最大受信速度も分かります。[表示の読み方と Firefox の速度設定](docs/guide.md#firefox-の速度と通信量)
+
 | | タッチ操作 | キーボード |
 | :---: | --- | --- |
 | <img src="desktop/icons/search.svg" width="30" alt="検索"> | Dock の格子でアプリを検索 | <kbd>Super</kbd> + <kbd>Space</kbd> |
@@ -154,9 +156,11 @@ Fold を開いたりキーボードを閉じたりして画面が広がると、
 
 Dock の左から3番目のコンパスは、標準で Debian の Firefox ESR を開きます。タブが落ちる場合は、セーフモードなら左上の山のアイコン、通常モードならコンパスの右クリックから「Firefox（互換）」を試せます。
 
+専用版の PRoot で使う Firefox と YouTube の互換モードでは、JavaScript の JIT（実行時コンパイル）を有効にしました。更新後にタブが落ちる場合は、ログアウトして Termux で `AURORA_FIREFOX_SPEED=0 aurora` を実行すると、今回だけ以前の設定に戻せます。
+
 セーフモードで記事を読みたいときは、左上の山から「軽量ブラウザ（Links2）」を選びます。検索欄には JavaScript が不要な DuckDuckGo Lite を使います。Google で更新を求められたら、<kbd>G</kbd> キーで `https://lite.duckduckgo.com/lite/` を開いてください。Links2 では YouTube の動画を再生できません。
 
-YouTube はコンパスの右隣の赤い再生ボタンから開きます。普段の Firefox とは別のウインドウと設定で、YouTube 公式サイトを表示します。Termux から直接起動するには、Aurora を終了して `aurora youtube` を実行し、`[4/4]` が出たら Termux:X11 を開いてください。旧版からの [更新](#更新) には音声出力用のパッケージの追加も含まれます。
+YouTube はコンパスの右隣の赤い再生ボタンから開きます。普段の Firefox とは別のウインドウと設定で、YouTube 公式サイトを表示します。Termux から直接起動するには、Aurora を終了して `aurora youtube` を実行し、`[4/4]` が出たら Termux:X11 を開いてください。旧版に音声出力用のパッケージを追加するには [通常の更新](#更新) が必要です。
 
 `aurora net` で YouTube が `HTTP 200` でもタブが落ちる場合は、[Firefox の名前解決と文字描画を個別に確認](docs/guide.md#名前解決と文字描画を別々に試す) できます。Termux の別タブで `aurora net --firefox` を実行すると、外部のページを開かずにテスト文字を描きます。
 
@@ -294,7 +298,15 @@ Aurora で動くのは Linux アプリです。macOS 専用アプリは動きま
 
 ## 更新
 
-デスクトップと Debian のシェルを終了して、Termux で実行します。既存の Xfce 設定は残ります。インストーラーは別の場所で新しいデスクトップを組み立て、検査に通ってから切り替えます。
+Firefox の起動設定と通信速度メーターを反映するには、Aurora からログアウトし、Debian のシェルも閉じてから Termux で実行します。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora
+```
+
+`--desktop-only` は Termux と Debian のパッケージを更新しません。保存済みの PRoot 設定や Firefox の履歴、ログイン状態は残ります。追加の APK は不要です。
+
+「先に bash install.sh を実行してください」と表示された場合や、必要なパッケージも含めて更新する場合は、次を実行します。既存の Xfce 設定は残ります。インストーラーは別の場所で新しいデスクトップを組み立て、検査に通ってから切り替えます。
 
 ```bash
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh

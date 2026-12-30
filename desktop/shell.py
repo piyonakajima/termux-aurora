@@ -27,6 +27,7 @@ if __name__ == "__main__":
 from browser import Browsers
 from controls import Controls
 from layout import StableSize, profile, split_rect
+from traffic import TrafficMeter
 from stage import Stage, stage_available
 from xscreen import Screen
 import gi
@@ -108,6 +109,8 @@ class Desktop:
         self.clock_day = 0
         self.current = None
         self.dots = {}
+        self.traffic = TrafficMeter()
+        self.rates = ("…", "…")
         self.make_bar()
         self.layout()
         self.screen.connect("size-changed", self.schedule)
@@ -118,6 +121,7 @@ class Desktop:
             self.wm.connect(event, self.update)
         self.wm.connect("window-opened", self.opened)
         GLib.timeout_add_seconds(5, self.clock)
+        GLib.timeout_add(1000, self.update_traffic)
         self.update()
 
     def compositor(self, *_):
@@ -237,10 +241,15 @@ class Desktop:
         logical = w / scale
         narrow = logical < 720 or self.profile.cover
         style(self.bar, "narrow", narrow)
+        self.stack_rates = logical < 740
+        rate_room = 64 if self.stack_rates else 180
+        rate_font = round(11 * min(scale, h / 32) if self.stack_rates else 13 * scale)
+        self.rate_button.set_visible(logical >= 260)
+        self.draw_traffic()
         for minimum, widget in self.menus:
-            widget.set_visible(logical >= minimum and not self.profile.cover)
-        self.current.set_max_width_chars(14 if logical >= 390 else 10)
-        self.app_button.set_visible(logical >= 315)
+            widget.set_visible(logical >= minimum + rate_room and not self.profile.cover)
+        self.current.set_max_width_chars(14 if logical >= 390 + rate_room else 8)
+        self.app_button.set_visible(logical >= 315 + rate_room)
         for img, name in self.bar_icons:
             img.set_from_pixbuf(tile(name, round((22 if name == "home" else 18) * scale)))
         font = round((13 if narrow else 14) * scale)
@@ -249,6 +258,11 @@ class Desktop:
         self.metrics.load_from_data(f"""
             #bar button label {{ font-size: {font}px; }}
             #bar button {{ padding: 0 {pad}px; }}
+            #bar #traffic label {{
+                font-family: "DejaVu Sans Mono", monospace;
+                font-size: {rate_font}px;
+                font-weight: 700;
+            }}
             #spot entry {{ font-size: {round(21 * self.picker.scale)}px; }}
             #spot label {{ font-size: {round(15 * self.picker.scale)}px; }}
             #controls label {{ font-size: {control}px; }}
@@ -308,6 +322,25 @@ class Desktop:
         self.date = button("00:00", None, self.calendar, end=True)
         button("コントロールセンター", "control", self.controls.toggle, end=True)
         button("検索", "find", lambda _: self.picker.toggle(), end=True)
+        self.rate_button = button("通信速度", None, lambda _: self.notice(self.traffic.detail(), 6500), end=True)
+        self.rate_button.set_name("traffic")
+        self.rate_button.set_no_show_all(True)
+        self.rate_button.set_tooltip_text("通信速度　↓ 受信　↑ 送信")
+
+    def update_traffic(self):
+        rates = self.traffic.poll()
+        if rates != self.rates:
+            self.rates = rates
+            self.draw_traffic()
+        return True
+
+    def draw_traffic(self):
+        rows = []
+        for arrow, color, value in zip(("↓", "↑"), ("#a2f9e6", "#c3dfff"), self.rates):
+            unit = "" if self.stack_rates else ("bps" if value[:1].isdigit() else "   ")
+            text = GLib.markup_escape_text(f"{arrow}{value:>5}{unit}")
+            rows.append(f'<span foreground="{color}">{text}</span>')
+        self.rate_button.get_child().set_markup(("\n" if self.stack_rates else "  ").join(rows))
 
     def make_dock(self):
         if self.zoom_timer:
@@ -440,7 +473,7 @@ class Desktop:
 
     def clock(self):
         now = datetime.datetime.now()
-        prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.width / self.profile.scale >= 555 else ""
+        prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.width / self.profile.scale >= 620 else ""
         self.date.set_label(prefix + now.strftime("%H:%M"))
         if self.clock_day and now.day != self.clock_day:
             self.make_dock()

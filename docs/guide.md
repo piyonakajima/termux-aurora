@@ -4,7 +4,7 @@
 
 Termux で `cd "$HOME/termux-aurora" && bash start.sh` を実行すると、[起動メニュー](../README.md#起動メニュー) が表示されます。別の場所に clone した場合はそのフォルダーを指定してください。環境診断は 6、対処手順は 7、テレビへの画面共有は 8、ネット接続の検査は 9 です。Firefox のタブが落ちる場合は 10 で文字描画を調べます。
 
-`bash start.sh` はインストール済みの起動コマンドが手元の版と一致するか調べます。デスクトップ側だけの変更は検出できないため、`git pull --ff-only` の後は `bash install.sh` を実行してください。導入済みなら、メニューの 9 から 12 は更新直後でも試せます。未導入でも `bash start.sh help` を読めます。
+`bash start.sh` はインストール済みの起動コマンドが手元の版と一致するか調べます。デスクトップ側だけの変更は検出できないため、`git pull --ff-only` の後は [更新手順](../README.md#更新) に沿ってインストーラーを実行してください。導入済みなら、メニューの 9 から 12 は更新直後でも試せます。未導入でも `bash start.sh help` を読めます。
 
 インストールが止まったら、最後に表示された工程とエラーを確認します。Termux のパッケージ取得に失敗した場合は、通信と空き容量を確認し、`pkg update` を済ませて再実行します。同名の管理外ファイルや Debian 環境がある場合は、削除せずに内容を確認してください。新しいデスクトップの検査が失敗した場合は旧版のコードを残します。パッケージの更新まで元に戻す機能はありません。
 
@@ -110,6 +110,24 @@ aurora --safe --hidpi
 どちらも起動ページは端末内にあります。検索すると、Firefox は Google に、Links2 は [DuckDuckGo Lite](https://lite.duckduckgo.com/lite/) に検索語を送ります。Lite は [JavaScript がなくても使える検索ページ](https://duckduckgo.com/duckduckgo-help-pages/features/non-javascript) です。検索結果から開くサイトでは JavaScript が必要な場合があります。
 
 Links2 で Google に「ブラウザを更新してください」と表示されたら、少なくとも Google からは応答が届いています。入力欄の外で <kbd>G</kbd> を押し、`https://lite.duckduckgo.com/lite/` を入力して <kbd>Enter</kbd> を押してください。古い検索欄が残っていたら、更新後に Links2 を閉じて開き直します。DuckDuckGo で画像認証が出ることがあります。通信の確認だけなら、起動ページの「ウィキペディア」を選ぶと検索を経由せずに済みます。
+
+### Firefox の速度と通信量
+
+Aurora を終了し、Debian のシェルも閉じてから Termux で実行します。パッケージを更新せず、保存済みの PRoot 設定やブラウザのデータを残したまま適用できます。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora
+```
+
+右上の ↓ は受信、↑ は送信です。たとえば `↓2.50M` は毎秒 2.5 メガビットの受信を表します。数字をタップすると、直近60秒に観測した最大受信速度も表示します。回線の上限を測るためのダウンロードは行いません。
+
+約1秒ごとに Android が集計した Termux のユーザー ID（UID）全体の通信量を読みます。Firefox のほか、別の Termux タブで実行したダウンロードも含みます。パケットや接続先は記録しません。追加の APK は不要です。
+
+`…` は計測中、`N/A` は取得できない状態です。通信が止まっているときは `0` と表示します。`N/A` が続く場合は Termux の別タブで `aurora doctor` の「通信速度メーター」を確認してください。Android の制限で取得できない場合も Firefox は使えます。
+
+Aurora から開く Firefox では、ソフトウェア描画時に GTK が OpenGL を初期化する処理を省きます。専用版の PRoot で開く Firefox と YouTube の互換モードでは、JavaScript の JIT（実行時コンパイル）も有効にしました。自分で編集した `user.js` は上書きしません。
+
+更新後にタブが落ちる場合はログアウトし、Termux で `AURORA_FIREFOX_SPEED=0 aurora` を実行してください。専用版の PRoot はそのままで、上記の互換設定では JIT が無効になります。次回は `aurora` で元に戻ります。
 
 ### Firefox のタブが落ちるとき
 
@@ -233,7 +251,7 @@ cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora
 
 次回は `aurora` だけで通常のデスクトップが開きます。起動ログに「Firefox 互換設定を使います」と表示されます。ブラウザは自動で開きません。コンパスを押すとスタートページが開き、履歴を `~/.config/aurora/firefox-desktop-compat` に保存します。赤い再生ボタンはメニューの 12 と同じ `~/.config/aurora/firefox-youtube-compat` を使います。以前の Firefox の履歴やログイン状態はそのまま残ります。
 
-`aurora --safe` と `aurora youtube` でも保存した設定を使います。専用版ではデスクトップ全体で PRoot の共有メモリ補助機能を止めるため、他のアプリに影響したり動作が遅くなったりする場合があります。今回だけ標準版に戻すには `aurora --stock` を使います。専用版やローダーが変わって検証できない場合も標準版で起動します。`aurora shell` 、`aurora dev` 、診断は標準版のままです。
+`aurora --safe` 、`aurora youtube` 、`aurora dev` でも保存した設定を使います。専用版ではデスクトップ全体で PRoot の共有メモリ補助機能を止めるため、他のアプリに影響したり動作が遅くなったりする場合があります。今回だけ標準版に戻すには `aurora --stock` を使います。専用版やローダーが変わって検証できない場合も標準版で起動します。`aurora shell` や診断は標準版のままです。
 
 #### 再検査で errno=38 が出たとき
 
@@ -277,9 +295,7 @@ aurora youtube --compat
 
 `[4/4]` が出たら Termux:X11 を開き、ログインせずに短い動画で試します。履歴やログイン状態は専用の `~/.config/aurora/firefox-youtube-compat` に保存します。前のウインドウに戻すには、一度ログアウトして `aurora youtube` で起動します。
 
-このモードでは [Firefox ESR 153 のトラブルシューティング時の設定](https://github.com/mozilla-firefox/firefox/blob/esr153/js/xpconnect/src/XPCJSContext.cpp#L863-L922) を参考に、JavaScript を高速化する一部の処理と、JavaScript エンジン内部での共有メモリの利用を抑えます。サンドボックスやサイト分離の設定は変えません。ページの表示や動画の操作が遅くなることがあります。
-
-更新版の互換モードでは Firefox のフォント一覧の共有も止めます。以前の互換モードで Aurora が作った `user.js` に手を加えている場合、そのファイルは変更しません。
+このモードでは、JavaScript エンジン内部の共有メモリの利用を抑え、Firefox のフォント一覧の共有を止めます。サンドボックスやサイト分離の設定は変えません。以前の設定で試すには、ログアウトして `AURORA_FIREFOX_SPEED=0 aurora youtube --compat` を実行し、[JIT を切って起動](#firefox-の速度と通信量) します。
 
 Termux に `expected absolute path: "--shm-helper"` が出る場合に限り、ログアウトして `aurora youtube --compat --no-sysvipc` を試せます。[PRoot が起動する補助プロセス](https://github.com/termux/proot/blob/v5.1.107.80/src/extension/sysvipc/sysvipc_shm.c#L148-L158) を使わず、このセッション全体で System V 方式のプロセス間通信のエミュレーションを止めます。必要とするアプリが起動しない場合は、ログアウトしてオプションを外してください。フォントのエラーとの因果関係は未確認です。
 
@@ -520,9 +536,17 @@ exit
 
 ## 開発用テスト
 
+通信速度メーターは Android の `app_process` で [AuroraTraffic.java](../compat/AuroraTraffic.java) のコンパイル済みコードを実行します。同梱のファイルと照合するには、Linux で JDK 21、Android SDK 35、Build Tools 35.0.0 を用意し、`ANDROID_HOME` に SDK の場所を指定してリポジトリのルートで実行します。
+
+```bash
+bash compat/build-traffic.sh | cmp - compat/traffic.dex.b64
+```
+
 `bash tests/start.sh` は仮想端末で番号メニューの全項目と管理外コマンドの起動拒否を検証します。`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
 
 [開発ツールのテスト](../tests/agents-smoke.sh) は Linux ARM64 で PRoot 5.5.0 をビルドします。PRoot 内の一般ユーザーで Bash の起動、公開パッケージの導入、バージョン表示、Claude Code と Codex の初期画面を検査します。途中で失敗するとテストは通りません。Codex の App Server からファイルツールを呼び出し、一時ファイルの値が一致することも必須です。Docker が Codex のサンドボックス起動を制限した場合は、コマンド実行の未確認を警告として記録します。スマホでは Termux が配布する PRoot を使います。Android 実機とログイン後の動作は [Fold での動作確認](#fold-での動作確認) で確かめます。
+
+このテストの最後に [Firefox](../tests/firefox-arm64.sh) で新旧の設定を比較します。ローカルの JSON 6,000 件を読み込み、絞り込みと並べ替えをして上位60件のレイアウトが決まるまでを測ります。各回の表示内容を照合し、最初の2回を除く7回の処理時間と中央値を出力します。通信や画面への描画時間は含みません。
 
 [更新テスト](../tests/upgrade.sh) は事前検査や切り替えの失敗を模擬して旧版を確認します。
 

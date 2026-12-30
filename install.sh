@@ -22,9 +22,9 @@ check_launcher
 # firefox.sh --enable has already tested this exact build. This update must
 # not run pkg/apt, which could replace the working Termux PRoot or Firefox.
 browser_only=0
-dev_only=0
-if [[ $# == 1 && $1 == --dev-only ]]; then
-    dev_only=1
+selective=0
+if [[ $# == 1 && ( $1 == --dev-only || $1 == --desktop-only ) ]]; then
+    selective=1
 elif (( $# )); then
     [[ $# == 1 && $1 == --firefox-only && -r $src/desktop/browser.py &&
        ${PD_PROOT_BIN:-} == "$PREFIX"/libexec/*/proot ]] ||
@@ -48,12 +48,12 @@ trap install_error ERR
 # Do not run package upgrades under a live desktop or another installer.
 # A first install may still need the package which provides flock.
 if ! command -v flock >/dev/null; then
-    (( ! browser_only && ! dev_only )) || die 'flock がありません。bash install.sh を実行してください。'
+    (( ! browser_only && ! selective )) || die 'flock がありません。bash install.sh を実行してください。'
     pkg install -y util-linux
 fi
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
 flock -n 9 || die 'Aurora と Debian シェルを終了し、ほかのインストールが終わってから再実行してください。'
-if (( ! browser_only && ! dev_only )); then
+if (( ! browser_only && ! selective )); then
     pkg install -y x11-repo
     pkg install -y proot proot-distro termux-x11-nightly util-linux pulseaudio
     # Check capabilities instead of relying on the version number in a package name.
@@ -65,10 +65,18 @@ fi
 
 staging=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX")
 cleanup() {
-    rm -f -- "$staging/owner" "$staging/launcher" "$staging/firefox"
+    rm -f -- "$staging/owner" "$staging/launcher" "$staging/firefox" "$staging/traffic.dex"
     rmdir -- "$staging"
 }
 trap cleanup EXIT
+
+# Use the same pinned, read-only helper in both normal and selective updates.
+step='通信速度メーターの検査'
+digest=$(sed -n 's/^traffic_sha=//p' "$src/bin/aurora")
+base64 -d <"$src/compat/traffic.dex.b64" >"$staging/traffic.dex"
+[[ $digest =~ ^[a-f0-9]{64}$ && $(sha256sum <"$staging/traffic.dex") == "$digest "* ]] ||
+    die '通信速度メーターのファイルを確認できません。リポジトリを更新してください。'
+chmod 400 "$staging/traffic.dex"
 
 # Check ownership without executing a single command inside an unknown container.
 marker=aurora:/etc/aurora-termux-v1
@@ -80,17 +88,19 @@ if grep -Fxq aurora <<<"$containers"; then
            $(<"$staging/owner") == 'aurora-termux-v1' ]] ||
         die '同名の Debian 環境がすでにあり、Aurora の管理下と確認できません。変更せずに終了します。'
 else
-    (( ! browser_only && ! dev_only )) || die '既存の Aurora が見つかりません。bash install.sh を実行してください。'
+    (( ! browser_only && ! selective )) || die '既存の Aurora が見つかりません。bash install.sh を実行してください。'
     proot-distro install --name aurora debian:trixie
     # Mark before apt starts so an interrupted package installation can be retried.
     printf '%s\n' aurora-termux-v1 >"$staging/owner"
     proot-distro copy "$staging/owner" "$marker"
 fi
 
-if (( dev_only )); then
-    step='AI 開発の更新'
-    ready=$(proot-distro login aurora --isolated --bind "$src/desktop:/mnt" -- /bin/bash /mnt/provision.sh --dev-only)
-    grep -Fxq aurora-dev-ready <<<"${ready//$'\r'/}" || die 'AI 開発を更新できませんでした。'
+if (( selective )); then
+    step='デスクトップの更新'
+    marker=aurora-dev-ready
+    if [[ $1 == --desktop-only ]]; then marker=aurora-desktop-ready; fi
+    ready=$(proot-distro login aurora --isolated --bind "$src/desktop:/mnt" -- /bin/bash /mnt/provision.sh "$1")
+    grep -Fxq "$marker" <<<"${ready//$'\r'/}" || die '更新を確認できませんでした。'
 elif (( browser_only )); then
     step='Firefox の起動設定の更新'
     loader=${PREFIX%/usr}/applib/libproot-loader.so
@@ -137,14 +147,20 @@ step='起動コマンドの配置'
 } >"$staging/launcher"
 chmod 755 "$staging/launcher"
 check_launcher
+mkdir -p "$PREFIX/libexec"
+mv -fT -- "$staging/traffic.dex" "$PREFIX/libexec/aurora-traffic.dex"
 mv -fT -- "$staging/launcher" "$launcher"
 if (( browser_only )); then
     mv -fT -- "$staging/firefox" "$PREFIX/libexec/aurora-firefox.conf"
     echo '設定を保存しました。次回から aurora で Firefox の互換設定を使います。'
     exit 0
 fi
-if (( dev_only )); then
-    echo 'AI 開発を更新しました。Termux で aurora dev を実行してください。'
+if (( selective )); then
+    if [[ $1 == --desktop-only ]]; then
+        echo 'Firefox とデスクトップを更新しました。Termux で aurora を実行してください。'
+    else
+        echo 'AI 開発を更新しました。Termux で aurora dev を実行してください。'
+    fi
     exit 0
 fi
 printf '\n準備ができました。Termux:X11 の APK を入れたら、Termux で aurora を実行してください。\n'

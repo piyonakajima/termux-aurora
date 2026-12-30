@@ -40,7 +40,8 @@ aurora dev files    Codex ファイルモード（シェルなし）
 aurora dev tmux|claude|codex|cmux   今のタブで Debian のツールを起動
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
-aurora doctor   インストール、動作中の画面と音声を確認
+aurora doctor   インストール、通信速度メーター、動作中の画面と音声を確認
+AURORA_FIREFOX_SPEED=0 aurora   Firefox の互換プロファイルで以前の設定を使う
 aurora help     症状別の解決手順を表示
 HELP
 }
@@ -289,8 +290,18 @@ fi
 (( ! no_sysvipc || safe )) || [[ $net_test == --firefox ]] || die '--no-sysvipc は --safe または net --firefox と一緒に指定してください。'
 (( ! legacy )) || xargs_extra=(-legacy-drawing "${xargs_extra[@]}")
 (( ! safe )) || guest_options+=(AURORA_SAFE=1)
+if [[ ${AURORA_FIREFOX_SPEED:-1} == 0 ]]; then guest_options+=(AURORA_FIREFOX_SPEED=0); fi
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
+traffic_dex=$PREFIX/libexec/aurora-traffic.dex
+traffic_sha=8c7a462898f9bd48260bd5b667dca5b9a3d2b65d74da64da6b79e4af409c3ca7
+traffic_vm=/system/bin/app_process
+if [[ ! -x $traffic_vm ]]; then traffic_vm=app_process; fi
+traffic_available() {
+    [[ -f $traffic_dex && -O $traffic_dex && ! -L $traffic_dex && -r $traffic_dex ]] &&
+        command -v "$traffic_vm" >/dev/null &&
+        [[ $(sha256sum <"$traffic_dex") == "$traffic_sha "* ]]
+}
 # The desktop bridge maps one byte to one fixed Android intent. The separate
 # foreground login below never accepts a URL from the desktop or command line.
 start_android_activity() {
@@ -480,6 +491,13 @@ case $mode in
     doctor)
         result=0
         printf 'Termux  %s\n' "$(uname -m)"
+        if traffic_available &&
+            sample=$(CLASSPATH="$traffic_dex" timeout -k 1s 5s "$traffic_vm" /system/bin AuroraTraffic --check 2>/dev/null) &&
+            [[ $sample =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]]; then
+            echo '通信速度メーター  Termux の送受信量を取得できました。'
+        else
+            echo '通信速度メーター  N/A（未導入または Android の制限）。ほかの機能は使えます。'
+        fi
         dpkg-query -W -f='${Package}  ${Version}\n' proot proot-distro termux-x11-nightly pulseaudio 2>/dev/null || :
         command -v termux-x11 >/dev/null || { printf 'termux-x11 がありません。bash install.sh を再実行してください。\n'; result=1; }
         if ! command -v pulseaudio >/dev/null || ! command -v pactl >/dev/null; then
@@ -568,6 +586,7 @@ fi
 xpid=
 guest_pid=
 bridge_pid=
+traffic_pid=
 bridge_dir=
 ready_dir=
 audio_pid=
@@ -633,8 +652,10 @@ stop_session() {
         rmdir -- "$ready_dir/ready" "$ready_dir" 2>/dev/null || :
     fi
     if running_job "$bridge_pid"; then kill "$bridge_pid" 2>/dev/null || :; fi
+    if running_job "$traffic_pid"; then kill "$traffic_pid" 2>/dev/null || :; fi
     if [[ -n $bridge_dir && -d $bridge_dir && ! -L $bridge_dir ]]; then
         if [[ -p $bridge_dir/open ]]; then rm -f -- "$bridge_dir/open"; fi
+        if [[ -p $bridge_dir/traffic ]]; then rm -f -- "$bridge_dir/traffic"; fi
         rmdir -- "$bridge_dir" 2>/dev/null || :
     fi
     # Closing X11 first releases guest applications waiting on the display.
@@ -721,6 +742,14 @@ if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
     ) <>"$bridge_dir/open" 8>&- 9>&- &
     bridge_pid=$!
     guest_options+=("AURORA_CAST=/tmp/.X11-unix/${bridge_dir##*/}/open")
+    # Only our own UID's byte counts cross into the desktop. Opening the
+    # writer in a background job never delays X11 or starts Java until read.
+    if traffic_available && mkfifo -m 600 "$bridge_dir/traffic"; then
+        CLASSPATH="$traffic_dex" "$traffic_vm" /system/bin AuroraTraffic \
+            </dev/null 8>&- 9>&- 2>/dev/null >"$bridge_dir/traffic" &
+        traffic_pid=$!
+        guest_options+=("AURORA_TRAFFIC=/tmp/.X11-unix/${bridge_dir##*/}/traffic")
+    fi
     if (( android )); then
         guest_options+=("AURORA_ANDROID=/tmp/.X11-unix/${bridge_dir##*/}/open")
     fi

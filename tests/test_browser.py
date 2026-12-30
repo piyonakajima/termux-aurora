@@ -36,7 +36,7 @@ class TestBrowsers(unittest.TestCase):
         with patch.dict("os.environ", {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/test",
                                        "MOZ_X11_EGL": "1",
                                        "MOZ_DISABLE_CONTENT_SANDBOX": "1",
-                                       "MOZ_FAKE_NO_SANDBOX": "1"}):
+                                       "MOZ_FAKE_NO_SANDBOX": "1"}, clear=True):
             self.browser.open()
         cmd = self.spawn.call_args.args[0]
         env = self.spawn.call_args.kwargs["env"]
@@ -45,12 +45,26 @@ class TestBrowsers(unittest.TestCase):
         self.assertNotIn("MOZ_DISABLE_CONTENT_SANDBOX", env)
         self.assertNotIn("MOZ_FAKE_NO_SANDBOX", env)
         self.assertNotIn("MOZ_X11_EGL", env)
+        self.assertEqual(env["GDK_GL"], "disable")
         self.screen.browser.return_value = True
         self.tick()
         self.desktop.notice.assert_called_with("")
         self.firefox.poll.return_value = 0
         self.tick()
         self.assertFalse(self.timers or self.browser.processes or self.browser.pending)
+
+    def test_stock_firefox_keeps_its_profile_and_explicit_gtk_settings(self):
+        for mode, gtk, expected in (("0", None, None), ("1", "software-draw", "software-draw")):
+            env = {"AURORA_FIREFOX_SPEED": mode}
+            if gtk:
+                env["GDK_GL"] = gtk
+            with patch.dict("os.environ", env, clear=True), patch("browser.compatibility_profile") as seed:
+                Browsers(self.desktop, after=self.schedule, screen=self.screen).open()
+                seed.assert_not_called()
+            self.assertNotIn("--profile", self.spawn.call_args.args[0])
+            child = self.spawn.call_args.kwargs["env"]
+            self.assertNotIn("AURORA_FIREFOX_SPEED", child)
+            self.assertEqual(child.get("GDK_GL"), expected)
 
     def test_lightweight_search_does_not_require_javascript(self):
         from html.parser import HTMLParser
@@ -165,7 +179,7 @@ class TestBrowsers(unittest.TestCase):
         self.assertNotIn(b"baselinejit", original)
         usual.write_bytes(original + b"// keep\n")
         self.firefox.stdout = io.BytesIO(b"")
-        with patch.dict("os.environ", AURORA_YOUTUBE_COMPAT="1"):
+        with patch.dict("os.environ", AURORA_YOUTUBE_COMPAT="1", AURORA_FIREFOX_SPEED="0"):
             self.browser.open(Browsers.YOUTUBE)
         cmd = self.spawn.call_args.args[0]
         self.assertEqual(cmd[-1], "https://www.youtube.com/")
@@ -207,7 +221,82 @@ class TestBrowsers(unittest.TestCase):
         self.assertEqual(prefs, (root / "firefox-youtube-compat" / "user.js").read_text())
         self.assertIn('user_pref("gfx.e10s.font-list.shared", false);', prefs)
         self.assertIn('user_pref("media.av1.enabled", false);', prefs)
+        for opt in ("baselinejit", "ion", "native_regexp"):
+            self.assertIn(f'user_pref("javascript.options.{opt}", true);', prefs)
+        for opt in ("jithints", "self_hosted.use_shared_memory"):
+            self.assertIn(f'user_pref("javascript.options.{opt}", false);', prefs)
+        for key in ("sandbox", "fission", "security."):
+            self.assertNotIn(key, prefs)
         self.assertFalse((root / "firefox-compat").exists())
+
+    def test_switch_exact_recovery_seeds_in_place_and_back(self):
+        from firefox_probe import NO_SHARED_LIST
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        for youtube in (False, True):
+            with self.subTest(youtube=youtube):
+                profile = compatibility_profile(144, youtube=youtube, recovery=True)
+                prefs = profile / "user.js"
+                prefs.chmod(0o600)
+                legacy = prefs.read_bytes()
+                cookies = profile / "cookies.sqlite"
+                cookies.write_bytes(b"keep")
+                for prior in (legacy, legacy.removesuffix(NO_SHARED_LIST.encode()),
+                              legacy.split(b'user_pref("gfx.x11-egl.force-disabled"')[0]):
+                    prefs.write_bytes(prior)
+                    self.assertEqual(compatibility_profile(110, youtube=youtube, recovery=True,
+                                                           speed=True), profile)
+                    fast = prefs.read_bytes()
+                    self.assertIn(b'"1.50"', fast)
+                    self.assertIn(b'"javascript.options.ion", true', fast)
+                    self.assertIn(NO_SHARED_LIST.encode(), fast)
+                    self.assertEqual(prefs.stat().st_mode & 0o777, 0o600)
+                    with patch("browser.os.replace") as replace:
+                        compatibility_profile(110, youtube=youtube, recovery=True, speed=True)
+                        replace.assert_not_called()
+                    compatibility_profile(110, youtube=youtube, recovery=True, speed=False)
+                    self.assertEqual(prefs.read_bytes(), legacy)
+                    self.assertEqual(cookies.read_bytes(), b"keep")
+
+    def test_speed_change_protects_custom_read_only_and_linked_profiles(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        for fast in (False, True):
+            prefs = compatibility_profile(144, recovery=True, speed=fast) / "user.js"
+            original = prefs.read_bytes()
+            def switch():
+                compatibility_profile(144, recovery=True, speed=not fast)
+            custom = original.replace(b'Count", 2', b'Count", 3')
+            self.assertNotEqual(original, custom)
+            prefs.write_bytes(custom)
+            switch()
+            self.assertEqual(prefs.read_bytes(), custom)
+            prefs.write_bytes(original)
+            prefs.chmod(0o400)
+            switch()
+            self.assertEqual(prefs.read_bytes(), original)
+            prefs.chmod(0o600)
+            linked = root / "other"
+            linked.hardlink_to(prefs)
+            switch()
+            self.assertTrue(prefs.samefile(linked))
+            prefs.unlink()
+            prefs.symlink_to(linked)
+            switch()
+            self.assertTrue(prefs.is_symlink())
+            self.assertEqual(linked.read_bytes(), original)
+            prefs.unlink()
+            linked.unlink()
+
+    def test_failed_seed_switch_keeps_working_profile(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("browser.CONFIG", root))
+        prefs = compatibility_profile(144, recovery=True) / "user.js"
+        old = prefs.read_bytes()
+        with patch("browser.os.replace", side_effect=OSError()), self.assertRaises(OSError):
+            compatibility_profile(144, recovery=True, speed=True)
+        self.assertEqual(prefs.read_bytes(), old)
+        self.assertEqual(list(prefs.parent.iterdir()), [prefs])
 
     def test_tk_recovery_reuses_compass_profile_for_extra_window(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

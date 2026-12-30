@@ -14,6 +14,7 @@ from layout import StableSize, profile
 from browser import Browsers
 from popover import show_menu
 from startup import notify_ready
+from traffic import TrafficMeter
 
 FONT = "Noto Sans CJK JP"
 DPI = int(os.getenv("AURORA_DPI", "110"))
@@ -64,6 +65,8 @@ class Desktop:
         except Exception as exc:
             print(f"X11 の画面サイズを直接取得できません。{exc}")
         self.browsers = Browsers(self)
+        self.traffic = TrafficMeter()
+        self.rates = ("…", "…")
         self.picker = None
         self.ready = False
         self.date = None
@@ -80,6 +83,7 @@ class Desktop:
         self.root.bind_all("<Control-Alt-t>", lambda e: self.launch(BY_ICON["terminal"]))
         self.root.bind_all("<Control-Alt-space>", lambda e: self.search())
         self.root.after(1, self.tick)
+        self.root.after(500, self.update_traffic)
         if self.screen:
             self.root.after(700, self.running_apps)
         self.root.mainloop()
@@ -108,7 +112,10 @@ class Desktop:
         elif self.date != now.date():
             self.layout()
         prefix = f"{now.month}月{now.day}日({'月火水木金土日'[now.weekday()]}) " if self.full_date else ""
-        self.bar.itemconfigure("clock", text=prefix + now.strftime("%H:%M"))
+        clock = prefix + now.strftime("%H:%M")
+        if clock != self.clock_text:
+            self.clock_text = clock
+            self.bar.itemconfigure("clock", text=clock)
         self.root.after(350, self.tick)
 
     def dimensions_now(self):
@@ -118,6 +125,19 @@ class Desktop:
             except Exception as exc:
                 print(f"X11 の画面サイズを読み取れません。{exc}")
         return self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+
+    def update_traffic(self):
+        rates = self.traffic.poll()
+        if rates != self.rates:
+            self.rates = rates
+            if self.ready:
+                self.draw_traffic()
+        self.root.after(1000, self.update_traffic)
+
+    def draw_traffic(self):
+        for tag, arrow, value in zip(("rx", "tx"), ("↓", "↑"), self.rates):
+            unit = "" if self.stack_rates or not value[:1].isdigit() else "bps"
+            self.bar.itemconfigure(tag, text=f"{arrow}{value:>5}{unit}")
 
     def open_android(self, action):
         # The Termux listener accepts only fixed single-byte requests.
@@ -196,7 +216,7 @@ class Desktop:
         # resolutions where Tk's default pixel sizes are hard to tap.
         scale = min(self.view.scale, self.w / 300)
         mid = self.view.bar // 2
-        self.full_date = self.w >= 505 * scale
+        self.full_date = self.w >= 620 * scale
         # Reserve enough space for the widest clock before placing buttons.
         # Xft can substitute a different font depending on the device.
         clock_font = (FONT, -round(14 * scale))
@@ -206,18 +226,40 @@ class Desktop:
         padding = round((214 if self.full_date else 124) * scale)
         self.find_x = self.w - max(padding, clock_width + round(78 * scale))
         self.control_x = self.find_x + self.spacing
-        self.home_end = round(122 * scale)
-        self.bar.create_text(round(48 * scale), mid, anchor="w", text="Aurora", fill="white",
-                             font=(FONT, -round(15 * scale), "bold"))
+        # Reserve fixed slots so a burst of traffic never shifts tap targets.
+        # Place the two counters vertically on the cover screen.
+        self.stack_rates = self.w < 740 * scale
+        right = self.find_x - self.spacing // 2
+        rate_width = round((60 if self.stack_rates else 166) * scale)
+        self.rate_bounds = (right - rate_width, right)
+        rate_scale = min(scale, self.view.bar / 32) if self.stack_rates else scale
+        face = ("DejaVu Sans Mono", -round((11 if self.stack_rates else 13) * rate_scale), "bold")
+        for index, (tag, color) in enumerate((("rx", "#a2f9e6"), ("tx", "#c3dfff"))):
+            x = right - rate_width // 2
+            y = mid
+            if self.stack_rates:
+                y += (-1 if index == 0 else 1) * round(7 * rate_scale)
+            else:
+                x += (-1 if index == 0 else 1) * (rate_width // 4)
+            self.bar.create_text(x, y, tags=tag, fill=color, font=face)
+        self.draw_traffic()
+        self.home_end = round((108 if self.stack_rates else 122) * scale)
+        if self.home_end > self.rate_bounds[0]:
+            self.home_end = round(44 * scale)
+        else:
+            self.bar.create_text(round(48 * scale), mid, anchor="w", text="Aurora", fill="white",
+                                 font=(FONT, -round(15 * scale), "bold"))
+        self.clock_text = datetime.now().strftime("%H:%M")
         self.bar.create_text(self.w - round(12 * scale), mid, anchor="e",
-                             text=datetime.now().strftime("%H:%M"), tags="clock",
+                             text=self.clock_text, tags="clock",
                              fill="white", font=clock_font)
         self.shortcuts = []
         x = self.home_end
         browser_label = "Chrome" if self.android_available else "ブラウザ"
         for label, key in [("ファイル", "files"), (browser_label, "browser"), ("ターミナル", "terminal")]:
-            width = round(((60 if label == "Chrome" else len(label) * 15) + 24) * scale)
-            if x + width >= self.find_x - self.spacing // 2:
+            pad = 18 if self.stack_rates else 24
+            width = round(((60 if label == "Chrome" else len(label) * 15) + pad) * scale)
+            if x + width >= self.rate_bounds[0]:
                 break
             self.bar.create_text(x + width//2, mid, text=label, fill="white",
                                  font=(FONT, -round(14 * scale)))
@@ -352,6 +394,8 @@ class Desktop:
         previous = self.menu
         if previous:
             self.menu.close()
+        if self.rate_bounds[0] <= event.x < self.rate_bounds[1]:
+            return self.notice(self.traffic.detail(), 6500)
         for left, right, app in self.shortcuts:
             if left <= event.x < right:
                 return self.launch_shortcut(app)

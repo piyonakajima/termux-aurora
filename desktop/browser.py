@@ -1,8 +1,10 @@
 """Nonblocking browser launch and window reuse for the GTK and Tk desktops."""
 import os
+from pathlib import Path
 import re
 import stat
 import subprocess
+import tempfile
 import threading
 from time import monotonic
 
@@ -29,14 +31,64 @@ def _original_prefs(dpi):
             f'user_pref("layout.css.devPixelsPerPx", "{max(1.25, dpi / 96):.2f}");\n').encode()
 
 
-def compatibility_profile(dpi, *, youtube=False, recovery=False, directory=None):
-    """Use an independent profile, leaving the regular Firefox profile untouched."""
+def _recovery_js(speed):
+    # Restore ESR's normal JIT compilers without re-enabling the shared
+    # memory path. Set both values explicitly: Firefox persists user.js
+    # overrides in prefs.js, so merely removing the old lines won't undo them.
+    enabled = "true" if speed else "false"
+    return (f'user_pref("javascript.options.baselinejit", {enabled});\n'
+            f'user_pref("javascript.options.ion", {enabled});\n'
+            f'user_pref("javascript.options.native_regexp", {enabled});\n'
+            'user_pref("javascript.options.jithints", false);\n'
+            'user_pref("javascript.options.self_hosted.use_shared_memory", false);\n').encode()
+
+
+def _install_prefs(prefs, seed, suffix, previous):
+    try:
+        with prefs.open("xb") as out:
+            out.write(seed + suffix)
+        return
+    except FileExistsError:
+        pass
+
+    # Only replace byte-for-byte Aurora defaults. Keep the original scale,
+    # history, cookies and every other profile file when switching modes.
+    info = prefs.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or not info.st_mode & 0o222 or not os.access(prefs, os.W_OK)
+            or info.st_size - len(seed) not in {len(s) for s in previous}):
+        return
+    with os.fdopen(os.open(prefs, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as src:
+        if not os.path.samestat(info, os.fstat(src.fileno())):
+            return
+        old = src.read(info.st_size + 1)
+    base, rest = old[:len(seed)], old[len(seed):]
+    if (rest == suffix or rest not in previous
+            or not any(base == _original_prefs(n) for n in range(90, 193))):
+        return
+    fd, tmp = tempfile.mkstemp(prefix=".user.js.", dir=prefs.parent)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(base + suffix)
+            os.fchmod(out.fileno(), info.st_mode & 0o777)
+        current = prefs.lstat()
+        if (os.path.samestat(info, current) and current.st_nlink == 1
+                and current.st_ctime_ns == info.st_ctime_ns):
+            os.replace(tmp, prefs)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def compatibility_profile(dpi, *, youtube=False, recovery=False, directory=None, speed=False):
+    """Use an independent profile. The diagnostic probe uses the conservative preset."""
     name = "firefox-youtube" if youtube else "firefox-compat"
     if recovery:
         # Both windows use the tested settings but must not lock the same profile.
         name = "firefox-youtube-compat" if youtube else "firefox-desktop-compat"
     profile = directory if directory is not None else CONFIG / name
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if profile.is_symlink():
+        return profile
     prefs = profile / "user.js"
     # Keep site isolation and the content sandbox. Avoid preallocating idle
     # web processes and relying on GPU buffer sharing in the container.
@@ -55,34 +107,20 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False, directory=None)
         extra += (b'user_pref("browser.startup.homepage_override.mstone", "ignore");\n'
                   b'user_pref("startup.homepage_welcome_url", "");\n'
                   b'user_pref("startup.homepage_welcome_url.additional", "");\n')
+    previous = [b""]
     if recovery:
-        # Mirror ESR 153's LoadStartupJSPrefs troubleshooting choices. Keep
-        # JavaScript and its baseline interpreter, sandbox and site isolation.
-        for option in ("baselinejit", "ion", "native_regexp", "jithints",
-                       "self_hosted.use_shared_memory"):
-            extra += f'user_pref("javascript.options.{option}", false);\n'.encode()
-    # Keep the alternative font-list path in sync with the rendering probe.
-    font_pref = b'user_pref("gfx.e10s.font-list.shared", false);\n' if recovery else b""
-    try:
-        with prefs.open("xb") as out:
-            out.write(_original_prefs(dpi) + extra + font_pref)
-    except FileExistsError:
-        # Only upgrade an exact Aurora seed, retaining the original scale
-        # even if the user now launches at a different DPI.
-        info = prefs.lstat()
-        seed_length = len(_original_prefs(dpi))
-        if (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
-                (info.st_size == seed_length or (recovery and info.st_size == seed_length + len(extra)))
-                and os.access(prefs, os.W_OK)):
-            with prefs.open("a+b") as out:
-                out.seek(0)
-                old = out.read(info.st_size + 1)
-                for n in range(90, 193):
-                    seed = _original_prefs(n)
-                    if old == seed or (recovery and old == seed + extra):
-                        out.write((seed + extra + font_pref)[len(old):])
-                        break
+        # The first recovery seed predates the font-list workaround.
+        font_pref = b'user_pref("gfx.e10s.font-list.shared", false);\n'
+        classic = extra + _recovery_js(False)
+        fast = extra + _recovery_js(True) + font_pref
+        previous.extend((classic, classic + font_pref, fast))
+        extra = fast if speed else classic + font_pref
+    _install_prefs(prefs, _original_prefs(dpi), extra, previous)
     return profile
+
+
+def _speed_enabled():
+    return os.environ.get("AURORA_FIREFOX_SPEED", "1") == "1"
 
 
 def firefox_environment(env):
@@ -92,6 +130,11 @@ def firefox_environment(env):
         env.pop(key, None)
     env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
                GDK_BACKEND="x11", GIO_USE_VFS="local", MOZ_SHM_NO_SEALS="1")
+    # Avoid GTK GL context setup on this software-only display. Leave the
+    # user's normal Firefox profile and explicit GTK choices alone.
+    env.pop("AURORA_FIREFOX_SPEED", None)
+    if _speed_enabled():
+        env.setdefault("GDK_GL", "disable")
     return env
 
 
@@ -99,7 +142,7 @@ def login_firefox(url, directory, dpi, width, height):
     """Isolate sign-in from open desktop tabs, their history and profile locks."""
     env = firefox_environment(os.environ.copy())
     env["GDK_GL"] = "disable"
-    compatibility_profile(dpi, recovery=True, directory=directory)
+    compatibility_profile(dpi, recovery=True, directory=directory, speed=_speed_enabled())
     args = ["firefox-esr", "--no-remote", "--profile", str(directory),
             "--class", "aurora-login", "--width", str(max(300, width-40)),
             "--height", str(max(250, height-220)), "--private-window", url]
@@ -256,7 +299,8 @@ class Browsers:
             if kind == self.COMPAT or video or recovery:
                 env["GDK_GL"] = "disable"
                 try:
-                    profile = compatibility_profile(dpi, youtube=video, recovery=recovery)
+                    profile = compatibility_profile(dpi, youtube=video, recovery=recovery,
+                                                    speed=_speed_enabled())
                 except OSError as exc:
                     print(f"Firefox の互換プロファイルを作成できません。{exc}")
                     self.failed(kind)

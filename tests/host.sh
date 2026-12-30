@@ -9,6 +9,8 @@ repo="$tmp/Aurora with spaces"
 mkdir -p "$PREFIX/bin" "$PREFIX/tmp/.X11-unix" "$repo/desktop" "$repo/bin" "$HOME"
 cp "$src/install.sh" "$repo"
 cp "$src/bin/aurora" "$repo/bin"
+mkdir -p "$repo/compat"
+cp "$src/compat/traffic.dex.b64" "$repo/compat"
 # Exercise the live half of the guest doctor with fake X11 and sound responses.
 { printf 'set -euo pipefail\nresult=0\n'; sed -n '/^# Query the same socket/,$p' "$src/desktop/doctor.sh"; } >"$PREFIX/live-doctor"
 # Some CI sandboxes prohibit AF_UNIX. In that case model socket readiness
@@ -46,6 +48,15 @@ for option in "$@"; do
         [[ -z $cast && $option == AURORA_CAST=/tmp/.X11-unix/aurora.????????/open ]]
         cast=$PREFIX/tmp/${option#AURORA_CAST=/tmp/}
         [[ -p $cast && ! -L $cast && $(stat -c %a -- "$cast") == 600 ]]
+    elif [[ $option == AURORA_TRAFFIC=* ]]; then
+        meter=$PREFIX/tmp/${option#AURORA_TRAFFIC=/tmp/}
+        [[ $meter == "${cast%/*}/traffic" && -p $meter && ! -L $meter && $(stat -c %a -- "$meter") == 600 ]]
+        if [[ ${MOCK_TRAFFIC:-} == yes ]]; then
+            exec 6<>"$meter"
+            IFS= read -t 4 -r -u 6 sample
+            [[ $sample == '1000 30 40' ]]
+            echo 'traffic received' >>"$PREFIX/log"
+        fi
     elif [[ $option == PULSE_SERVER=unix:/tmp/.X11-unix/au.????????/native ]]; then
         audio=$PREFIX/tmp/${option#PULSE_SERVER=unix:/tmp/}
     elif [[ $option == PULSE_COOKIE=/tmp/.X11-unix/au.????????/cookie ]]; then
@@ -83,6 +94,10 @@ case "$1 ${2:-}" in
             --dev-only)
                 [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $8 == /mnt/provision.sh && $# == 9 ]]
                 if [[ -z ${MOCK_DEPLOY_FAIL:-} ]]; then echo aurora-dev-ready; fi
+                ;;
+            --desktop-only)
+                [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $8 == /mnt/provision.sh && $# == 9 ]]
+                if [[ -z ${MOCK_DEPLOY_FAIL:-} ]]; then echo aurora-desktop-ready; fi
                 ;;
             /mnt/provision.sh)
                 [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $# == 8 ]]
@@ -358,6 +373,10 @@ grep -q '^pkg install .* pulseaudio' "$PREFIX/log"
 packages=$(grep -c '^pkg ' "$PREFIX/log")
 MOCK_DEPLOY_FAIL=1 expect_failure bash install.sh --dev-only
 bash install.sh --dev-only
+MOCK_DEPLOY_FAIL=1 expect_failure bash install.sh --desktop-only
+bash install.sh --desktop-only
+[[ $(stat -c %a "$PREFIX/libexec/aurora-traffic.dex") == 400 ]]
+base64 -d <compat/traffic.dex.b64 | cmp - "$PREFIX/libexec/aurora-traffic.dex"
 [[ $(grep -c '^pkg ' "$PREFIX/log") == "$packages" ]]
 aurora root
 aurora shell
@@ -712,6 +731,31 @@ if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
     if grep -Eq 'private details|oauth/authorize|code_challenge' "$tmp/output"; then exit 1; fi
     MOCK_DEV=1 expect_failure aurora dev phone
     rm -f "$PREFIX/denied"
+)
+(
+    cat >"$PREFIX/bin/app_process" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[[ $CLASSPATH == "$PREFIX/libexec/aurora-traffic.dex" && $1 == /system/bin && $2 == AuroraTraffic ]]
+echo '1000 30 40'
+if [[ ${3:-} != --check ]]; then exec sleep 30; fi
+MOCK
+    chmod +x "$PREFIX/bin/app_process"
+    aurora doctor >"$tmp/traffic"
+    grep -Fq 'Termux の送受信量を取得' "$tmp/traffic"
+    if grep -Fq '1000 30 40' "$tmp/traffic"; then exit 1; fi
+    MOCK_TRAFFIC=yes AURORA_FIREFOX_SPEED=0 aurora --manual >/dev/null
+    logged 'traffic received'
+    grep -q 'AURORA_FIREFOX_SPEED=0' "$PREFIX/log"
+    [[ -z $(find "$PREFIX/tmp/.X11-unix" -name traffic) ]]
+    # An older shell without a reader must never block the launcher.
+    timeout 12s aurora --manual >/dev/null
+    [[ -z $(find "$PREFIX/tmp/.X11-unix" -name traffic) ]]
+    echo 'AAAA' >>compat/traffic.dex.b64
+    expect_failure bash install.sh --desktop-only
+    cp "$src/compat/traffic.dex.b64" compat
+    base64 -d <compat/traffic.dex.b64 | cmp - "$PREFIX/libexec/aurora-traffic.dex"
+    rm "$PREFIX/bin/app_process"
 )
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora

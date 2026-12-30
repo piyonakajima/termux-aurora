@@ -170,6 +170,10 @@ if [[ ${AURORA_SAFE:-0} != 1 ]]; then
     export AURORA_READY_DIR
     AURORA_READY_DIR=$(mktemp -d "$HOME/aurora-ready.XXXXXXXX")
 fi
+if [[ -z ${1:-} ]]; then
+    export AURORA_TRAFFIC="$HOME/test-traffic"
+    mkfifo -m 600 "$AURORA_TRAFFIC"
+fi
 Xvfb "$DISPLAY" -screen 0 "${geometry}x24" -nolisten tcp -noreset &
 xpid=$!
 trap 'kill "$xpid" 2>/dev/null || :' EXIT
@@ -367,7 +371,8 @@ if [[ ${1:-} == firefox ]]; then
     xprop -id "$main" WM_CLASS | grep -i firefox
     prefs=$HOME/.config/aurora/firefox-desktop-compat/user.js
     grep -Fq '"gfx.e10s.font-list.shared", false' "$prefs"
-    grep -Fq '"javascript.options.ion", false' "$prefs"
+    grep -Fq '"javascript.options.baselinejit", true' "$prefs"
+    grep -Fq '"javascript.options.ion", true' "$prefs"
     grep -F 'Firefox 診断  デスクトップ互換モード' .screens/"$geometry".log
     exit 0
 fi
@@ -649,6 +654,19 @@ print("Fold tile:", frame)
 assert frame == expected, (frame, expected)
 PYTEST
 }
+# Feed the live GTK bar 1.24 Mbps down and 125 kbps up. The next resize
+# dismisses the notice so it cannot cover later screenshots.
+if [[ -z ${1:-} ]]; then
+    timeout 3 bash -c 'printf "1000 0 0\n2000 155000 15625\n" >"$AURORA_TRAFFIC"'
+    rm "$AURORA_TRAFFIC"
+    sleep 1.3
+    xdotool mousemove 1130 17 click 1
+    notice=$(wait_window '^Aurora notice$')
+    sleep .2
+    eval "$(xdotool getwindowgeometry --shell "$notice")"
+    (( X >= 0 && X + WIDTH <= 1440 && Y >= 34 && Y + HEIGHT <= 858 ))
+    scrot -o .screens/traffic.png
+fi
 # A cover-width viewport hides Stage while preserving a search query.
 bar=$(wait_window '^Aurora bar$')
 desktop=$(wait_window '^Aurora desktop$')

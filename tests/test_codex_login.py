@@ -123,6 +123,8 @@ class LoginTests(unittest.TestCase):
             self.assertEqual(args[-2:], ["--private-window", URL])
             prefs = Path(directory, "user.js").read_text()
             self.assertIn("gfx.e10s.font-list.shared", prefs)
+            self.assertIn('user_pref("javascript.options.ion", true);', prefs)
+            self.assertIn('user_pref("javascript.options.self_hosted.use_shared_memory", false);', prefs)
             self.assertIn('user_pref("browser.startup.homepage_override.mstone", "ignore");', prefs)
             self.assertIn('user_pref("startup.homepage_welcome_url", "");', prefs)
             self.assertIn('user_pref("startup.homepage_welcome_url.additional", "");', prefs)
@@ -132,6 +134,15 @@ class LoginTests(unittest.TestCase):
             self.assertNotIn("MOZ_DISABLE_CONTENT_SANDBOX", opts["env"])
             self.assertEqual(opts["stderr"], subprocess.DEVNULL)
             self.assertEqual(opts["stdout"], subprocess.DEVNULL)
+
+    def test_login_speed_can_be_disabled_without_restoring_welcome_tabs(self):
+        with tempfile.TemporaryDirectory() as directory, patch("subprocess.Popen") as spawn, \
+                patch.dict(os.environ, {"AURORA_FIREFOX_SPEED": "0"}, clear=True):
+            browser.login_firefox(URL, Path(directory), 144, 1190, 1540)
+            prefs = Path(directory, "user.js").read_text()
+            self.assertIn('user_pref("javascript.options.ion", false);', prefs)
+            self.assertIn('user_pref("browser.startup.homepage_override.mstone", "ignore");', prefs)
+            self.assertNotIn("AURORA_FIREFOX_SPEED", spawn.call_args.kwargs["env"])
 
     def test_login_startup_preferences_stay_out_of_persistent_profiles(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(browser, "CONFIG", Path(directory)):

@@ -17,6 +17,7 @@ class TestRecovery(unittest.TestCase):
         self.enterContext(patch("recovery.tk.Tk"))
         self.enterContext(patch("recovery.tk.Toplevel", side_effect=lambda *a, **kw: Mock()))
         self.enterContext(patch("recovery.tk.Canvas", side_effect=lambda *a, **kw: Mock()))
+        self.meter = self.enterContext(patch("recovery.TrafficMeter")).return_value
         self.enterContext(patch("popover.glass", return_value=Mock()))
         self.enterContext(patch("recovery.DPI", 110))
         self.enterContext(patch("builtins.print"))
@@ -35,6 +36,10 @@ class TestRecovery(unittest.TestCase):
                 d.dimensions = (w, h)
                 d.layout()
                 self.assertLess(d.home_end, d.find_x - d.spacing // 2)
+                start, end = d.rate_bounds
+                self.assertGreaterEqual(start, d.home_end)
+                self.assertLessEqual(end, d.find_x - d.spacing // 2)
+                self.assertTrue(all(right <= start for _, right, _ in d.shortcuts))
                 for _, x, y, width, height in d.regions:
                     self.assertGreaterEqual(min(x, y), 0)
                     self.assertLessEqual(x + width, w)
@@ -43,6 +48,28 @@ class TestRecovery(unittest.TestCase):
                     menu = Menu(d, Mock(), controls)
                     self.assertLess(menu.items[-1][0] + menu.row, h - d.view.bar)
                     menu.close()
+
+    def test_live_rates_keep_tap_region_and_do_not_repaint_unchanged_values(self):
+        d = self.desktop
+        d.dimensions = (1080, 2400)
+        d.layout()
+        bounds = d.rate_bounds
+        self.meter.poll.return_value = ("1.24M", "125k")
+        d.bar.itemconfigure.reset_mock()
+        d.update_traffic()
+        d.update_traffic()
+        self.assertEqual(d.bar.itemconfigure.call_args_list,
+                         [call("rx", text="↓1.24M"), call("tx", text="↑ 125k")])
+        d.root.after.assert_called_with(1000, d.update_traffic)
+        self.assertEqual(bounds, d.rate_bounds)
+        self.meter.detail.return_value = "受信 1.24 Mbps　送信 125 kbps"
+        with patch.object(d, "notice") as notice:
+            d.bar_click(Mock(x=sum(bounds) // 2))
+            notice.assert_called_once_with(self.meter.detail.return_value, 6500)
+        d.dimensions = (1280, 800)
+        d.layout()
+        d.bar.itemconfigure.assert_any_call("rx", text="↓1.24Mbps")
+        d.bar.itemconfigure.assert_any_call("tx", text="↑ 125kbps")
 
     def test_native_clock_reserves_room_for_fallback_fonts(self):
         d = self.desktop

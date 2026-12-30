@@ -136,6 +136,14 @@ If a tab crashes, open **軽量ブラウザ（Links2）** from the mountain menu
 
 For sites that need JavaScript, select **Firefox（互換）** from the same menu or right-click the compass on the regular desktop. The separate compatibility profile skips EGL, DMA-BUF and idle web process prelaunch, and uses software video decoding. Aurora updates the original compatibility defaults only if you have left them unchanged. Your regular profile and its tabs stay intact.
 
+### Firefox performance and network activity
+
+Firefox skips GTK OpenGL initialization on Aurora's software display. JavaScript JIT compilation is back on by default in Firefox with the saved private PRoot and in YouTube compatibility mode. Aurora leaves edited `user.js` files alone. If tabs crash after the [update](#back-up-and-update), log out and run `AURORA_FIREFOX_SPEED=0 aurora` in Termux. This restores the previous settings for that session, including disabling JIT in the affected profiles. Your saved PRoot selection stays in place.
+
+The top bar shows current receive (↓) and send (↑) rates in bits per second. Tap the numbers to see the highest receive rate observed in the past 60 seconds. For example, `↓2.50M` means 2.5 Mbps. The meter reads Android's counters for the entire Termux UID about once a second, including downloads in other Termux sessions. It requires no extra APK, records no packets or URLs and downloads no test data.
+
+`…` means sampling has started. If you see `N/A`, the counters are unavailable. Check the `通信速度メーター` line in `aurora doctor` from another Termux session. Firefox still works if Android restricts these counters.
+
 ### Watch YouTube inside Aurora
 
 Tap the red play button next to the compass. It opens the official YouTube site in a separate Firefox ESR window on the same X11 desktop. Tap again to return to that window. Its profile in `~/.config/aurora/firefox-youtube` has its own sign-in and history.
@@ -148,7 +156,7 @@ To check Firefox's own resolver, open `about:networking#dnslookuptool`, enter `w
 
 If both checks return `FONT` on ARM64 with Termux PRoot 5.1.107.80, log out of Aurora, then run `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh`. To leave the browser closed on startup use `bash firefox.sh --desktop`. For the checks alone use `bash firefox.sh --check`. The first run may need the Termux packages `clang`, `make` and `gawk`. The launcher builds a private PRoot 5.1.107.96 from pinned Termux sources. A patch delivers tagged signals to Firefox’s own handler. The system package stays at 5.1.107.80. On Google Play builds it uses the APK loader and may retrieve the matching official metadata after verification. Both the probe and the desktop use the private PRoot with System V IPC emulation off. Option 11 checks standard rendering. Option 12 checks only the YouTube compatibility settings.
 
-If pages load with option 12, log out of Aurora, close any Debian shells and run `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora` once. This checks rendering and updates the launcher and browser module. Next time, run `aurora`. The normal desktop waits for a tap. The compass opens the start page in a separate profile, while the red button reuses the YouTube recovery profile. Both use the tested settings. The entire desktop uses the private PRoot without System V IPC emulation, which can affect performance or other apps. Use `aurora --stock` for a single standard session. Shell, development and diagnostic commands keep the stock runtime.
+If pages load with option 12, log out of Aurora, close any Debian shells and run `cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora` once. This checks rendering and updates the launcher and browser module. Next time, run `aurora`. The normal desktop waits for a tap. The compass opens the start page in a separate profile, while the red button reuses the YouTube recovery profile. The entire desktop uses the private PRoot without System V IPC emulation, which can affect performance or other apps. This also applies to `aurora dev`. Use `aurora --stock` for a single standard session. Shell and diagnostic commands keep the stock runtime.
 
 If an older build printed `EXIT` twice, stopped at `child-signal=31` or reported `errno=38` on retry, update the checkout and rerun `bash firefox.sh`. The private PRoot rebuilds once. No reinstall is needed. The Play build starts with full PRoot tracing. Other builds try it once after a failed accelerated probe with `SIGSYS`, including a timeout with a child SIGSYS. Full tracing can slow down the desktop. Firefox and Android security settings are unchanged. Once Termux shows `[4/4]`, open Termux:X11 to see the official YouTube site in Debian Firefox.
 
@@ -160,7 +168,7 @@ A separate [ARM64 X11 check](https://github.com/piyonakajima/termux-aurora/actio
 
 Diagnostics report the operation and error number without printing paths or raw Firefox logs. Launch `aurora` normally to use the original PRoot. Do not downgrade other versions.
 
-If YouTube responds with HTTP 200 but its tab crashes, log out and try `aurora youtube --compat`. This uses a separate Firefox profile in `~/.config/aurora/firefox-youtube-compat`, turns off font list sharing and reduces JavaScript optimizations and shared memory use without changing the sandbox or site isolation settings. Pages may load more slowly. Test a short video while signed out. If a tab still crashes, share only the lines starting with `Firefox 診断` in Termux. Run `aurora youtube` after logout to return to your original profile.
+If YouTube responds with HTTP 200 but its tab crashes, log out and try `aurora youtube --compat`. This uses a separate Firefox profile in `~/.config/aurora/firefox-youtube-compat`, turns off font list sharing and reduces shared memory use without changing the sandbox or site isolation settings. Test a short video while signed out. To retry with JIT disabled, log out and run `AURORA_FIREFOX_SPEED=0 aurora youtube --compat`. If a tab still crashes, share only the lines starting with `Firefox 診断` in Termux. Run `aurora youtube` after logout to return to your original profile.
 
 For the specific error `expected absolute path: "--shm-helper"`, try `aurora youtube --compat --no-sysvipc` after logout. This skips PRoot's System V IPC emulation for the entire session. Some apps need it. Log out and omit the extra flag to restore it.
 
@@ -201,13 +209,21 @@ Log out and close any Debian shells first. Keep the backup private. It can conta
 proot-distro backup aurora --output "$HOME/aurora-$(date +%Y%m%d-%H%M%S).tar.gz"
 ```
 
-To update the desktop from Termux, pull the latest changes and rerun the installer. Existing Xfce profile settings are preserved.
+To update Firefox settings and add the network meter, run this in Termux after logging out and closing any Debian shells. It keeps your saved PRoot selection, browser data and installed packages in place.
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora
+```
+
+If the installer asks you to run `bash install.sh` first, or you need a full update including package dependencies, use this command instead. Existing Xfce profile settings are preserved.
 
 ```bash
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
 ## Contribute
+
+The meter runs [AuroraTraffic.java](../compat/AuroraTraffic.java) via Android's `app_process`. To verify the bundled DEX, set `ANDROID_HOME` on Linux with JDK 21, Android SDK 35 and Build Tools 35.0.0, then run `bash compat/build-traffic.sh | cmp - compat/traffic.dex.b64` at the repository root.
 
 Testing on a phone or tablet? [Open an issue](https://github.com/piyonakajima/termux-aurora/issues/new) with your device model, Android version, X11 resolution and steps to reproduce the problem. Remove personal details from logs and screenshots before sharing.
 
