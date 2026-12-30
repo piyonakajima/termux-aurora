@@ -29,13 +29,13 @@ def _original_prefs(dpi):
             f'user_pref("layout.css.devPixelsPerPx", "{max(1.25, dpi / 96):.2f}");\n').encode()
 
 
-def compatibility_profile(dpi, *, youtube=False, recovery=False):
+def compatibility_profile(dpi, *, youtube=False, recovery=False, directory=None):
     """Use an independent profile, leaving the regular Firefox profile untouched."""
     name = "firefox-youtube" if youtube else "firefox-compat"
     if recovery:
         # Both windows use the tested settings but must not lock the same profile.
         name = "firefox-youtube-compat" if youtube else "firefox-desktop-compat"
-    profile = CONFIG / name
+    profile = directory if directory is not None else CONFIG / name
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     prefs = profile / "user.js"
     # Keep site isolation and the content sandbox. Avoid preallocating idle
@@ -77,6 +77,30 @@ def compatibility_profile(dpi, *, youtube=False, recovery=False):
                         out.write((seed + extra + font_pref)[len(old):])
                         break
     return profile
+
+
+def firefox_environment(env):
+    # Even "0" forces EGL on. Retain Firefox's own sandbox and site isolation.
+    for key in ("MOZ_FAKE_NO_SANDBOX", "MOZ_DISABLE_CONTENT_SANDBOX", "MOZ_X11_EGL",
+                "AURORA_ANDROID", "AURORA_CAST", "AURORA_READY_DIR"):
+        env.pop(key, None)
+    env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
+               GDK_BACKEND="x11", GIO_USE_VFS="local", MOZ_SHM_NO_SEALS="1")
+    return env
+
+
+def login_firefox(url, directory, dpi, width, height):
+    """Isolate sign-in from open desktop tabs, their history and profile locks."""
+    env = firefox_environment(os.environ.copy())
+    env["GDK_GL"] = "disable"
+    compatibility_profile(dpi, recovery=True, directory=directory)
+    args = ["firefox-esr", "--no-remote", "--profile", str(directory),
+            "--class", "aurora-login", "--width", str(max(300, width-40)),
+            "--height", str(max(250, height-220)), "--private-window", url]
+    if not env.get("DBUS_SESSION_BUS_ADDRESS"):
+        args = ["dbus-run-session", "--", *args]
+    return subprocess.Popen(args, env=env, process_group=0, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def report_firefox_errors(stream):
@@ -220,12 +244,7 @@ class Browsers:
                     "-html-user-font-size", str(round(18 * scale)), LINKS_START]
             d.notice("軽量ブラウザを開きます")
         else:
-            # Firefox treats any nonempty MOZ_X11_EGL (including "0") as
-            # force-enable, overriding even the compatibility profile.
-            for key in ("MOZ_FAKE_NO_SANDBOX", "MOZ_DISABLE_CONTENT_SANDBOX", "MOZ_X11_EGL"):
-                env.pop(key, None)
-            env.update(MOZ_ENABLE_WAYLAND="0", LIBGL_ALWAYS_SOFTWARE="1",
-                       GDK_BACKEND="x11", GIO_USE_VFS="local", MOZ_SHM_NO_SEALS="1")
+            firefox_environment(env)
             args = ["firefox-esr", "--width", str(width), "--height", str(height),
                     "--new-window", YOUTUBE_HOME if video else START]
             if kind == self.COMPAT or video or recovery:

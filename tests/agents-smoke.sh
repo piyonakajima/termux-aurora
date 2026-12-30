@@ -37,10 +37,57 @@ bash /src/tests/termux-firefox.sh
 bash /src/desktop/dev-deps.sh
 run_guest 220s /usr/local/bin/aurora-dev install
 run_guest 75s /usr/local/bin/aurora-dev doctor
-# The test user has never logged in. No sign-in flow is started.
+# The test user has never logged in.
 status=0
 run_guest 20s /usr/local/bin/aurora-dev status || status=$?
 [[ $status == 1 ]]
+# Exercise the installed app server's local browser handoff. Never visit the
+# generated URL, print the response, or give the server a real account.
+run_guest 45s /usr/bin/python3 -I - <<'PY'
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+sys.path.insert(0, "/src/desktop")
+from codex_login import Login
+
+with tempfile.TemporaryDirectory(prefix=".login-", dir=Path.home()) as home:
+    Path(home, ".codex").mkdir(mode=0o700)
+    browser = Path(home, "browser")
+    browser.write_text('#!/bin/sh\ntouch "$HOME/unexpected-browser"\n')
+    browser.chmod(0o700)
+    env = dict(os.environ, HOME=home, CODEX_HOME=f"{home}/.codex", BROWSER=str(browser),
+               PATH=f"{Path.home()}/.local/bin:{os.environ['PATH']}")
+    phase = "start"
+    try:
+        login = Login(env)
+        try:
+            deadline = time.monotonic() + 30
+            while not login.url:
+                if login.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError()
+                time.sleep(.1)
+            address = urlsplit(login.url)
+            if (address.scheme, address.netloc, address.path) != ("https", "auth.openai.com", "/oauth/authorize"):
+                raise RuntimeError()
+            phase = "cancel"
+            login.cancel()
+            deadline = time.monotonic() + 8
+            while (result := login.poll()) is None and time.monotonic() < deadline:
+                time.sleep(.1)
+            if result is not False:
+                raise RuntimeError()
+        finally:
+            login.close()
+    except Exception:
+        raise SystemExit(f"Codex browser handoff failed at {phase}") from None
+    if Path(home, "unexpected-browser").exists():
+        raise SystemExit("Codex attempted to open the system browser")
+print("Codex browser handoff and cancellation passed without signing in.")
+PY
 # Validate the installed clients' actual flags without starting a model request.
 run_guest 30s /bin/bash -ec '
     export PATH=$HOME/.local/bin:$PATH

@@ -84,7 +84,9 @@ A fresh Aurora installation includes Git, OpenSSH client, ripgrep, Bash and tmux
 
 On subsequent launches, run `aurora dev` and open Termux:X11 after `[4/4]`. On a running desktop, choose **AI 開発** from the mountain menu.
 
-Enable [device code sign-in](https://developers.openai.com/codex/auth/) in ChatGPT security settings. Tap **ログイン** and wait for the code. Tap **スマホで認証ページを開く** to open the official OpenAI page in Android’s default browser. Enter the code there yourself, then return to Termux:X11. Keep the code private. From Termux, `aurora dev login` starts sign-in and `aurora dev status` checks it. Claude Code has its own sign-in.
+Tap **ログイン** to sign in to ChatGPT in Aurora’s Firefox. The dedicated private window closes when Codex confirms sign-in. If you chose a coding task first, Aurora opens it automatically. The desktop uses your saved Firefox compatibility settings. No device code is required for this flow.
+
+If Firefox cannot open, choose **デバイスコードでログイン**. For this fallback, enable [device code sign-in](https://developers.openai.com/codex/auth/) in ChatGPT’s web security settings, then tap **スマホで認証ページを開く** and enter the code on the official OpenAI page. Keep the code private. From Termux, `aurora dev login` starts device sign-in and `aurora dev status` checks it. Claude Code has its own sign-in.
 
 Pick a project, then tap **Codex × 2** (`aurora dev pair`) for Codex, a read-only Codex review tab and Bash, or **Codex ＋ Claude** (`aurora dev mix`) for Codex, Claude and Bash. Tap the names at the bottom to switch tabs. Each agent waits for your instructions and works in the same directory. For simultaneous edits, launch the individual tools in separate working copies. For a single coordinated task, open Codex and explicitly ask [subagents](https://developers.openai.com/codex/subagents/) to divide the work and report back.
 

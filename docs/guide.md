@@ -369,18 +369,24 @@ git clone https://github.com/piyonakajima/termux-aurora.git
 
 ### ログインと並行作業
 
-Codex に「Finish signing in via your browser」と出たまま進まない場合は、`Esc` を押して「Sign in with Device Code」を選べます。新しい Aurora Dev では「ログイン」から [デバイスコード認証](https://developers.openai.com/codex/auth/) を始められます。
+Aurora Dev の「ログイン」か、使いたい Codex のボタンを押してください。未ログインなら Aurora 内の Firefox で OpenAI の認証ページが開きます。ChatGPT にログインして接続を許可すると、認証用の窓が閉じます。Aurora は Codex のログイン状態を再確認してから、先に選んだ作業を開始します。通常のログインにデバイスコードの設定は不要です。
 
-1. ChatGPT の「設定」→「セキュリティ」でデバイスコードによるログインを有効にします。組織のワークスペースでは管理者の許可が必要な場合があります。
-2. 「ログイン」を押して、開いた端末にコードが表示されるのを待ちます。
-3. 「スマホで認証ページを開く」を押します。Android の既定のブラウザで OpenAI の認証ページが開きます。自分で始めたログインのコードを入力し、Termux:X11 に戻ります。
+認証には [Codex のブラウザログイン](https://developers.openai.com/codex/app-server/) と Firefox の一時プロファイルを使います。既存のタブや保存済みの Cookie は読み込みません。認証結果は同じ Debian 内の Codex が受け取ります。ログイン URL を Android に転送したり、クリップボードにコピーしたりする必要はありません。ログイン専用の窓は認証後に閉じるので、ほかの作業には使わないでください。
 
-ボタンが開くのは OpenAI の固定 URL です。コードの自動転送はありません。ログイン URL やコードはスクリーンショットや Issue に載せないでください。Claude Code は初回に [Claude の案内](https://code.claude.com/docs/en/authentication) に従って別にログインします。
+`aurora dev` でも [通常起動で保存した Firefox の互換設定](#通常起動で専用版を使う) を使います。`bash firefox.sh` でのみ Firefox が動く端末では、いったん終了してリポジトリ内で `bash firefox.sh --enable` を実行してください。
+
+Firefox が開かなければ「やり直す」を押すか、次の手順で [デバイスコード認証](https://developers.openai.com/codex/auth/) に切り替えます。
+
+1. ブラウザ版 ChatGPT の「設定」→「セキュリティ」でデバイスコードによるログインを有効にします。組織のワークスペースでは管理者の許可が必要な場合があります。
+2. Aurora のログイン画面で「デバイスコードでログイン」を押し、端末にコードが出るのを待ちます。
+3. 「スマホで認証ページを開く」を押します。Android の既定のブラウザで OpenAI の固定ページが開きます。自分で始めたログインのコードを入力し、Termux:X11 に戻ります。
+
+ログイン URL やコードはスクリーンショットや Issue に載せないでください。Claude Code は初回に [Claude の案内](https://code.claude.com/docs/en/authentication) に従って別にログインします。
 
 | 操作 | Termux から起動 | 内容 |
 | --- | --- | --- |
 | Codex の状態確認 | `aurora dev status` | アカウント情報を表示せず、ログイン状態を確認 |
-| ログイン | `aurora dev login` | デバイスコードで認証。ログイン済みなら再認証せずに終了 |
+| 端末だけでログイン | `aurora dev login` | デバイスコードで認証。ログイン済みなら再認証せずに終了 |
 | Codex × 2 | `aurora dev pair` | Codex、Review、Bash の 3 タブ。Review は Codex の読み取り専用モード |
 | Codex ＋ Claude | `aurora dev mix` | Codex、Claude、Bash の 3 タブ |
 

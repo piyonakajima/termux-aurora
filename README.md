@@ -197,7 +197,7 @@ cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora
 
 起動ログに `[4/4]` が出たら Termux:X11 を開きます。次回からは `aurora dev` だけで起動します。デスクトップを開いているときは左上の山から「AI 開発」を選びます。
 
-初回は ChatGPT の「設定」→「セキュリティ」でデバイスコードによるログインを有効にします。Aurora Dev の「ログイン」を押し、コードが出たら「スマホで認証ページを開く」を押してください。OpenAI のページにそのコードを入力します。[ログインの手順](docs/guide.md#ログインと並行作業)
+初回は Aurora Dev の「ログイン」を押します。Aurora 内の Firefox が自動で開くので、ChatGPT にログインして Codex への接続を許可してください。認証が済むと Aurora Dev に戻ります。「Codex × 2」などから始めた場合はそのまま作業用の端末が開きます。Firefox が使えないときは [デバイスコードに切り替える](docs/guide.md#ログインと並行作業) こともできます。
 
 作業フォルダを選んで、次のどちらかを押します。
 

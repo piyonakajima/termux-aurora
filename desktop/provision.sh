@@ -4,7 +4,7 @@ set -euo pipefail
 [[ $(id -u) == 0 && -f /mnt/shell.py && -f /etc/aurora-termux-v1 ]] ||
     { echo 'Termux で bash install.sh を実行してください。' >&2; exit 1; }
 grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || { echo 'Debian 13 が必要です。'; exit 1; }
-# Update existing installations without apt/npm or changing Firefox.
+# Update the launcher modules without apt/npm or changing Firefox profiles.
 if [[ ${1:-} == --dev-only ]]; then
     cd /opt/aurora
     [[ ! -L /opt/aurora && -f start.sh && -f agents.py && -f dev.sh &&
@@ -13,7 +13,7 @@ if [[ ${1:-} == --dev-only ]]; then
     command -v tmux >/dev/null && command -v xterm >/dev/null || exit 1
     stage=$(mktemp -d .dev.XXXXXXXX)
     trap 'rm -rf -- "$stage"' EXIT
-    install -m 644 -t "$stage" /mnt/{team,agents}.py
+    install -m 644 -t "$stage" /mnt/{team,browser,codex_login,agents}.py
     install -m 755 /mnt/dev.sh "$stage/dev.sh"
     bash -n "$stage/dev.sh"
     python3 -B - "$stage" <<'PYDEV'
@@ -24,7 +24,7 @@ for src in Path(sys.argv[1]).glob("*.py"):
     compile(src.read_bytes(), src.name, "exec")
 PYDEV
     # Publish dependencies first. Each rename stays on this filesystem.
-    for file in team.py dev.sh agents.py; do mv -fT -- "$stage/$file" "$file"; done
+    for file in team.py browser.py codex_login.py dev.sh agents.py; do mv -fT -- "$stage/$file" "$file"; done
     echo aurora-dev-ready
     exit 0
 fi

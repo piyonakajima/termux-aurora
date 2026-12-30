@@ -7,6 +7,7 @@ import stat
 from time import monotonic
 import subprocess
 import sys
+import tempfile
 import tkinter as tk
 from tkinter import filedialog, font
 
@@ -93,6 +94,119 @@ def device_page():
             os.close(fd)
     except (ValueError, OSError):
         return False
+
+
+class BrowserLogin:
+    """Keep the selected action pending until Codex confirms sign-in."""
+    def __init__(self, owner):
+        self.owner = owner
+        self.session = self.browser = self.profile = self.timer = None
+        win = self.window = tk.Toplevel(owner.root)
+        win.title("Codex Login")
+        win.transient(owner.root)
+        win.protocol("WM_DELETE_WINDOW", self.cancel)
+        win.bind("<Escape>", self.cancel)
+        win.bind("<F2>", self.use_device)
+        win.bind("<Destroy>", self.destroyed)
+        win.configure(bg="#f1f4fa")
+        self.width, self.height = win.winfo_screenwidth(), win.winfo_screenheight()
+        scale = min(owner.scale, self.width/360, self.height/320)
+        def px(n):
+            return round(n * scale)
+
+        w, h = min(self.width - 20, px(450)), px(226)
+        win.geometry(f"{w}x{h}")
+        tk.Label(win, text="Firefox で Codex にログイン", bg="#f1f4fa", fg="#182440",
+                 font=(FONT, -px(16), "bold")).place(relx=.5, rely=.14, anchor="center")
+        self.info = tk.Label(win, bg="#f1f4fa", fg="#344967", justify="center",
+                             wraplength=w-px(28), font=(FONT, -px(12)))
+        self.info.place(relx=.5, rely=.36, anchor="center")
+        def button(text, command, color, x, y, width):
+            b = tk.Button(win, text=text, command=command, bd=0, relief="flat",
+                          font=(FONT, -px(13), "bold"), bg=color, fg="#17468a",
+                          activebackground="#c3d6f9", activeforeground="#133561")
+            b.place(relx=x, rely=y, anchor="center", relwidth=width, relheight=.19)
+            return b
+        button("デバイスコードでログイン", self.use_device, "#dce9ff", .5, .61, .9)
+        button("中止", self.cancel, "white", .265, .845, .43)
+        self.retry = button("やり直す", self.start, "white", .735, .845, .43)
+        self.start()
+
+    def start(self):
+        from codex_login import Login
+        self.stop()
+        self.info.configure(text="Aurora 内の Firefox を開いています。")
+        try:
+            self.session = Login(project_env(Path.home()))
+        except OSError:
+            self.info.configure(text="Codex を起動できません。導入状況を確認してください。")
+            return
+        self.timer = self.window.after(150, self.poll)
+
+    def poll(self):
+        from browser import login_firefox
+        self.timer = None
+        result = self.session.poll()
+        if result is True:
+            self.stop()
+            self.window.destroy()
+            self.owner.root.lift()
+            self.owner.finish_login()
+            return
+        if result is False:
+            self.stop()
+            self.info.configure(text="認証が完了しませんでした。\nやり直すか、デバイスコードを選んでください。")
+            return
+        if self.session.url and not self.browser:
+            try:
+                self.profile = tempfile.TemporaryDirectory(
+                    prefix="aurora-login-", ignore_cleanup_errors=True)
+                self.browser = login_firefox(self.session.url, Path(self.profile.name),
+                                             self.owner.dpi, self.width, self.height)
+                self.info.configure(text="Firefox で ChatGPT にログインしてください。\n完了すると自動でこの画面に戻ります。")
+            except OSError:
+                self.stop()
+                self.info.configure(text="Firefox を開けません。デバイスコードも使えます。")
+                return
+        if self.browser and self.browser.poll() is not None:
+            # Account discovery can finish after the user closed the success tab.
+            self.info.configure(text="Firefox が閉じました。認証待ちです。\n必要なら「やり直す」を押してください。")
+        self.timer = self.window.after(300, self.poll)
+
+    def stop(self):
+        from codex_login import stop_group
+        if self.timer is not None:
+            self.window.after_cancel(self.timer)
+            self.timer = None
+        if self.session is not None:
+            self.session.close()
+            self.session = None
+        if self.browser is not None:
+            stop_group(self.browser)
+            self.browser = None
+        if self.profile is not None:
+            self.profile.cleanup()
+            self.profile = None
+
+    def destroyed(self, event):
+        if event.widget == self.window:
+            self.stop()
+
+    def use_device(self, _=None):
+        self.stop()
+        self.window.destroy()
+        try:
+            # The wrapper checks saved login state before starting device auth.
+            self.owner.login = DeviceLogin(self.owner)
+        except OSError:
+            self.owner.finish_login(cancelled=True)
+            self.owner.message = "Termux で aurora dev login を実行してください。"
+            self.owner.draw()
+
+    def cancel(self, _=None):
+        self.stop()
+        self.window.destroy()
+        self.owner.finish_login(cancelled=True)
 
 
 class DeviceLogin:
@@ -199,6 +313,7 @@ class Launcher:
         self.recheck = False
         self.login = None
         self.pending = None
+        self.waiting = None
         self.targets = {}
         self.focus = "project"
         self.pressed = None
@@ -262,8 +377,12 @@ class Launcher:
             self.refresh()
             return
         self.auth_status = result
+        if self.waiting is not None:
+            key, self.waiting = self.waiting, None
+            self.activate(key)
+            return
         if self.message == "ログイン状態を確認します。":
-            self.message = "" if result == 0 else "認証を確認できません。ChatGPT のセキュリティ設定を確認してください。"
+            self.message = "Codex にログインしました。" if result == 0 else "認証を確認できません。「ログイン」から再試行してください。"
         if not self.login and self.pending:
             key, self.pending = self.pending, None
             if result == 0:
@@ -287,6 +406,7 @@ class Launcher:
             self.login.window.lift()
             return
         self.message = ""
+        self.waiting = None
         if key == "project":
             self.pending = None
             choice = filedialog.askdirectory(parent=self.root, initialdir=self.project,
@@ -306,10 +426,15 @@ class Launcher:
         elif key == "login" or (key in NEEDS_CODEX and self.auth_status != 0):
             if self.auth_status == 0:
                 self.message = "Codex にログイン済みです。下から起動方法を選んでください。"
+            elif self.status_process is not None:
+                self.waiting = key
+                self.message = "ログイン状態を確認中です。"
+            elif self.auth_status != 1:
+                self.message = "Codex の状態を確認できません。「再確認」を押してください。"
             else:
                 try:
                     self.pending = None if key == "login" else key
-                    self.login = DeviceLogin(self)
+                    self.login = BrowserLogin(self)
                 except OSError:
                     self.pending = None
                     self.message = "Termux で aurora dev login を実行してください。"

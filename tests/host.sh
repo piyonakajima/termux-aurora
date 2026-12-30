@@ -656,10 +656,16 @@ if compgen -G "$PREFIX/tmp/.X11-unix/aurora-ready.*" >/dev/null; then exit 1; fi
     aurora youtube
     grep -Fq 'AURORA_OPEN_YOUTUBE=1 AURORA_SAFE=1 AURORA_FIREFOX_COMPAT=1' "$PREFIX/log"
     : >"$PREFIX/log"
+    # The graphical developer session needs the same Firefox runtime for login.
+    aurora dev
+    logged "runtime 1 $build/proot /opt/aurora/start.sh"
+    logged 'pd login aurora --isolated --user aurora --no-sysvipc --shared-x11 -- /usr/bin/env DISPLAY=:1 AURORA_LITE=0 AURORA_DPI=144 AURORA_OPEN_DEV=1 AURORA_SAFE=1 AURORA_FIREFOX_COMPAT=1 /bin/bash /opt/aurora/start.sh'
+    : >"$PREFIX/log"
     aurora --stock --manual
     aurora shell
     aurora net --firefox
-    aurora dev
+    aurora dev login
+    logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev login'
     TEST_VERSION=5.1.107.99 aurora --manual 2>"$tmp/stale"
     grep -Fq '標準版で起動' "$tmp/stale"
     echo changed >>"$tmp/applib/libproot-loader.so"

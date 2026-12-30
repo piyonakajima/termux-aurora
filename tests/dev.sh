@@ -140,6 +140,7 @@ check("status", 2, LOGIN_STATE="error")
 check("status", 2, STALL="codex")
 check("status", 127, PATH="/nonexistent", HOME="/nonexistent")
 check("login", 0)
+check("login", 2, LOGIN_STATE="error", interactive=True)
 check("login", 0, ["device"], LOGIN_STATE="out", interactive=True)
 for tool in ("codex", "review", "pair", "mix"):
     command = f"{tool} {os.getcwd()}"

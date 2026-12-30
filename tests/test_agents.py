@@ -96,7 +96,7 @@ class TestDev(unittest.TestCase):
             self.assertIn("/exit", gui.message)
 
     def test_team_checks_login_before_launch_and_resumes_after_success(self):
-        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.DeviceLogin") as dialog:
+        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.BrowserLogin") as dialog:
             gui = self.gui()
             self.assertEqual(self.spawn.call_args.kwargs["stdout"], subprocess.DEVNULL)
             self.spawn.return_value.poll.return_value = 1
@@ -115,15 +115,39 @@ class TestDev(unittest.TestCase):
             self.assertEqual(self.spawn.call_args.args[0][-2:], ["--run", "mix"])
 
     def test_cancel_does_not_launch_an_agent(self):
-        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.DeviceLogin"):
+        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.BrowserLogin"):
             gui = self.gui()
             gui.activate("mix")
+            self.spawn.return_value.poll.return_value = 1
+            gui.check_status()
+            self.assertEqual(gui.pending, "mix")
             gui.finish_login(cancelled=True)
             self.spawn.return_value.poll.return_value = 0
             gui.check_status()
-            gui.check_status()
             self.assertFalse(gui.pending)
             self.assertTrue(all(call.args[0][-1] == "status" for call in self.spawn.call_args_list))
+
+    def test_wait_for_status_and_never_reauthenticate_an_existing_account(self):
+        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.BrowserLogin") as dialog:
+            for status in (0, 2):
+                gui = self.gui()
+                gui.activate("login")
+                self.spawn.return_value.poll.return_value = status
+                gui.check_status()
+                dialog.assert_not_called()
+                self.assertIsNone(gui.waiting)
+
+    def test_fallback_is_explicit_and_retains_the_requested_action(self):
+        owner = Mock(pending="pair")
+        gui = agents.BrowserLogin.__new__(agents.BrowserLogin)
+        gui.window, gui.owner, gui.stop = Mock(), owner, Mock()
+        with patch("agents.DeviceLogin") as device:
+            gui.use_device()
+        gui.stop.assert_called_once()
+        gui.window.destroy.assert_called_once()
+        device.assert_called_once_with(owner)
+        self.assertEqual(owner.login, device.return_value)
+        self.assertEqual(owner.pending, "pair")
 
     def test_only_fixed_device_request_goes_to_the_host(self):
         pipe = self.home / "pipe"

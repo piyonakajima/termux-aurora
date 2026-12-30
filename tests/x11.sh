@@ -13,20 +13,22 @@ elif [[ ${1:-} == safe ]]; then
     exec 6<>"$AURORA_CAST"
     geometry=1280x800
 elif [[ ${1:-} == dev ]]; then
-    export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1
+    export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1 AURORA_FIREFOX_COMPAT=1
     geometry=1190x1540
     # Inert CLI and a private FIFO exercise the sign-in UI without credentials.
     export AURORA_CAST="$HOME/test-device"
     mkfifo "$AURORA_CAST"
     exec 8<>"$AURORA_CAST"
     mkdir -p "$HOME/.local/bin"
-    [[ ! -e "$HOME/.local/bin/codex" && ! -e "$HOME/.local/bin/claude" ]]
+    export PATH="$HOME/.local/bin:$PATH"
+    [[ ! -e "$HOME/.local/bin/codex" && ! -e "$HOME/.local/bin/claude" && ! -e "$HOME/.local/bin/firefox-esr" ]]
     cat >"$HOME/.local/bin/codex" <<'MOCK'
 #!/bin/bash
 case "$*" in
     'login status')
-        if [[ -f $HOME/test-signed-in ]]; then echo 'Logged in'; exit 0; fi
+        if [[ -f $HOME/test-signed-in ]]; then touch "$HOME/status-seen"; echo 'Logged in'; exit 0; fi
         echo 'Not logged in' >&2; exit 1 ;;
+    'app-server --listen stdio://') exec "$HOME/test-login.py" ;;
     'login --device-auth')
         echo 'Device login test only. No account is connected.'
         touch "$HOME/started-device"
@@ -37,7 +39,58 @@ case "$*" in
     *) exit 2 ;;
 esac
 MOCK
-    chmod +x "$HOME/.local/bin/codex"
+    # The fake server and Firefox adapter share a synthetic URL. Only a
+    # loopback address ever reaches the actual ESR binary.
+    cat >"$HOME/test-login.py" <<'PY'
+#!/usr/bin/python3 -I
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json, os, shutil, sys
+from pathlib import Path
+
+home = Path.home()
+login = "10000000-0000-4000-8000-000000000001"
+url = ("https://auth.openai.com/oauth/authorize?"
+       "redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback&state=example&code_challenge=mock")
+port = home / "test-login-port"
+if Path(sys.argv[0]).name == "firefox-esr":
+    args = sys.argv[1:]
+    assert args[-2:] == ["--private-window", url]
+    profile = Path(args[args.index("--profile") + 1])
+    assert '"gfx.e10s.font-list.shared", false' in (profile / "user.js").read_text()
+    assert not any(name in os.environ for name in ("AURORA_ANDROID", "AURORA_CAST"))
+    if not (home / "use-browser").exists():
+        (home / "first-browser").touch()
+        os.execl("/bin/sleep", "sleep", "30")
+    args[-1] = f"http://127.0.0.1:{int(port.read_text())}/"
+    os.execv("/usr/bin/firefox-esr", ["firefox-esr", *args])
+
+class Callback(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        if self.path == "/":
+            self.wfile.write(b"<title>Local login test</title><script>fetch('/complete')</script>")
+        elif self.path == "/complete" and "Firefox" in self.headers.get("User-Agent", ""):
+            (home / "test-signed-in").touch()
+            print(json.dumps({"method": "account/login/completed",
+                              "params": {"loginId": login, "success": True, "error": None}}), flush=True)
+
+assert shutil.which("firefox-esr") == str(home / ".local/bin/firefox-esr")
+with ThreadingHTTPServer(("127.0.0.1", 0), Callback) as server:
+    port.write_text(str(server.server_port))
+    req = json.loads(input())
+    assert req["method"] == "initialize"
+    print(json.dumps({"id": req["id"], "result": {"userAgent": "mock"}}), flush=True)
+    assert json.loads(input())["method"] == "initialized"
+    req = json.loads(input())
+    assert req["method"] == "account/login/start" and req["params"]["type"] == "chatgpt"
+    reply = {"type": "chatgpt", "loginId": login, "authUrl": url}
+    print(json.dumps({"id": req["id"], "result": reply}), flush=True)
+    server.serve_forever()
+PY
+    chmod +x "$HOME/.local/bin/codex" "$HOME/test-login.py"
+    ln -s "$HOME/test-login.py" "$HOME/.local/bin/firefox-esr"
     ln -s /bin/false "$HOME/.local/bin/claude"
 elif [[ ${1:-} == firefox ]]; then
     export DISPLAY=:101 AURORA_FIREFOX_COMPAT=1
@@ -167,26 +220,46 @@ if [[ ${1:-} == dev ]]; then
     eval "$(xdotool getwindowgeometry --shell "$dev")"
     dw=$WIDTH dh=$HEIGHT
     scrot -o .screens/dev.png
-    # Picking a pair while logged out first opens device authorization.
-    xdotool mousemove --window "$dev" "$((dw/2))" "$((dh*239/558))" click 1
+    # Start normal sign-in, then explicitly request the device-code fallback.
+    xdotool mousemove --window "$dev" "$((dw/2))" "$((dh*148/558))" click 1
     auth=$(wait_window '^Codex Login$')
+    for _ in {1..80}; do [[ ! -e $HOME/first-browser ]] || break; sleep .1; done
+    [[ -e $HOME/first-browser && ! -e $HOME/started-device ]]
+    eval "$(xdotool getwindowgeometry --shell "$auth")"
+    scrot -o .screens/dev-browser.png
+    xdotool mousemove --window "$auth" "$((WIDTH/2))" "$((HEIGHT*61/100))" click 1
     for _ in {1..60}; do [[ ! -e $HOME/started-device ]] || break; sleep .1; done
     [[ -e $HOME/started-device && ! -e $HOME/started-codex ]]
+    auth=$(wait_window '^Codex Login$')
     eval "$(xdotool getwindowgeometry --shell "$auth")"
     scrot -o .screens/dev-login.png
     xdotool mousemove --window "$auth" "$((WIDTH/2))" "$((HEIGHT*430/480))" click 1
     IFS= read -r -t 5 -N 1 -u 8 key
     [[ $key == D ]]
     touch "$HOME/test-signed-in"
-    for _ in {1..120}; do
+    for _ in {1..60}; do [[ ! -e $HOME/status-seen ]] || break; sleep .1; done
+    [[ -e $HOME/status-seen && ! -e $HOME/started-codex ]]
+    echo 'Explicit device-code fallback passed with a mock client.'
+    # Sign the mock out again. Selecting a pair should now open Firefox and
+    # continue automatically only once the local page executes JavaScript.
+    sleep .5
+    rm "$HOME/"{test-signed-in,started-device}
+    touch "$HOME/use-browser"
+    xdotool windowactivate --sync "$dev"
+    xdotool mousemove --window "$dev" "$((dw*403/460))" "$((dh*27/558))" click 1
+    sleep .6
+    xdotool mousemove --window "$dev" "$((dw/2))" "$((dh*239/558))" click 1
+    for _ in {1..250}; do
         [[ ! -e $HOME/started-codex || ! -e $HOME/started-review ]] || break
         sleep .1
     done
-    [[ -e $HOME/started-codex && -e $HOME/started-review ]]
-    echo 'Device sign-in button and both Codex tabs passed with mock clients.'
+    [[ -e $HOME/test-signed-in && ! -e $HOME/started-device && -e $HOME/started-codex && -e $HOME/started-review ]]
+    if grep -Fq 'code_challenge=mock' .screens/"$geometry".log; then exit 1; fi
+    echo 'Firefox loaded the local sign-in page and both mock Codex tabs opened.'
     socket=$(PYTHONPATH=/opt/aurora python3 -c 'import team; print(team.server(team.project_dir(),"pair")[2])')
     tmux -L "$socket" list-windows -t pair
     terminal=$(wait_window '^Aurora Dev Codex')
+    xdotool windowactivate --sync "$terminal"
     eval "$(xdotool getwindowgeometry --shell "$terminal")"
     sleep .4
     scrot -o .screens/dev-pair.png
@@ -201,7 +274,7 @@ if [[ ${1:-} == dev ]]; then
     [[ $(tmux -L "$socket" display-message -p -t 'pair:' '#W') == Review ]]
     echo 'Switched to Review by clicking the tmux tab.'
     tmux -L "$socket" kill-server
-    rm "$HOME/.local/bin/"{codex,claude}
+    rm "$HOME/.local/bin/"{codex,claude,firefox-esr}
     sleep .5
     xdotool windowactivate --sync "$dev"
     eval "$(xdotool getwindowgeometry --shell "$dev")"

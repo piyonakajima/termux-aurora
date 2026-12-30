@@ -26,8 +26,8 @@ aurora youtube  セーフモードで Aurora を起動して内部の専用ウ�
 aurora youtube --compat  タブが落ちる場合に、別の設定で YouTube を開く
 aurora youtube --compat --no-sysvipc  --shm-helper のエラーが出る場合の検査用
 aurora youtube-android  Android 版 Chrome で YouTube を開く
-aurora dev      作業フォルダを選び、AI を並行して使う
-aurora dev login   Codex のデバイスコードを表示
+aurora dev      AI 開発を開く。Codex のログインには Aurora 内の Firefox を使う
+aurora dev login   端末で Codex のデバイスコードを表示
 aurora dev status  Codex のログイン状態を確認
 aurora dev pair    Codex と読み取り専用の Codex を tmux で起動
 aurora dev mix     Codex と Claude Code を tmux で起動
@@ -124,10 +124,15 @@ TEXT
 TEXT
             ;;
         dev) cat <<'TEXT'
+  aurora dev
+「AI 開発」の「ログイン」を押すと Aurora 内の Firefox が開きます。
+Firefox で ChatGPT にログインし、Codex への接続を許可してください。
+通常起動で保存済みの Firefox 互換設定は AI 開発でも使えます。
   aurora dev login
   aurora dev status
-「AI 開発」の「ログイン」でコードを表示し「スマホで認証ページを開く」を押します。
-ChatGPT の設定 → セキュリティでデバイスコード認証を有効にしてください。
+Firefox が開かないときや画面を使わないときは、端末でデバイスコードを発行できます。
+この方法を使うときだけブラウザ版 ChatGPT の設定 → セキュリティでデバイスコード認証を有効にし、
+https://auth.openai.com/codex/device で自分の端末に表示されたコードを入力してください。
   aurora dev pair
   aurora dev mix
 下のタブを押して切り替え、各 AI に個別に依頼します。Review は読み取り専用です。
@@ -147,7 +152,7 @@ codex files も NG なら aurora dev install codex で更新して再確認し�
 未導入や起動できないツールは、ログアウト後に個別に導入できます。
   aurora dev install codex
 codex の代わりに claude または cmux も指定できます。tmux は bash install.sh に含まれます。
-cmux は任意です。ログインで開くページは https://auth.openai.com/codex/device です。
+cmux は任意です。
 認証情報はログや Issue に貼らないでください。
 TEXT
             ;;
@@ -373,7 +378,7 @@ use_saved_firefox() {
     echo 'Firefox 互換設定を使います。専用の PRoot 5.1.107.96 で起動します。'
 }
 record=$PREFIX/libexec/aurora-firefox.conf
-if [[ ( $mode == desktop || $mode == youtube ) && $stock == 0 && $no_sysvipc == 0 &&
+if [[ ( $mode == desktop || $mode == youtube || $mode == dev ) && $stock == 0 && $no_sysvipc == 0 &&
       $android == 0 && -e $record ]]; then
     use_saved_firefox "$record" ||
         echo 'Firefox の互換設定を確認できないため標準版で起動します。再設定は bash firefox.sh --enable です。' >&2

@@ -57,16 +57,13 @@ ensure_codex() {
         127) missing codex; return 127 ;;
         2)
             echo 'ログイン状態を確認できません。Debian の端末で codex login status をお試しください。' >&2
-            if [[ $1 != login ]]; then
-                echo 'デバイスコードでログインするには aurora-dev login を実行してください。' >&2
-                return 2
-            fi ;;
+            return 2 ;;
     esac
     if [[ ! -t 0 || ! -t 1 || ! -t 2 ]]; then
         echo '対話型の端末で aurora-dev login を実行してください。' >&2
         return 2
     fi
-    echo 'ChatGPT の「設定」→「セキュリティ」で'
+    echo 'ブラウザ版 ChatGPT の「設定」→「セキュリティ」で'
     echo 'デバイスコードのログインを有効にします。'
     echo 'コードは OpenAI の認証ページだけに入力し、'
     echo '完了までこの画面を閉じないでください。'
