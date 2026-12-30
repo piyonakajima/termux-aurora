@@ -54,10 +54,13 @@ url = ("https://auth.openai.com/oauth/authorize?"
 port = home / "test-login-port"
 if Path(sys.argv[0]).name == "firefox-esr":
     args = sys.argv[1:]
-    assert args[-2:] == ["--private-window", url]
     profile = Path(args[args.index("--profile") + 1])
     assert '"gfx.e10s.font-list.shared", false' in (profile / "user.js").read_text()
     assert not any(name in os.environ for name in ("AURORA_ANDROID", "AURORA_CAST"))
+    if args[-2:] == ["--private-window", "https://auth.openai.com/codex/device"]:
+        (home / "device-browser").touch()
+        os.execl("/bin/sleep", "sleep", "30")
+    assert args[-2:] == ["--private-window", url]
     if not (home / "use-browser").exists():
         (home / "first-browser").touch()
         os.execl("/bin/sleep", "sleep", "30")
@@ -233,9 +236,22 @@ if [[ ${1:-} == dev ]]; then
     auth=$(wait_window '^Codex Login$')
     eval "$(xdotool getwindowgeometry --shell "$auth")"
     scrot -o .screens/dev-login.png
-    xdotool mousemove --window "$auth" "$((WIDTH/2))" "$((HEIGHT*430/480))" click 1
+    # Simulate a phone accepting the request without showing a browser.
+    row=$((HEIGHT*87/100))
+    xdotool mousemove --window "$auth" "$((WIDTH*3/4))" "$row" click 1
     IFS= read -r -t 5 -N 1 -u 8 key
     [[ $key == D ]]
+    xdotool mousemove --window "$auth" "$((WIDTH/2))" "$((HEIGHT-18))" click 1
+    python3 -I - <<'PY'
+import tkinter as tk
+root = tk.Tk()
+root.withdraw()
+assert root.clipboard_get() == "https://auth.openai.com/codex/device"
+root.destroy()
+PY
+    xdotool mousemove --window "$auth" "$((WIDTH/4))" "$row" click 1
+    for _ in {1..50}; do [[ ! -e $HOME/device-browser ]] || break; sleep .1; done
+    [[ -e $HOME/device-browser && ! -e $HOME/status-seen ]]
     touch "$HOME/test-signed-in"
     for _ in {1..60}; do [[ ! -e $HOME/status-seen ]] || break; sleep .1; done
     [[ -e $HOME/status-seen && ! -e $HOME/started-codex ]]

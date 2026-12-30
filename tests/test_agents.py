@@ -165,6 +165,57 @@ class TestDev(unittest.TestCase):
         self.assertEqual(os.read(fd, 256), b"D")
         self.assertNotIn("AURORA_CAST", agents.project_env(self.home))
 
+    def device_dialog(self):
+        dialog = agents.DeviceLogin.__new__(agents.DeviceLogin)
+        dialog.window, dialog.info, dialog.owner = Mock(), Mock(), Mock(dpi=144)
+        dialog.process = Mock()
+        dialog.process.poll.return_value = None
+        dialog.browser = None
+        dialog.last_request = -10
+        return dialog
+
+    def test_android_request_does_not_confirm_launch_or_block_other_actions(self):
+        dialog = self.device_dialog()
+        with patch("agents.device_page", return_value=True) as send, \
+                patch("agents.monotonic", return_value=10), patch("agents.LoginBrowser") as firefox:
+            dialog.open_page()
+            self.assertIn("開かなければ", dialog.info.configure.call_args.kwargs["text"])
+            dialog.open_page()
+            dialog.window.clipboard_clear.assert_not_called()
+            dialog.copy_url()
+            dialog.window.clipboard_append.assert_called_once_with("https://auth.openai.com/codex/device")
+            dialog.open_firefox()
+            dialog.open_firefox()
+            firefox.assert_called_once_with("https://auth.openai.com/codex/device", 144, dialog.window)
+            send.assert_called_once_with()
+            dialog.owner.finish_login.assert_not_called()
+            dialog.destroyed(Mock(widget=dialog.window))
+            firefox.return_value.close.assert_called_once_with()
+
+    def test_failed_device_launch_keeps_code_and_allows_retry(self):
+        dialog = self.device_dialog()
+        with patch("agents.device_page", return_value=False):
+            dialog.open_page()
+            self.assertIn("コピー", dialog.info.configure.call_args.kwargs["text"])
+        dialog.window.clipboard_append.side_effect = agents.tk.TclError()
+        dialog.copy_url()
+        self.assertIn("コピーできません", dialog.info.configure.call_args.kwargs["text"])
+        with patch("browser.login_firefox", side_effect=[OSError(), Mock(), Mock()]) as launch:
+            dialog.open_firefox()
+            self.assertFalse(launch.call_args.args[1].exists())
+            dialog.open_firefox()
+            profile = launch.call_args.args[1]
+            self.assertTrue(profile.exists())
+            dialog.browser.process.poll.return_value = 1
+            dialog.poll()
+            self.assertFalse(profile.exists())
+            dialog.open_firefox()
+            self.assertEqual(launch.call_count, 3)
+            dialog.process.terminate.assert_not_called()
+            dialog.browser.process.poll.return_value = 0
+            dialog.destroyed(Mock(widget=dialog.window))
+            dialog.owner.finish_login.assert_not_called()
+
     def test_targets_fit_cover_and_tiny_viewports(self):
         for w, h in ((320, 640), (1080, 2400), (2208, 1768), (720, 320)):
             with self.subTest(width=w, height=h):

@@ -24,6 +24,7 @@ WRAPPER = "/usr/local/bin/aurora-dev"
 SHELL = "bash"
 FONT = "Noto Sans CJK JP"
 HEIGHT = 558
+DEVICE_URL = "https://auth.openai.com/codex/device"
 
 
 def project_env(project):
@@ -96,11 +97,29 @@ def device_page():
         return False
 
 
+class LoginBrowser:
+    """A private Firefox instance owned by one login dialog."""
+    def __init__(self, url, dpi, window):
+        from browser import login_firefox
+        self.profile = tempfile.TemporaryDirectory(prefix="aurora-login-", ignore_cleanup_errors=True)
+        try:
+            self.process = login_firefox(url, Path(self.profile.name), dpi,
+                                         window.winfo_screenwidth(), window.winfo_screenheight())
+        except OSError:
+            self.profile.cleanup()
+            raise
+
+    def close(self):
+        from codex_login import stop_group
+        stop_group(self.process)
+        self.profile.cleanup()
+
+
 class BrowserLogin:
     """Keep the selected action pending until Codex confirms sign-in."""
     def __init__(self, owner):
         self.owner = owner
-        self.session = self.browser = self.profile = self.timer = None
+        self.session = self.browser = self.timer = None
         win = self.window = tk.Toplevel(owner.root)
         win.title("Codex Login")
         win.transient(owner.root)
@@ -144,7 +163,6 @@ class BrowserLogin:
         self.timer = self.window.after(150, self.poll)
 
     def poll(self):
-        from browser import login_firefox
         self.timer = None
         result = self.session.poll()
         if result is True:
@@ -159,22 +177,18 @@ class BrowserLogin:
             return
         if self.session.url and not self.browser:
             try:
-                self.profile = tempfile.TemporaryDirectory(
-                    prefix="aurora-login-", ignore_cleanup_errors=True)
-                self.browser = login_firefox(self.session.url, Path(self.profile.name),
-                                             self.owner.dpi, self.width, self.height)
+                self.browser = LoginBrowser(self.session.url, self.owner.dpi, self.window)
                 self.info.configure(text="Firefox で ChatGPT にログインしてください。\n完了すると自動でこの画面に戻ります。")
             except OSError:
                 self.stop()
                 self.info.configure(text="Firefox を開けません。デバイスコードも使えます。")
                 return
-        if self.browser and self.browser.poll() is not None:
+        if self.browser and self.browser.process.poll() is not None:
             # Account discovery can finish after the user closed the success tab.
             self.info.configure(text="Firefox が閉じました。認証待ちです。\n必要なら「やり直す」を押してください。")
         self.timer = self.window.after(300, self.poll)
 
     def stop(self):
-        from codex_login import stop_group
         if self.timer is not None:
             self.window.after_cancel(self.timer)
             self.timer = None
@@ -182,11 +196,8 @@ class BrowserLogin:
             self.session.close()
             self.session = None
         if self.browser is not None:
-            stop_group(self.browser)
+            self.browser.close()
             self.browser = None
-        if self.profile is not None:
-            self.profile.cleanup()
-            self.profile = None
 
     def destroyed(self, event):
         if event.widget == self.window:
@@ -214,12 +225,14 @@ class DeviceLogin:
     def __init__(self, owner):
         self.owner = owner
         self.process = None
+        self.browser = None
         self.last_request = -10
         window = self.window = tk.Toplevel(owner.root)
         window.title("Codex Login")
         window.transient(owner.root)
         window.protocol("WM_DELETE_WINDOW", self.cancel)
         window.bind("<Escape>", self.cancel)
+        window.bind("<Destroy>", self.destroyed)
         sw, sh = window.winfo_screenwidth(), window.winfo_screenheight()
         scale = min(owner.scale, max(.8, (sw - 20) / 360))
         def px(n):
@@ -230,20 +243,27 @@ class DeviceLogin:
         window.configure(bg="#f1f4fa")
         window.columnconfigure(0, weight=1)
         window.rowconfigure(1, weight=1)
-        self.info = tk.Label(window, text="コードが出たら、下の青いボタンを押してください。",
-                             font=(FONT, -px(13)), wraplength=w-px(18), bg="#f1f4fa", fg="#1b304d")
+        self.info = tk.Label(window, text="コードが出たら認証ページを開いてください。\nコードを他の人に見せないでください。",
+                             font=(FONT, -px(13)), wraplength=w-px(18), bg="#f1f4fa", fg="#1b304d",
+                             height=2)
         self.info.grid(row=0, column=0, pady=px(6))
         holder = tk.Frame(window, bg="#141a30", bd=0)
         holder.grid(row=1, column=0, sticky="nsew", padx=px(8))
-        button = tk.Button(window, text="スマホで認証ページを開く", relief="flat", bd=0,
-                           font=(FONT, -px(15), "bold"), bg="#2159c9", fg="white",
-                           activebackground="#16449d", activeforeground="white",
-                           pady=px(9), command=self.open_page)
-        button.grid(row=2, column=0, sticky="ew", padx=px(8), pady=(px(8), 0))
-        link = tk.Label(window, text="https://auth.openai.com/codex/device", cursor="hand2",
-                        font=(FONT, -px(12), "underline"), fg="#174dba", bg="#f1f4fa")
-        link.grid(row=3, column=0, pady=px(6))
-        link.bind("<ButtonRelease-1>", self.open_page)
+        buttons = tk.Frame(window, bg="#f1f4fa")
+        buttons.grid(row=2, column=0, sticky="ew", padx=px(8), pady=(px(6), 0))
+        for col, (title, action) in enumerate((("Firefox で開く", self.open_firefox),
+                                               ("スマホで開く", self.open_page))):
+            buttons.columnconfigure(col, weight=1, uniform="actions")
+            button = tk.Button(buttons, text=title, relief="flat", bd=0, padx=0, pady=px(8),
+                               font=(FONT, -px(14), "bold"), command=action,
+                               bg="#2159c9" if col == 0 else "#dce9ff",
+                               fg="white" if col == 0 else "#17468a",
+                               activebackground="#16449d", activeforeground="white")
+            button.grid(row=0, column=col, sticky="ew", padx=px(2))
+        link = tk.Button(window, text=DEVICE_URL + "   コピー", cursor="hand2", command=self.copy_url,
+                         relief="flat", bd=0, padx=0, pady=px(6), font=(FONT, -px(12)),
+                         fg="#174dba", bg="#f1f4fa", activebackground="#dce9ff")
+        link.grid(row=3, column=0, sticky="ew", padx=px(8))
         window.update_idletasks()
         # The code stays in xterm's own PTY. Fit the text to the Fold cover.
         points = max(6, min(10, round((w - 30) * 72 / (56 * .64 * owner.dpi))))
@@ -262,15 +282,41 @@ class DeviceLogin:
             raise
         window.after(350, self.poll)
 
-    def open_page(self, _=None):
+    def open_firefox(self):
+        if self.browser:
+            self.info.configure(text="Firefox の認証用ウインドウを確認してください。")
+            return
+        try:
+            self.browser = LoginBrowser(DEVICE_URL, self.owner.dpi, self.window)
+        except OSError:
+            self.info.configure(text="Firefox を起動できません。\nスマホのブラウザで下の URL を開いてください。")
+            return
+        self.info.configure(text="Aurora 内の Firefox を起動しています。\n認証ページにこのコードを入力してください。")
+
+    def copy_url(self):
+        try:
+            self.window.clipboard_clear()
+            self.window.clipboard_append(DEVICE_URL)
+        except tk.TclError:
+            self.info.configure(text="コピーできません。ブラウザに下の URL を入力してください。")
+            return
+        self.info.configure(text="認証ページの URL をコピーしました。\nブラウザのアドレス欄に貼り付けてください。")
+
+    def open_page(self):
         now = monotonic()
         if now - self.last_request < 2:
             return
         self.last_request = now
         if device_page():
-            self.info.configure(text="認証したら Termux:X11 に戻ってください。")
+            # Writing D to the FIFO cannot tell us if Android displayed a tab.
+            self.info.configure(text="スマホに起動を依頼しました。\n開かなければ「Firefox で開く」か「コピー」を。")
         else:
-            self.info.configure(text="スマホのブラウザで下のアドレスを開いてください。")
+            self.info.configure(text="スマホで開けません。\n「Firefox で開く」か「コピー」をお試しください。")
+
+    def destroyed(self, event):
+        if event.widget == self.window and self.browser:
+            self.browser.close()
+            self.browser = None
 
     def cancel(self, _=None):
         if self.process and self.process.poll() is None:
@@ -281,6 +327,10 @@ class DeviceLogin:
 
     def poll(self):
         if self.process.poll() is None:
+            if self.browser and self.browser.process.poll() is not None:
+                self.browser.close()
+                self.browser = None
+                self.info.configure(text="Firefox が閉じました。認証待ちです。\n再度開くか、スマホで下の URL を開いてください。")
             self.window.after(350, self.poll)
         else:
             self.window.destroy()
