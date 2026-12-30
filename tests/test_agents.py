@@ -69,7 +69,7 @@ class TestDev(unittest.TestCase):
         with patch("agents.shutil.which", return_value=None) as which:
             gui = self.gui()
             self.assertTrue((self.home / "Projects").is_dir())
-            gui.activate("cmux")
+            gui.activate("claude")
             self.assertIn("aurora dev install", gui.message)
             self.spawn.assert_not_called()
             with patch("agents.filedialog.askdirectory", side_effect=["", str(self.home)]):
@@ -77,31 +77,83 @@ class TestDev(unittest.TestCase):
                 self.assertEqual(gui.project, self.home / "Projects")
                 gui.activate("project")
                 self.assertEqual(gui.project, self.home)
-            which.return_value = "/usr/bin/cmux"
+            which.return_value = "/usr/bin/claude"
             gui.activate("refresh")
-            self.spawn.assert_not_called()
-            gui.activate("cmux")
+            self.assertNotIn("cmux", gui.targets)
+            self.assertEqual(self.spawn.call_args.args[0][-1], "status")
+            self.spawn.reset_mock()
+            gui.activate("claude")
             self.assertEqual(self.spawn.call_args.kwargs["cwd"], self.home)
-            self.assertEqual(self.spawn.call_args.args[0][-1], "cmux")
+            self.assertEqual(self.spawn.call_args.args[0][-1], "claude")
 
     def test_files_mode_reuses_codex_package(self):
         with patch("agents.shutil.which", side_effect=lambda cmd, **kw: cmd == "codex"):
             gui = self.gui()
             self.assertTrue(gui.available["files"])
+            gui.auth_status = 0
             gui.activate("files")
             self.assertEqual(self.spawn.call_args.args[0][-2:], ["--run", "files"])
             self.assertIn("/exit", gui.message)
+
+    def test_team_checks_login_before_launch_and_resumes_after_success(self):
+        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.DeviceLogin") as dialog:
+            gui = self.gui()
+            self.assertEqual(self.spawn.call_args.kwargs["stdout"], subprocess.DEVNULL)
+            self.spawn.return_value.poll.return_value = 1
+            gui.check_status()
+            self.assertEqual(gui.auth_status, 1)
+            gui.activate("pair")
+            gui.activate("pair")
+            dialog.assert_called_once()
+            self.assertEqual(gui.pending, "pair")
+            self.spawn.return_value.poll.return_value = 0
+            gui.finish_login()
+            gui.check_status()
+            self.assertEqual(self.spawn.call_args.args[0][-2:], ["--run", "pair"])
+            self.assertIsNone(gui.pending)
+            gui.activate("mix")
+            self.assertEqual(self.spawn.call_args.args[0][-2:], ["--run", "mix"])
+
+    def test_cancel_does_not_launch_an_agent(self):
+        with patch("agents.shutil.which", return_value="/usr/bin/tool"), patch("agents.DeviceLogin"):
+            gui = self.gui()
+            gui.activate("mix")
+            gui.finish_login(cancelled=True)
+            self.spawn.return_value.poll.return_value = 0
+            gui.check_status()
+            gui.check_status()
+            self.assertFalse(gui.pending)
+            self.assertTrue(all(call.args[0][-1] == "status" for call in self.spawn.call_args_list))
+
+    def test_only_fixed_device_request_goes_to_the_host(self):
+        pipe = self.home / "pipe"
+        self.enterContext(patch.dict(os.environ, AURORA_CAST=str(pipe)))
+        self.assertFalse(agents.device_page())
+        pipe.write_text("unchanged")
+        self.assertFalse(agents.device_page())
+        self.assertEqual(pipe.read_text(), "unchanged")
+        pipe.unlink()
+        os.mkfifo(pipe, mode=0o600)
+        self.assertFalse(agents.device_page())
+        fd = os.open(pipe, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, fd)
+        self.assertTrue(agents.device_page())
+        self.assertEqual(os.read(fd, 256), b"D")
+        self.assertNotIn("AURORA_CAST", agents.project_env(self.home))
 
     def test_targets_fit_cover_and_tiny_viewports(self):
         for w, h in ((320, 640), (1080, 2400), (2208, 1768), (720, 320)):
             with self.subTest(width=w, height=h):
                 gui = self.gui(w, h)
-                self.assertEqual(set(gui.targets), {*agents.TOOLS, "refresh", "project", "bash"})
-                bottom = 0
+                self.assertEqual(set(gui.targets), {*agents.TOOLS, "refresh", "project", "bash", "login"})
+                self.spawn.reset_mock()
+                placed = []
                 for left, top, right, end in gui.targets.values():
                     self.assertTrue(0 <= left < right <= gui.canvas.winfo_width())
-                    self.assertTrue(bottom <= top < end <= gui.content)
-                    bottom = end
+                    self.assertTrue(0 <= top < end <= gui.content)
+                    for x1, y1, x2, y2 in placed:
+                        self.assertTrue(right <= x1 or left >= x2 or end <= y1 or top >= y2)
+                    placed.append((left, top, right, end))
                 left, top, right, end = gui.targets["bash"]
                 event = Mock(x=(left+right)//2, y=(top+end)//2)
                 gui.press(event)

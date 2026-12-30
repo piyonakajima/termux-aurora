@@ -34,7 +34,24 @@ cat >"$HOME/cli" <<'MOCK'
 #!/bin/bash
 if [[ ${1:-} == --version && $PWD == / ]]; then echo "v1.2.3 PRIVATE"; exit; fi
 if [[ ${0##*/} == codex ]]; then
-    [[ $# == 1 && $1 == --no-daemon ]] || exit 5
+    case "$*" in
+        'login status')
+            [[ $PWD == / && ! -t 0 ]] || exit 5
+            echo "PRIVATE" >&2
+            case ${LOGIN_STATE:-ok} in
+                ok) exit 0 ;;
+                out) echo "Not logged in" >&2; exit 1 ;;
+                error) echo 'Cannot read credentials' >&2; exit 1 ;;
+                *) exit 5 ;;
+            esac ;;
+        'login --device-auth')
+            [[ $PWD == / && -t 0 && -t 1 && -t 2 ]] || exit 5
+            echo 'device' >>"$TRACE"
+            exit "${DEVICE_RESULT:-0}" ;;
+        '--no-daemon --sandbox read-only') echo "review $PWD" >>"$TRACE"; exit ;;
+        '--no-daemon') ;;
+        *) exit 5 ;;
+    esac
 else
     [[ $# == 0 ]] || exit 5
 fi
@@ -63,6 +80,7 @@ fails install '@other/tool'
 fails install claude codex
 fails 'cmux; echo invalid'
 fails codex --version
+for sub in pair mix review login status; do fails "$sub" extra; done
 for sub in verify live; do
     fails "$sub" --yes
     fails "$sub" cmux
@@ -70,19 +88,71 @@ for sub in verify live; do
 done
 [[ ! -e $TRACE ]]
 FAIL=codex fails install
-[[ $(<"$TRACE") == $'@anthropic-ai/claude-code\n@openai/codex\ncmux' ]]
+[[ $(<"$TRACE") == $'@anthropic-ai/claude-code\n@openai/codex' ]]
 [[ $(<package.json) == keep && ! -e node_modules && ! -e package-lock.json ]]
 run_dev install codex
 run_dev install claude
 run_dev doctor >"$tmp/output"
 grep -Fxq 'codex  1.2.3' "$tmp/output"
 if grep -Fq PRIVATE "$tmp/output"; then exit 1; fi
-STALL=cmux fails doctor
+STALL=codex fails doctor
 if grep -Fq PRIVATE "$tmp/output"; then exit 1; fi
+run_dev install cmux
 for name in claude codex cmux; do
     run_dev "$name"
     grep -Fxq "$name $PWD" "$TRACE"
 done
+
+# Exercise the login and team launcher paths without using any user account.
+sed "s|/opt/aurora/team.py|$tmp/team.py|g" "$dev" >"$tmp/dev.sh"
+cat >"$tmp/team.py" <<'PY'
+import os, sys
+assert sys.flags.isolated and sys.argv[1:] in (['pair'], ['mix'])
+with open(os.environ['TRACE'], 'a') as out:
+    print(sys.argv[1], os.getcwd(), file=out)
+PY
+python3 - "$tmp/dev.sh" <<'PY'
+import os, pty, subprocess, sys
+from pathlib import Path
+trace = Path(os.environ["TRACE"])
+def check(action, status, commands=(), *, interactive=False, **env):
+    trace.write_text("")
+    master, slave = pty.openpty()
+    try:
+        os.set_blocking(master, False)
+        proc = subprocess.run(["/bin/bash", sys.argv[1], action],
+                              env=dict(os.environ, **env), timeout=5,
+                              stdin=slave if interactive else subprocess.DEVNULL,
+                              stdout=slave if interactive else subprocess.PIPE,
+                              stderr=slave if interactive else subprocess.STDOUT)
+        output = os.read(master, 4096) if interactive else proc.stdout
+        assert b"PRIVATE" not in output
+        assert proc.returncode == status, (action, proc.returncode, output)
+        assert trace.read_text().splitlines() == list(commands), (action, trace.read_text())
+        if action == "status":
+            assert len(output.splitlines()) == 1
+    finally:
+        os.close(slave)
+        os.close(master)
+check("status", 0)
+check("status", 1, LOGIN_STATE="out")
+check("status", 2, LOGIN_STATE="error")
+check("status", 2, STALL="codex")
+check("status", 127, PATH="/nonexistent", HOME="/nonexistent")
+check("login", 0)
+check("login", 0, ["device"], LOGIN_STATE="out", interactive=True)
+for tool in ("codex", "review", "pair", "mix"):
+    command = f"{tool} {os.getcwd()}"
+    check(tool, 0, [command])
+    check(tool, 2, LOGIN_STATE="out")
+    check(tool, 2, LOGIN_STATE="error")
+    check(tool, 0, ["device", command], LOGIN_STATE="out", interactive=True)
+    check(tool, 7, ["device"], LOGIN_STATE="out", DEVICE_RESULT="7", interactive=True)
+PY
+mv "$HOME/.local/bin/claude" "$HOME/.local/bin/old-claude"
+PATH="$tmp/bin" fails mix
+grep -Fq 'aurora-dev install claude' "$tmp/output"
+mv "$HOME/.local/bin/old-claude" "$HOME/.local/bin/claude"
 
 run_dev tmux
 grep -Fxq "new-session -d -s aurora -c $PWD ; set-option -t aurora mouse on" "$TRACE"

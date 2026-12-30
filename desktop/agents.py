@@ -3,22 +3,26 @@
 import os
 from pathlib import Path
 import shutil
+import stat
+from time import monotonic
 import subprocess
 import sys
 import tkinter as tk
 from tkinter import filedialog, font
 
 TOOLS = {
-    "claude": ("Claude Code", "C", "#bd542f"),
+    "pair": ("Codex × 2", "02", "#2658ce"),
+    "mix": ("Codex ＋ Claude", "C+", "#394364"),
     "codex": ("Codex", ">_", "#2162b8"),
+    "claude": ("Claude Code", "C", "#bd542f"),
     "tmux": ("tmux", "tm", "#197454"),
-    "cmux": ("cmux", "cm", "#6550ad"),
     "files": ("Codex ファイル", "F", "#286957"),
 }
+NEEDS_CODEX = {"pair", "mix", "codex", "files"}
 WRAPPER = "/usr/local/bin/aurora-dev"
 SHELL = "bash"
 FONT = "Noto Sans CJK JP"
-HEIGHT = 480
+HEIGHT = 558
 
 
 def project_env(project):
@@ -63,15 +67,111 @@ def launch(tool, project, width, height, dpi):
         title = TOOLS[tool][0]
         command = [sys.executable, "-I", str(Path(__file__).resolve()), "--run", tool]
     # xterm uses points for its font and character cells for its geometry.
-    points = 11
+    points = 10 if tool in ('pair', 'mix') else 11
     pixel = points * dpi / 72
-    cols = max(22, min(96, int((width - 64) / (.65 * pixel))))
-    rows = max(6, min(30, int((height - 240) / (1.35 * pixel))))
+    cols = max(22, min(144, int((width - 64) / (.65 * pixel))))
+    rows = max(6, min(50, int((height - 240) / (1.35 * pixel))))
     argv = ["/usr/bin/xterm", "-class", "AuroraDevTerminal", "-title", "Aurora Dev " + title,
             "-fa", "DejaVu Sans Mono", "-fs", str(points), "-bg", "#141a30", "-fg", "#eef3ff",
             "-tn", "xterm-256color", "-xrm", "*selectToClipboard: true",
             "-b", "10", "-geometry", f"{cols}x{rows}", "-e", *command]
     return subprocess.Popen(argv, cwd=project, env=project_env(project), stdin=subprocess.DEVNULL)
+
+
+def device_page():
+    """Request the fixed device page. Never transfer a URL, code or clipboard."""
+    pipe = os.environ.get("AURORA_CAST")
+    if not pipe:
+        return False
+    try:
+        if not stat.S_ISFIFO(os.lstat(pipe).st_mode):
+            return False
+        fd = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        try:
+            return stat.S_ISFIFO(os.fstat(fd).st_mode) and os.write(fd, b"D") == 1
+        finally:
+            os.close(fd)
+    except (ValueError, OSError):
+        return False
+
+
+class DeviceLogin:
+    """Keep the real CLI and the tap target together. No terminal scraping."""
+    def __init__(self, owner):
+        self.owner = owner
+        self.process = None
+        self.last_request = -10
+        window = self.window = tk.Toplevel(owner.root)
+        window.title("Codex Login")
+        window.transient(owner.root)
+        window.protocol("WM_DELETE_WINDOW", self.cancel)
+        window.bind("<Escape>", self.cancel)
+        sw, sh = window.winfo_screenwidth(), window.winfo_screenheight()
+        scale = min(owner.scale, max(.8, (sw - 20) / 360))
+        def px(n):
+            return round(n * scale)
+
+        w, h = min(sw - 18, px(610)), min(max(210, sh - px(150)), px(480))
+        window.geometry(f"{w}x{h}")
+        window.configure(bg="#f1f4fa")
+        window.columnconfigure(0, weight=1)
+        window.rowconfigure(1, weight=1)
+        self.info = tk.Label(window, text="コードが出たら下のボタンから入力してください。",
+                             font=(FONT, -px(13)), wraplength=w-px(18), bg="#f1f4fa", fg="#1b304d")
+        self.info.grid(row=0, column=0, pady=px(6))
+        holder = tk.Frame(window, bg="#141a30", bd=0)
+        holder.grid(row=1, column=0, sticky="nsew", padx=px(8))
+        button = tk.Button(window, text="スマホで認証ページを開く", relief="flat", bd=0,
+                           font=(FONT, -px(15), "bold"), bg="#2159c9", fg="white",
+                           activebackground="#16449d", activeforeground="white",
+                           pady=px(9), command=self.open_page)
+        button.grid(row=2, column=0, sticky="ew", padx=px(8), pady=(px(8), 0))
+        link = tk.Label(window, text="https://auth.openai.com/codex/device", cursor="hand2",
+                        font=(FONT, -px(12), "underline"), fg="#174dba", bg="#f1f4fa")
+        link.grid(row=3, column=0, pady=px(6))
+        link.bind("<ButtonRelease-1>", self.open_page)
+        window.update_idletasks()
+        # The code stays in xterm's own PTY. Fit the text to the Fold cover.
+        points = max(6, min(10, round((w - 30) * 72 / (56 * .64 * owner.dpi))))
+        cell = points * owner.dpi / 72
+        cols = max(25, int((holder.winfo_width() - 16) / (.66 * cell)))
+        rows = max(6, int((holder.winfo_height() - 14) / (1.4 * cell)))
+        try:
+            self.process = subprocess.Popen([
+                "/usr/bin/xterm", "-into", str(holder.winfo_id()), "-title", "Codex Device",
+                "-fa", "DejaVu Sans Mono", "-fs", str(points), "-tn", "xterm-256color",
+                "-bg", "#141a30", "-fg", "#eef3ff", "-geometry", f"{cols}x{rows}",
+                "-b", "5", "-e", WRAPPER, "login"], cwd=Path.home(),
+                env=project_env(Path.home()), stdin=subprocess.DEVNULL)
+        except OSError:
+            window.destroy()
+            raise
+        window.after(350, self.poll)
+
+    def open_page(self, _=None):
+        now = monotonic()
+        if now - self.last_request < 2:
+            return
+        self.last_request = now
+        if device_page():
+            self.info.configure(text="認証したら Termux:X11 に戻ってください。")
+        else:
+            self.info.configure(text="スマホのブラウザで下のアドレスを開いてください。")
+
+    def cancel(self, _=None):
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            self.owner.processes.append(self.process)
+        self.window.destroy()
+        self.owner.finish_login(cancelled=True)
+
+    def poll(self):
+        if self.process.poll() is None:
+            self.window.after(350, self.poll)
+        else:
+            self.window.destroy()
+            # The xterm exit status alone doesn't establish a successful login.
+            self.owner.finish_login()
 
 
 class Launcher:
@@ -94,6 +194,11 @@ class Launcher:
             self.project = Path.home()
             self.message = "Projects を作れないためホームを選びました。"
         self.processes = []
+        self.auth_status = None
+        self.status_process = None
+        self.recheck = False
+        self.login = None
+        self.pending = None
         self.targets = {}
         self.focus = "project"
         self.pressed = None
@@ -128,12 +233,62 @@ class Launcher:
 
     def refresh(self):
         path = project_env(self.project)["PATH"]
-        self.available = {tool: bool(shutil.which("codex" if tool == "files" else tool, path=path)) for tool in TOOLS}
+        self.available = {name: bool(shutil.which(name, path=path))
+                          for name in ("codex", "claude", "tmux")}
+        self.available["files"] = self.available["codex"]
+        self.available["pair"] = self.available["codex"] and self.available["tmux"]
+        self.available["mix"] = self.available["pair"] and self.available["claude"]
+        if not self.available["codex"]:
+            self.auth_status = 127
+        elif self.status_process is None:
+            self.auth_status = None
+            try:
+                self.status_process = subprocess.Popen([WRAPPER, "status"], cwd=Path.home(),
+                    env=project_env(Path.home()), stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.root.after(200, self.check_status)
+            except OSError:
+                self.auth_status = 2
         self.draw()
 
+    def check_status(self):
+        result = self.status_process.poll()
+        if result is None:
+            self.root.after(300, self.check_status)
+            return
+        self.status_process = None
+        if self.recheck:
+            self.recheck = False
+            self.refresh()
+            return
+        self.auth_status = result
+        if self.message == "ログイン状態を確認します。":
+            self.message = "" if result == 0 else "認証を確認できません。ChatGPT のセキュリティ設定を確認してください。"
+        if not self.login and self.pending:
+            key, self.pending = self.pending, None
+            if result == 0:
+                self.activate(key)
+                return
+            self.message = "認証を確認できません。「ログイン」から再試行してください。"
+        self.draw()
+
+    def finish_login(self, cancelled=False):
+        self.login = None
+        self.recheck = self.status_process is not None
+        if cancelled:
+            self.pending = None
+            self.message = "ログインを中止しました。"
+        else:
+            self.message = "ログイン状態を確認します。"
+        self.refresh()
+
     def activate(self, key):
+        if self.login:
+            self.login.window.lift()
+            return
         self.message = ""
         if key == "project":
+            self.pending = None
             choice = filedialog.askdirectory(parent=self.root, initialdir=self.project,
                                              title="プロジェクトを選択", mustexist=True)
             if choice:
@@ -141,18 +296,33 @@ class Launcher:
         elif key == "refresh":
             self.refresh()
             return
-        elif key in TOOLS and not self.available[key]:
-            self.message = "Termux で aurora dev install を実行してください。"
-        else:
+        elif ((key in TOOLS and not self.available[key]) or
+              (key == "login" and not self.available["codex"])):
+            if key in ("tmux", "pair", "mix") and not self.available["tmux"]:
+                self.message = "tmux が必要です。Termux で bash install.sh を実行してください。"
+            else:
+                tool = "claude" if key == "claude" or (key == "mix" and self.available["codex"]) else "codex"
+                self.message = f"ログアウト後に Termux で aurora dev install {tool} を実行してください。"
+        elif key == "login" or (key in NEEDS_CODEX and self.auth_status != 0):
+            if self.auth_status == 0:
+                self.message = "Codex にログイン済みです。下から起動方法を選んでください。"
+            else:
+                try:
+                    self.pending = None if key == "login" else key
+                    self.login = DeviceLogin(self)
+                except OSError:
+                    self.pending = None
+                    self.message = "Termux で aurora dev login を実行してください。"
+        elif key in TOOLS or key == SHELL:
             try:
                 self.processes.append(launch(key, self.project, self.root.winfo_screenwidth(),
                                              self.root.winfo_screenheight(), self.dpi))
-                if key == "tmux":
+                if key in ("pair", "mix"):
+                    self.message = "下のタブで切り替えて、それぞれに依頼してください。"
+                elif key == "tmux":
                     self.message = "前回のセッションがあれば、その作業を再開します。"
                 elif key == "files":
                     self.message = "シェルなしで開きます。/exit の後に差分を確認します。"
-                elif key != SHELL:
-                    self.message = "初回のログインは開いた端末で進めてください。"
             except OSError as exc:
                 self.message = f"端末を開けません。{exc.strerror}"
         self.draw()
@@ -199,7 +369,6 @@ class Launcher:
         c.configure(scrollregion=(0, 0, w, self.content))
         c.delete("all")
         self.targets.clear()
-        self.pressed = None
 
         def label(x, y, text, size=14, color="#192741", bold=False, anchor="w", **kwargs):
             c.create_text(px(x), px(y), text=text, fill=color, anchor=anchor,
@@ -230,22 +399,39 @@ class Launcher:
                 path = "…" + path[2:]
         label(30, 96, path)
         label(width-31, 87, "変更  ›", 14, "#154fbb", True, "e")
-        for i, (tool, (title, icon, color)) in enumerate(TOOLS.items()):
-            y = 126 + 52*i
-            card(tool, 16, y, width-16, y+46)
-            card(None, 27, y+6, 62, y+41, color)
-            label(44, y+23, icon, 15, "white", True, "center")
-            label(75, y+23, title, 16, bold=True)
-            present = self.available[tool]
-            action = "接続  ›" if tool == "tmux" else "起動  ›"
-            label(width-32, y+23, action if present else "未導入", 13,
-                  "#165ac1" if present else "#795022", True, "e")
-        card(SHELL, 16, 386, width-16, 431, "#225dd3")
-        label(width/2, 408, "ここで Bash を開く", 15, "white", True, "center")
-        hint = ("初回のログインは各端末で進めます。" if all(self.available.values())
-                else "未導入のツールは Termux で aurora dev install")
-        label(width/2, 455, self.message or hint, 12, "#445475", False,
-              "center", width=w-px(36), justify="center")
+        status = {0: "ログイン済み", 1: "未ログイン", 127: "未導入", None: "確認中"}.get(self.auth_status, "確認が必要")
+        card("login", 16, 124, width-16, 173, "#e1f3ec" if self.auth_status == 0 else "#e1ebff")
+        label(30, 148, "Codex", 15, bold=True)
+        label(90, 148, status, 12, "#156249" if self.auth_status == 0 else "#334c78")
+        label(width-30, 148, "接続済み" if self.auth_status == 0 else "ログイン  ›", 14,
+              "#156249" if self.auth_status == 0 else "#174fba", True, "e")
+        label(20, 194, "並行して作業", 13, "#445475", True)
+        for n, (tool, subtitle) in enumerate((("pair", "実装 ＋ 読み取り専用のレビュー"),
+                                              ("mix", "2 つの AI に個別に依頼"))):
+            y = 210 + n*66
+            enabled = self.available[tool]
+            card(tool, 16, y, width-16, y+59, "#2056c1" if enabled else "#ffffff")
+            label(31, y+18, TOOLS[tool][0], 16, "white" if enabled else "#213557", True)
+            label(31, y+41, subtitle, 11, "#e1ecff" if enabled else "#546583")
+            label(width-30, y+29, "開く  ›" if enabled else "未導入", 13,
+                  "white" if enabled else "#775020", True, "e")
+        label(20, 354, "単独で開く", 13, "#445475", True)
+        half = width/2
+        for n, tool in enumerate(("codex", "claude", "tmux", "files")):
+            y = 370 + n//2*48
+            left, right = (16, half-4) if n%2 == 0 else (half+4, width-16)
+            card(tool, left, y, right, y+41)
+            title, icon, color = TOOLS[tool]
+            if width >= 372:
+                card(None, left+9, y+7, left+36, y+34, color)
+                label(left+22, y+20, icon, 12, "white", True, "center")
+            label(left+(44 if width >= 372 else 12), y+20, title, 13,
+                  "#1a3155" if self.available[tool] else "#65758e", True)
+        card(SHELL, 16, 466, width-16, 506, "#e1eaff")
+        label(width/2, 486, "ここで Bash を開く", 14, "#184aa7", True, "center")
+        hint = "並行作業では端末の下のタブで AI を切り替えます。"
+        label(width/2, 531, self.message or hint, 12, "#244578", False,
+              "center", width=w-px(48), justify="center")
 
 
 if __name__ == "__main__":

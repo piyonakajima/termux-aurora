@@ -4,6 +4,30 @@ set -euo pipefail
 [[ $(id -u) == 0 && -f /mnt/shell.py && -f /etc/aurora-termux-v1 ]] ||
     { echo 'Termux で bash install.sh を実行してください。' >&2; exit 1; }
 grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || { echo 'Debian 13 が必要です。'; exit 1; }
+# Update existing installations without apt/npm or changing Firefox.
+if [[ ${1:-} == --dev-only ]]; then
+    cd /opt/aurora
+    [[ ! -L /opt/aurora && -f start.sh && -f agents.py && -f dev.sh &&
+       $(readlink /usr/local/bin/aurora-dev) == /opt/aurora/dev.sh ]] ||
+        { echo '先に bash install.sh を実行してください。' >&2; exit 1; }
+    command -v tmux >/dev/null && command -v xterm >/dev/null || exit 1
+    stage=$(mktemp -d .dev.XXXXXXXX)
+    trap 'rm -rf -- "$stage"' EXIT
+    install -m 644 -t "$stage" /mnt/{team,agents}.py
+    install -m 755 /mnt/dev.sh "$stage/dev.sh"
+    bash -n "$stage/dev.sh"
+    python3 -B - "$stage" <<'PYDEV'
+import sys
+from pathlib import Path
+import tkinter, layout
+for src in Path(sys.argv[1]).glob("*.py"):
+    compile(src.read_bytes(), src.name, "exec")
+PYDEV
+    # Publish dependencies first. Each rename stays on this filesystem.
+    for file in team.py dev.sh agents.py; do mv -fT -- "$stage/$file" "$file"; done
+    echo aurora-dev-ready
+    exit 0
+fi
 export DEBIAN_FRONTEND=noninteractive
 export LANG=C.UTF-8
 apt-get -o Acquire::Retries=3 update

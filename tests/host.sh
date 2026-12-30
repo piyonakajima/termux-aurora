@@ -80,6 +80,10 @@ case "$1 ${2:-}" in
                 [[ $3 == --isolated && $4 == -- && $5 == /bin/bash ]]
                 if [[ -z ${MOCK_BASH_FAIL:-} ]]; then echo aurora-bash-ready; fi
                 exit "${MOCK_BASH_FAIL:-0}" ;;
+            --dev-only)
+                [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $8 == /mnt/provision.sh && $# == 9 ]]
+                if [[ -z ${MOCK_DEPLOY_FAIL:-} ]]; then echo aurora-dev-ready; fi
+                ;;
             /mnt/provision.sh)
                 [[ $3 == --isolated && $4 == --bind && $5 == "$PWD/desktop:/mnt" && $# == 8 ]]
                 exit "${MOCK_PROVISION:-0}"
@@ -177,7 +181,7 @@ case "$1 ${2:-}" in
             /opt/aurora/dev-deps.sh)
                 [[ $4 == --user && $5 == root && $# == 8 ]]
                 exit "${MOCK_DEPS:-0}" ;;
-            install|doctor|verify|live|files|claude|codex|cmux|tmux)
+            install|doctor|verify|live|files|claude|codex|cmux|tmux|pair|mix|login|status|review)
                 [[ $4 == --user && $5 == aurora && $6 == -- && $7 == /usr/local/bin/aurora-dev ]]
                 exit "${MOCK_DEV:-0}" ;;
             root|aurora) ;;
@@ -335,6 +339,10 @@ bash install.sh >/dev/null
 [[ $(grep -c '^pd install --name' "$PREFIX/log") == 1 ]]
 [[ $(head -n 1 "$launcher") == "#!$PREFIX/bin/bash" ]]
 grep -q '^pkg install .* pulseaudio' "$PREFIX/log"
+packages=$(grep -c '^pkg ' "$PREFIX/log")
+MOCK_DEPLOY_FAIL=1 expect_failure bash install.sh --dev-only
+bash install.sh --dev-only
+[[ $(grep -c '^pkg ' "$PREFIX/log") == "$packages" ]]
 aurora root
 aurora shell
 aurora doctor >"$tmp/inactive.log"
@@ -388,6 +396,8 @@ expect_failure aurora dev install claude codex
 expect_failure aurora dev claude --bad-flag
 expect_failure aurora dev unknown
 expect_failure aurora dev files /
+expect_failure aurora dev pair extra
+expect_failure aurora dev login https://example.org
 MOCK_DEPS=1 expect_failure aurora dev install
 if grep -q '/usr/local/bin/aurora-dev' "$PREFIX/log"; then exit 1; fi
 aurora dev install
@@ -395,7 +405,7 @@ logged 'pd login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps
 logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install'
 aurora dev install codex
 logged 'pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev install codex'
-for sub in claude codex cmux tmux doctor verify live files; do
+for sub in claude codex cmux tmux doctor verify live files pair mix login status review; do
     aurora dev "$sub"
     logged "pd login aurora --isolated --user aurora -- /usr/local/bin/aurora-dev $sub"
 done
@@ -497,6 +507,8 @@ MOCK_BRIDGE=xYCG TERMUX__USER_ID=13 aurora --safe >/dev/null
 logged "am start --user 13 $home"
 [[ $(grep -c '^am start' "$PREFIX/log") == $((opens+2)) ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
+MOCK_BRIDGE=xD TERMUX__USER_ID=12 aurora --manual >/dev/null
+logged 'am start --user 12 -a android.intent.action.VIEW -d https://auth.openai.com/codex/device'
 expect_failure aurora --android
 expect_failure aurora chrome https://example.com
 MOCK_BRIDGE=xY TERMUX__USER_ID=12 aurora --safe --android --hidpi >"$tmp/hd.log"
@@ -506,7 +518,7 @@ logged 'pref displayResolutionMode:native displayFilteringMode:nearest'
 logged 'pref list'
 logged 'x11 :1 -nolisten tcp -dpi 144 -legacy-drawing'
 logged 'am start --user 12 -a android.intent.action.VIEW -d https://www.youtube.com/ com.android.chrome'
-[[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == 1 ]]
+[[ $(grep -c 'android.intent.action.VIEW' "$PREFIX/log") == 2 ]]
 if compgen -G "$PREFIX/tmp/.X11-unix/aurora.*" >/dev/null; then exit 1; fi
 MOCK_AM=error expect_failure aurora chrome
 grep -Fq 'Chrome の起動を確認できません' "$tmp/output"

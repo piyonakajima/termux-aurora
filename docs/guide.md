@@ -336,23 +336,29 @@ Termux で `aurora doctor` を実行すると、Debian 側の依存パッケー�
 
 ### 導入と起動
 
-Aurora からログアウトして Debian シェルも終了し、Termux で実行します。通常のインストールだけで Git、SSH、ripgrep、tmux と Bash を使えます。
+すでに Aurora と Codex がある場合は、Aurora からログアウトし、Debian のシェルもすべて閉じてから Termux で実行します。
 
 ```bash
-cd "$HOME/termux-aurora" &&
-git pull --ff-only &&
-bash install.sh &&
-aurora dev install &&
-aurora dev
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora dev
 ```
 
-`aurora dev install` は Debian の Node.js、npm、bubblewrap を用意します。その後、一般ユーザーの `~/.local` に [Claude Code](https://code.claude.com/docs/en/setup)、[Codex CLI](https://github.com/openai/codex)、[cmux TUI](https://cmux.com/docs/tui) を npm でインストールします。ツールを絞る場合は `aurora dev install claude` 、`aurora dev install codex` 、`aurora dev install cmux` のいずれかを使えます。更新や失敗したツールの再試行にも同じコマンドを使います。
+`--dev-only` は開発モードを更新します。パッケージの更新や Firefox の再設定はありません。次回からは `aurora dev` だけで起動します。
 
-`aurora dev` はセーフモードを 144 DPI で起動します。`[4/4]` が表示されたら Termux:X11 を開きます。すでに起動している場合は、どちらのモードでも左上の山から「AI 開発」を選べます。
+初めてなら [Aurora のインストール](../README.md#インストール) で Git、SSH、ripgrep、tmux と Bash が入ります。AI ツールの導入時も Aurora と Debian シェルを閉じておきます。
+
+| 使いたいツール | Termux で実行するコマンド |
+| --- | --- |
+| [Codex CLI](https://github.com/openai/codex) のみ | `aurora dev install codex` |
+| [Claude Code](https://code.claude.com/docs/en/setup) のみ | `aurora dev install claude` |
+| 両方 | `aurora dev install` |
+
+導入時に Debian の Node.js、npm、bubblewrap などを用意し、一般ユーザーの `~/.local` に各 CLI をインストールします。ツールの更新にも同じコマンドを使えます。以前の [cmux TUI](https://cmux.com/docs/tui) を使い続ける場合だけ、`aurora dev install cmux` で導入し、`aurora dev cmux` で起動します。
+
+`aurora dev` はセーフモードを 144 DPI で起動します。`[4/4]` が表示されたら Termux:X11 を開きます。すでにデスクトップを開いている場合は、左上の山から「AI 開発」を選べます。
 
 ### 作業フォルダを決める
 
-最初は Debian の `~/Projects` が開きます。Termux 側のファイルや Git 設定は自動共有しません。例として「ここで Bash を開く」を押し、次を実行すると、Aurora 自身のソースを Debian 内で編集できます。
+最初は Debian の `~/Projects` が開きます。Termux 側のファイルや Git 設定は自動共有しません。例として「Bash」を押し、次を実行すると、Aurora 自身のソースを Debian 内で編集できます。
 
 ```bash
 cd ~/Projects
@@ -363,15 +369,34 @@ git clone https://github.com/piyonakajima/termux-aurora.git
 
 ### ログインと並行作業
 
-初回の認証は各ツールの端末で行います。利用できる機能や料金は各ツールの契約内容によって異なります。[Claude Code](https://code.claude.com/docs/en/authentication) でブラウザが開かなければ、表示された案内に従ってログイン URL を Firefox で開きます。[Codex](https://developers.openai.com/codex/auth) のブラウザ認証が進まないときは「ここで Bash を開く」で `codex login --device-auth` を試してください。アカウントによってはデバイスコードの認証を許可する設定が必要です。認証コード、トークン、API キーをスクリーンショットや Issue に貼らないでください。
+Codex に「Finish signing in via your browser」と出たまま進まない場合は、`Esc` を押して「Sign in with Device Code」を選べます。新しい Aurora Dev では「ログイン」から [デバイスコード認証](https://developers.openai.com/codex/auth/) を始められます。
 
-tmux をタップし、`Ctrl+B` を押して離した後に `%` で左右、`"` で上下に分割します。片側で `claude` 、もう片側で `codex` を実行できます。両方に編集を頼むなら別々の作業コピーを使ってください。`Ctrl+B` に続けて `d` で離れ、もう一度 tmux を押すと、起動中の `aurora` セッションに戻ります。再接続時は前の作業場所を引き継ぎます。Aurora のログアウトや Android によるプロセス終了をまたぐ復元は保証できません。
+1. ChatGPT の「設定」→「セキュリティ」でデバイスコードによるログインを有効にします。組織のワークスペースでは管理者の許可が必要な場合があります。
+2. 「ログイン」を押して、開いた端末にコードが表示されるのを待ちます。
+3. 「スマホで認証ページを開く」を押します。Android の既定のブラウザで OpenAI の認証ページが開きます。自分で始めたログインのコードを入力し、Termux:X11 に戻ります。
 
-cmux は Linux 向けのターミナル版です。`Ctrl+B` に続けて `t` でタブ、`W` でワークスペースを作れます。通常起動の cmux では `Ctrl+B` の後の `d` が終了操作になるので注意してください。
+ボタンが開くのは OpenAI の固定 URL です。コードの自動転送はありません。ログイン URL やコードはスクリーンショットや Issue に載せないでください。Claude Code は初回に [Claude の案内](https://code.claude.com/docs/en/authentication) に従って別にログインします。
+
+| 操作 | Termux から起動 | 内容 |
+| --- | --- | --- |
+| Codex の状態確認 | `aurora dev status` | アカウント情報を表示せず、ログイン状態を確認 |
+| ログイン | `aurora dev login` | デバイスコードで認証。ログイン済みなら再認証せずに終了 |
+| Codex × 2 | `aurora dev pair` | Codex、Review、Bash の 3 タブ。Review は Codex の読み取り専用モード |
+| Codex ＋ Claude | `aurora dev mix` | Codex、Claude、Bash の 3 タブ |
+
+作業フォルダを選ぶと、どのタブも同じフォルダで起動します。画面下のタブ名を押すと切り替わります。例えば Codex に「検索ボタンの不具合を直して」と頼み、変更後に Review に「差分を読んで、テストが足りない箇所を教えて」と頼みます。依頼や回答は他のタブに転送されません。
+
+両方の AI に編集を頼むなら、作業コピーを 2 つ用意し、別々のフォルダを選んで「Codex」と「Claude Code」を個別に開いてください。
+
+1 回の指示で調査を分担させたいときは、単独の「Codex」で「サブエージェントを 2 人使い、片方は実装、もう片方はテストを読んで、原因の候補をまとめて」と頼めます。[Codex のサブエージェント](https://developers.openai.com/codex/subagents/) は親の権限設定を引き継ぎます。利用枠や料金は各サービスの契約によります。
+
+`Ctrl+B` を押して離し、`d` を押すと tmux から離れます。同じ作業フォルダで同じ組み合わせを選ぶと、セッションが動いている間は再接続できます。Aurora からのログアウトや Android によるプロセス終了をまたぐ復元は保証できません。
+
+手動で分割する場合は単独の「tmux」を押します。`Ctrl+B` の後に `%` で左右、`"` で上下に分割できます。こちらは従来の `aurora` セッションに接続します。
 
 ### Fold での動作確認
 
-インストール後に Termux で実行します。デスクトップは閉じたままで構いません。
+インストール後に Termux で実行します。Codex だけを使う場合は `aurora dev verify codex` で確認できます。デスクトップは閉じたままで構いません。
 
 ```bash
 aurora dev verify
@@ -407,8 +432,8 @@ aurora dev live
 Galaxy Fold の PRoot では Codex の初期画面が開いても、コマンドの実行前に「マウントを隔離できません」と出ることがあります。[Codex 側の報告](https://github.com/openai/codex/issues/47402) と同じ症状です。ファイルモードは Codex の [MCP 連携](https://developers.openai.com/codex/mcp/) を使い、シェルを起動せずにファイルをやり取りします。
 
 1. 「AI 開発」で Debian の `~/Projects` 以下にあるプロジェクトを一つ選び、「Codex ファイル」を押します。Termux から `aurora dev files` を実行するか、フォルダが未選択の場合は、専用の `~/Projects/AuroraFiles` が開きます。
-2. 画面のパスを確認して `y` で開始します。初回は Codex にログインします。空のフォルダなら「project_propose で hello.py に、今日の日付を表示する Python プログラムを新規提案して」と頼んでみてください。
-3. `/exit` で Codex を終了すると、Aurora がファイルごとに差分を表示します。`y` を入力したファイルだけ保存します。Enter で見送った案や、異常終了した回の案は残りません。実行やテストには「ここで Bash を開く」を使います。
+2. 初回は Codex にログインし、画面のパスを確認して `y` で開始します。空のフォルダなら「project_propose で hello.py に、今日の日付を表示する Python プログラムを新規提案して」と頼んでみてください。
+3. `/exit` で Codex を終了すると、Aurora がファイルごとに差分を表示します。`y` を入力したファイルだけ保存します。Enter で見送った案や、異常終了した回の案は残りません。実行やテストには「Bash」を使います。
 
 保存時に元のファイルが変わっていた場合は、上書きせずに別名で残すか確認します。表示された保存先を確認して `copy` と入力すると、同じフォルダに `aurora-draft-` で始まるテキストファイルとして変更案を残せます。Enter だけなら破棄します。別名で保存しても、元のファイルには反映していないため、終了時に件数を表示します。
 
@@ -418,7 +443,7 @@ Galaxy Fold の PRoot では Codex の初期画面が開いても、コマンド
 
 ### うまく動かないとき
 
-Termux の `aurora dev doctor` は CLI の起動とバージョンを確認します。個別導入で省略したツールも未導入と表示します。アカウントや推論はテストしません。画面を使わずに動かすときは Termux から `aurora dev tmux` 、`aurora dev claude` 、`aurora dev codex` 、`aurora dev cmux` を使えます。
+Termux の `aurora dev doctor` は Node.js、npm、tmux、Claude Code、Codex の起動とバージョンを確認します。省略したツールも未導入と表示します。アカウントや推論はテストしません。Codex のログイン状態だけを確認するには `aurora dev status` を使います。
 
 Android の PRoot では Linux の名前空間やサンドボックスが使えず、起動後にエージェントのコマンド実行が失敗する場合があります。Aurora は各ツールの承認や保護設定を変更しません。必要な機能が使えない場合は、Aurora の Bash から自分の Linux 開発機に SSH で接続して実行する方法もあります。
 

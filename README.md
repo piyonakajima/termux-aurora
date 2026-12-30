@@ -187,26 +187,32 @@ cd ~/termux-aurora && git pull --ff-only && bash firefox.sh --enable && aurora
 
 ## AI 開発
 
-<p align="center">
-  <a href="docs/dev.png"><img src="docs/dev.png" width="43%" alt="Aurora Dev で作業フォルダとツールを選ぶ画面。AI ツールの追加前"></a>
-  <a href="docs/dev-tmux.png"><img src="docs/dev-tmux.png" width="43%" alt="同じデスクトップで tmux の端末を左右に分割"></a>
-</p>
-
-左上の山から「AI 開発」を選ぶと、プロジェクトごとにターミナルを開けます。アプリ検索で `codex` や `claude` と入力しても同じ画面を開きます。Git、SSH クライアント、ripgrep、tmux は標準で入ります。
-
-Claude Code、Codex CLI、cmux TUI は追加インストールです。旧版では先に [Aurora を更新](#更新) してください。Aurora と Debian シェルを終了して、Termux で実行します。
+Aurora に Codex を入れてある場合は、Aurora からログアウトして Debian のシェルも閉じ、Termux で次の 1 行を実行します。Firefox の設定を残したまま開発モードを更新します。
 
 ```bash
-aurora dev install && aurora dev
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora dev
 ```
 
-`[4/4]` が出たら Termux:X11 を開きます。「作業フォルダ」を選び、使いたいツールをタップしてください。初回のログインは各ツールの案内に従います。次回は `aurora dev` だけで起動します。通常モードの左右配置を使う場合は、`aurora` で起動して左上の山から「AI 開発」を開きます。
+初めて使う場合は [Aurora をインストール](#インストール) し、ログアウトしてから Termux で `aurora dev install codex` を実行します。Claude Code も使うなら `aurora dev install` で両方入ります。tmux は標準で入っているので、cmux は不要です。
 
-Fold で動作を確かめるには、Termux で `aurora dev verify` を実行します。初期画面、Codex のシェル、ファイルモードを個別に検査します。ログインは不要です。
+起動ログに `[4/4]` が出たら Termux:X11 を開きます。次回からは `aurora dev` だけで起動します。デスクトップを開いているときは左上の山から「AI 開発」を選びます。
+
+初回は ChatGPT の「設定」→「セキュリティ」でデバイスコードによるログインを有効にします。Aurora Dev の「ログイン」を押し、コードが出たら「スマホで認証ページを開く」を押してください。OpenAI のページにそのコードを入力します。[ログインの手順](docs/guide.md#ログインと並行作業)
+
+作業フォルダを選んで、次のどちらかを押します。
+
+| ボタン | 画面下のタブ | 使い方の例 |
+| --- | --- | --- |
+| Codex × 2 | Codex、Review、Bash | Codex に実装を頼み、読み取り専用の Review に差分を確認してもらう |
+| Codex ＋ Claude | Codex、Claude、Bash | Codex に不具合の修正を、Claude に再現条件の調査を頼む |
+
+タブ名をタップして切り替え、それぞれに指示します。起動しただけでは AI 同士は会話しません。1 回の依頼で分担から結果の取りまとめまで任せるなら、単独の「Codex」で [サブエージェント](https://developers.openai.com/codex/subagents/) を使うように頼めます。
+
+Codex の動作を確かめるには、Termux で `aurora dev verify codex` を実行します。初期画面、Codex のシェル、ファイルモードを個別に検査します。ログインは不要です。
 
 **「マウントを隔離できません」と出たら**、その下の `codex files` を見てください。`OK` なら「AI 開発」で作業フォルダを選び「Codex ファイル」を押します。Termux では `aurora dev files` で Debian の `~/Projects/AuroraFiles` を開けます。シェルを使わずにコードを読み、変更案を作れます。`/exit` で終了後、差分を確認して保存するファイルだけ `y` を入力します。[ファイルモードの使い方と制限](docs/guide.md#codex-ファイルモード)
 
-ログイン後は `aurora dev live` で両方のモデルに一時ファイルを読ませ、返答が中身と一致するか試せます。`y` で開始すると利用枠を消費し、料金が発生する場合があります。
+ログイン後は `aurora dev live codex` で一時ファイルを読ませ、返答が中身と一致するか試せます。`y` で開始すると利用枠を消費し、料金が発生する場合があります。
 
 [Fold での動作確認と失敗した場合の対処](docs/guide.md#fold-での動作確認) · [個別インストール、プロジェクトの準備と並行作業](docs/guide.md#ai-開発)
 

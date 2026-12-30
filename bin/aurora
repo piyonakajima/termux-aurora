@@ -26,8 +26,12 @@ aurora youtube  セーフモードで Aurora を起動して内部の専用ウ�
 aurora youtube --compat  タブが落ちる場合に、別の設定で YouTube を開く
 aurora youtube --compat --no-sysvipc  --shm-helper のエラーが出る場合の検査用
 aurora youtube-android  Android 版 Chrome で YouTube を開く
-aurora dev      Aurora 内で AI 開発ウインドウを開く
-aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（指定なしで全件）
+aurora dev      作業フォルダを選び、AI を並行して使う
+aurora dev login   Codex のデバイスコードを表示
+aurora dev status  Codex のログイン状態を確認
+aurora dev pair    Codex と読み取り専用の Codex を tmux で起動
+aurora dev mix     Codex と Claude Code を tmux で起動
+aurora dev install [claude|codex|cmux]  開発ツールを追加・更新（省略時は Claude Code と Codex）
 aurora dev doctor   開発ツールのバージョンを確認
 aurora dev verify [claude|codex]   初期画面を検査（ログイン不要）
 aurora dev live [claude|codex]     ログイン後にファイル読み取りを試す（利用枠を消費）
@@ -120,6 +124,13 @@ TEXT
 TEXT
             ;;
         dev) cat <<'TEXT'
+  aurora dev login
+  aurora dev status
+「AI 開発」の「ログイン」でコードを表示し「スマホで認証ページを開く」を押します。
+ChatGPT の設定 → セキュリティでデバイスコード認証を有効にしてください。
+  aurora dev pair
+  aurora dev mix
+下のタブを押して切り替え、各 AI に個別に依頼します。Review は読み取り専用です。
   aurora dev verify
 一時フォルダで Claude Code と Codex の初期画面を確認します。片方だけなら末尾に claude または codex を付けます。
 codex sandbox が NG で codex files が OK の場合は次を使えます。
@@ -136,7 +147,7 @@ codex files も NG なら aurora dev install codex で更新して再確認し�
 未導入や起動できないツールは、ログアウト後に個別に導入できます。
   aurora dev install codex
 codex の代わりに claude または cmux も指定できます。tmux は bash install.sh に含まれます。
-Codex の認証画面が出ないときは AI 開発 → ここで Bash を開く → codex login --device-auth を試します。
+cmux は任意です。ログインで開くページは https://auth.openai.com/codex/device です。
 認証情報はログや Issue に貼らないでください。
 TEXT
             ;;
@@ -181,7 +192,7 @@ case ${1:-} in
                 verify|live)
                     (( $# == 1 )) || { (( $# == 2 )) && [[ $2 == claude || $2 == codex ]]; } ||
                         die '対象は claude または codex を1つ指定するか、省略してください。' ;;
-                claude|codex|cmux|tmux|doctor|files) (( $# == 1 )) || die '追加の引数は不要です。' ;;
+                claude|codex|cmux|tmux|doctor|files|pair|mix|login|status|review) (( $# == 1 )) || die '追加の引数は不要です。' ;;
                 *) usage >&2; exit 2 ;;
             esac
             mode=devcli
@@ -642,7 +653,8 @@ else
     printf '音声出力を開始できません。音なしで起動します。Termux で aurora doctor を実行してください。\n' >&2
 fi
 # Use the existing X11 mount, without sharing storage or opening TCP.
-# The default bridge can open only the settings picker and Google Home.
+# D opens the public Codex device page on request. The guest sends no URL,
+# authorization code, credentials or clipboard contents to the host.
 if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
     mkfifo -m 600 "$bridge_dir/open"; then
     (
@@ -650,7 +662,7 @@ if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
         while IFS= read -r -N 1 key; do
             case $key in
                 C|Y) (( android )) || continue ;;
-                T|G) ;;
+                T|G|D) ;;
                 *) continue ;;
             esac
             (( SECONDS - last >= 2 )) || continue
@@ -658,6 +670,8 @@ if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
             case $key in
                 C|Y) android_browser "$key" </dev/null || : ;;
                 T|G) cast_settings "$key" </dev/null || : ;;
+                D) start_android_activity -a android.intent.action.VIEW -d https://auth.openai.com/codex/device </dev/null ||
+                       echo 'スマホのブラウザで https://auth.openai.com/codex/device を開いてください。' >&2 ;;
             esac
         done
     ) <>"$bridge_dir/open" 8>&- 9>&- &

@@ -22,7 +22,10 @@ check_launcher
 # firefox.sh --enable has already tested this exact build. This update must
 # not run pkg/apt, which could replace the working Termux PRoot or Firefox.
 browser_only=0
-if (( $# )); then
+dev_only=0
+if [[ $# == 1 && $1 == --dev-only ]]; then
+    dev_only=1
+elif (( $# )); then
     [[ $# == 1 && $1 == --firefox-only && -r $src/desktop/browser.py &&
        ${PD_PROOT_BIN:-} == "$PREFIX"/libexec/*/proot ]] ||
         die '導入は bash install.sh、Firefox の設定は bash firefox.sh --enable を実行してください。'
@@ -45,12 +48,12 @@ trap install_error ERR
 # Do not run package upgrades under a live desktop or another installer.
 # A first install may still need the package which provides flock.
 if ! command -v flock >/dev/null; then
-    (( ! browser_only )) || die 'flock がありません。bash install.sh を実行してください。'
+    (( ! browser_only && ! dev_only )) || die 'flock がありません。bash install.sh を実行してください。'
     pkg install -y util-linux
 fi
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
 flock -n 9 || die 'Aurora と Debian シェルを終了し、ほかのインストールが終わってから再実行してください。'
-if (( ! browser_only )); then
+if (( ! browser_only && ! dev_only )); then
     pkg install -y x11-repo
     pkg install -y proot proot-distro termux-x11-nightly util-linux pulseaudio
     # Check capabilities instead of relying on the version number in a package name.
@@ -77,14 +80,18 @@ if grep -Fxq aurora <<<"$containers"; then
            $(<"$staging/owner") == 'aurora-termux-v1' ]] ||
         die '同名の Debian 環境がすでにあり、Aurora の管理下と確認できません。変更せずに終了します。'
 else
-    (( ! browser_only )) || die '既存の Aurora が見つかりません。bash install.sh を実行してください。'
+    (( ! browser_only && ! dev_only )) || die '既存の Aurora が見つかりません。bash install.sh を実行してください。'
     proot-distro install --name aurora debian:trixie
     # Mark before apt starts so an interrupted package installation can be retried.
     printf '%s\n' aurora-termux-v1 >"$staging/owner"
     proot-distro copy "$staging/owner" "$marker"
 fi
 
-if (( browser_only )); then
+if (( dev_only )); then
+    step='AI 開発の更新'
+    ready=$(proot-distro login aurora --isolated --bind "$src/desktop:/mnt" -- /bin/bash /mnt/provision.sh --dev-only)
+    grep -Fxq aurora-dev-ready <<<"${ready//$'\r'/}" || die 'AI 開発を更新できませんでした。'
+elif (( browser_only )); then
     step='Firefox の起動設定の更新'
     loader=${PREFIX%/usr}/applib/libproot-loader.so
     if [[ ! -f $loader ]]; then loader=$dest/loader; fi
@@ -134,6 +141,10 @@ mv -fT -- "$staging/launcher" "$launcher"
 if (( browser_only )); then
     mv -fT -- "$staging/firefox" "$PREFIX/libexec/aurora-firefox.conf"
     echo '設定を保存しました。次回から aurora で Firefox の互換設定を使います。'
+    exit 0
+fi
+if (( dev_only )); then
+    echo 'AI 開発を更新しました。Termux で aurora dev を実行してください。'
     exit 0
 fi
 printf '\n準備ができました。Termux:X11 の APK を入れたら、Termux で aurora を実行してください。\n'

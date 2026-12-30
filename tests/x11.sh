@@ -15,6 +15,30 @@ elif [[ ${1:-} == safe ]]; then
 elif [[ ${1:-} == dev ]]; then
     export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1
     geometry=1190x1540
+    # Inert CLI and a private FIFO exercise the sign-in UI without credentials.
+    export AURORA_CAST="$HOME/test-device"
+    mkfifo "$AURORA_CAST"
+    exec 8<>"$AURORA_CAST"
+    mkdir -p "$HOME/.local/bin"
+    [[ ! -e "$HOME/.local/bin/codex" && ! -e "$HOME/.local/bin/claude" ]]
+    cat >"$HOME/.local/bin/codex" <<'MOCK'
+#!/bin/bash
+case "$*" in
+    'login status')
+        if [[ -f $HOME/test-signed-in ]]; then echo 'Logged in'; exit 0; fi
+        echo 'Not logged in' >&2; exit 1 ;;
+    'login --device-auth')
+        echo 'Device login test only. No account is connected.'
+        touch "$HOME/started-device"
+        for _ in {1..160}; do [[ ! -f $HOME/test-signed-in ]] || exit 0; sleep .1; done
+        exit 1 ;;
+    '--no-daemon') echo 'Codex'; touch "$HOME/started-codex"; exec sleep 60 ;;
+    '--no-daemon --sandbox read-only') echo 'Review'; touch "$HOME/started-review"; exec sleep 60 ;;
+    *) exit 2 ;;
+esac
+MOCK
+    chmod +x "$HOME/.local/bin/codex"
+    ln -s /bin/false "$HOME/.local/bin/claude"
 elif [[ ${1:-} == firefox ]]; then
     export DISPLAY=:101 AURORA_FIREFOX_COMPAT=1
     geometry=1280x960
@@ -140,9 +164,35 @@ xprop -root _NET_WORKAREA
 if [[ ${1:-} == dev ]]; then
     dev=$(wait_window '^Aurora Dev$')
     sleep .5
-    scrot -o .screens/dev.png
     eval "$(xdotool getwindowgeometry --shell "$dev")"
-    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*253/480))" click 1
+    dw=$WIDTH dh=$HEIGHT
+    scrot -o .screens/dev.png
+    # Picking a pair while logged out first opens device authorization.
+    xdotool mousemove --window "$dev" "$((dw/2))" "$((dh*239/558))" click 1
+    auth=$(wait_window '^Codex Login$')
+    for _ in {1..60}; do [[ ! -e $HOME/started-device ]] || break; sleep .1; done
+    [[ -e $HOME/started-device && ! -e $HOME/started-codex ]]
+    eval "$(xdotool getwindowgeometry --shell "$auth")"
+    scrot -o .screens/dev-login.png
+    xdotool mousemove --window "$auth" "$((WIDTH/2))" "$((HEIGHT*430/480))" click 1
+    IFS= read -r -t 5 -N 1 -u 8 key
+    [[ $key == D ]]
+    touch "$HOME/test-signed-in"
+    for _ in {1..120}; do
+        [[ ! -e $HOME/started-codex || ! -e $HOME/started-review ]] || break
+        sleep .1
+    done
+    [[ -e $HOME/started-codex && -e $HOME/started-review ]]
+    echo 'Device sign-in button and both Codex tabs passed with mock clients.'
+    socket=$(PYTHONPATH=/opt/aurora python3 -c 'import team; print(team.server(team.project_dir(),"pair")[2])')
+    tmux -L "$socket" list-windows -t pair
+    scrot -o .screens/dev-pair.png
+    tmux -L "$socket" kill-server
+    rm "$HOME/.local/bin/"{codex,claude}
+    sleep .5
+    xdotool windowactivate --sync "$dev"
+    eval "$(xdotool getwindowgeometry --shell "$dev")"
+    xdotool mousemove --window "$dev" "$((WIDTH/4))" "$((HEIGHT*438/558))" click 1
     timeout 12 xdotool search --sync --onlyvisible --class '^AuroraDevTerminal$'
     for _ in {1..40}; do tmux has-session -t 'aurora' 2>/dev/null && break; sleep .2; done
     tmux has-session -t 'aurora'
@@ -157,7 +207,7 @@ if [[ ${1:-} == dev ]]; then
     tmux detach-client -s aurora
     sleep .5
     xdotool windowactivate --sync "$dev"
-    xdotool mousemove --window "$dev" "$((WIDTH/2))" "$((HEIGHT*253/480))" click 1
+    xdotool mousemove --window "$dev" "$((WIDTH/4))" "$((HEIGHT*438/558))" click 1
     for _ in {1..40}; do
         if [[ $(tmux display-message -p -t aurora: '#{session_attached}') == 1 ]]; then break; fi
         sleep .2

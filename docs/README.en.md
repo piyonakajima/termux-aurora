@@ -74,13 +74,21 @@ When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora
 
 ## Coding tools
 
-Git, OpenSSH client, ripgrep and tmux are included. Close the desktop and Debian shells, [update Aurora](#back-up-and-update), then run this in Termux to add Claude Code, Codex CLI and cmux TUI.
+Already using Codex in Aurora? Log out of Aurora, close all Debian shells and run this once in Termux. It updates Aurora Dev without upgrading packages or changing your Firefox settings.
 
 ```bash
-aurora dev install && aurora dev
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora dev
 ```
 
-To install one package, append `claude`, `codex` or `cmux` to `aurora dev install`. CLI packages install under the Debian user's `~/.local`. Open Termux:X11 after `[4/4]`. Select a project folder under `~/Projects` and tap a tool to sign in. Both desktops also offer **AI 開発** in the mountain menu. Tapping tmux reconnects to the current Aurora session while it remains alive.
+A fresh Aurora installation includes Git, OpenSSH client, ripgrep, Bash and tmux. Run `aurora dev install codex` for Codex alone or `aurora dev install` for both Codex and Claude Code. To add Claude Code later, use `aurora dev install claude`. Legacy cmux TUI is optional and available through `aurora dev install cmux`.
+
+On subsequent launches, run `aurora dev` and open Termux:X11 after `[4/4]`. On a running desktop, choose **AI 開発** from the mountain menu.
+
+Enable [device code sign-in](https://developers.openai.com/codex/auth/) in ChatGPT security settings. Tap **ログイン** and wait for the code. Tap **スマホで認証ページを開く** to open the official OpenAI page in Android’s default browser. Enter the code there yourself, then return to Termux:X11. Keep the code private. From Termux, `aurora dev login` starts sign-in and `aurora dev status` checks it. Claude Code has its own sign-in.
+
+Pick a project, then tap **Codex × 2** (`aurora dev pair`) for Codex, a read-only Codex review tab and Bash, or **Codex ＋ Claude** (`aurora dev mix`) for Codex, Claude and Bash. Tap the names at the bottom to switch tabs. Each agent waits for your instructions and works in the same directory. For simultaneous edits, launch the individual tools in separate working copies. For a single coordinated task, open Codex and explicitly ask [subagents](https://developers.openai.com/codex/subagents/) to divide the work and report back.
+
+Press `Ctrl+B`, then `d` to detach. Select the same project and pairing to reattach to a running session. Logging out of Aurora or Android terminating a process can end the session. The standalone tmux button still opens the original `aurora` session.
 
 Use `aurora dev doctor` to check CLI versions. Run `aurora dev verify` in Termux to open both CLIs in temporary terminals and test a local file read with `codex sandbox`. Startup can require internet access. This check needs no login and sends no prompts. An exit code of 3 means both requested screens opened but the sandbox read failed. Keep the sandbox enabled. Android may limit command execution under PRoot.
 

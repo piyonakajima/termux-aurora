@@ -25,7 +25,7 @@ run_guest() {
     runuser -u aurora -- env -i HOME=/home/aurora LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin \
         timeout -k 5s "$1" /usr/local/bin/proot -r / -w /home/aurora "${@:2}"
 }
-install -Dm644 -t /opt/aurora /src/desktop/{agent_probe,agent_live,codex_files,project_files}.py
+install -Dm644 -t /opt/aurora /src/desktop/{agent_probe,agent_live,codex_files,project_files,team}.py
 getconf PAGESIZE
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
 apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
@@ -37,6 +37,10 @@ bash /src/tests/termux-firefox.sh
 bash /src/desktop/dev-deps.sh
 run_guest 220s /usr/local/bin/aurora-dev install
 run_guest 75s /usr/local/bin/aurora-dev doctor
+# The test user has never logged in. No sign-in flow is started.
+status=0
+run_guest 20s /usr/local/bin/aurora-dev status || status=$?
+[[ $status == 1 ]]
 # Validate the installed clients' actual flags without starting a model request.
 run_guest 30s /bin/bash -ec '
     export PATH=$HOME/.local/bin:$PATH
@@ -44,6 +48,8 @@ run_guest 30s /bin/bash -ec '
     claude -p --max-turns 3 --help > claude-help
     codex --help > codex-interactive
     grep -q -- "--no-daemon" codex-interactive
+    codex login --help | grep -- "--device-auth"
+    codex --no-daemon --sandbox read-only --help >/dev/null
     codex exec --help > codex-help
     for opt in --restricted --tools --output-format --no-session-persistence; do
         grep -q -- "$opt" claude-help || { echo "Claude missing $opt"; exit 1; }
