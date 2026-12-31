@@ -65,7 +65,8 @@ fi
 
 staging=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX")
 host_modules=(aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py
-              aurora_model.py aurora_inference.py aurora_llm.py)
+              aurora_model.py aurora_inference.py aurora_bridge.py aurora_llm.py
+              aurora_sd_model.py aurora_sd_install.sh aurora_draw.py)
 cleanup() {
     rm -f -- "$staging/owner" "$staging/launcher" "$staging/firefox" "$staging/traffic.dex"
     rm -f -- "${host_modules[@]/#/$staging/}"
@@ -165,7 +166,7 @@ if (( browser_only )); then
 fi
 if (( selective )); then
     if [[ $1 == --desktop-only ]]; then
-        echo 'Firefox とデスクトップを更新しました。GPU 測定は aurora cluster、Qwen の初回導入は aurora llm setup です。'
+        echo 'Firefox とデスクトップを更新しました。GPU 測定は aurora cluster、Qwen は aurora llm setup、画像生成は aurora draw setup で導入します。'
         command -v python3 >/dev/null || echo 'GPU の測定には Termux で pkg install python を実行してください。'
     else
         echo 'AI 開発を更新しました。Termux で aurora dev を実行してください。'

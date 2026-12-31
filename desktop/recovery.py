@@ -301,6 +301,8 @@ class Desktop:
                 self.root.after(500, self.launch, BY_ICON["cluster"])
             elif os.environ.pop("AURORA_OPEN_QWEN", None) == "1":
                 self.root.after(500, self.launch, BY_ICON["qwen"])
+            elif os.environ.pop("AURORA_OPEN_DRAW", None) == "1":
+                self.root.after(500, self.launch, BY_ICON["draw"])
         print(f"X11   {self.w} × {self.h}", flush=True)
         self.paint_timer = self.root.after(120, self.paint)
 
@@ -479,7 +481,7 @@ class Desktop:
         if app.icon == "calendar":
             now = datetime.now()
             return messagebox.showinfo("カレンダー", calendar.month(now.year, now.month), parent=self.bar.master)
-        if app.icon in ("cluster", "qwen") and self.focus_existing(app):
+        if app.icon in ("cluster", "qwen", "draw") and self.focus_existing(app):
             return
         argv = XTERM if app.icon == "terminal" else ("dbus-run-session", "--", *app.command)
         try:

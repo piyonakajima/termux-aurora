@@ -71,9 +71,10 @@ Save your work and choose **ログアウト** (Log out) from the mountain menu a
 | [`aurora auto`](#codex-queue) | A queue for Codex drafts, no desktop required |
 | [`aurora cluster`](#local-gpu-benchmark) | GPU tests and [multi-phone comparisons](#compare-phones) |
 | [`aurora llm`](#local-qwen-chat) | Offline Qwen chat on this phone |
+| [`aurora draw`](#offline-image-generation) | Offline illustrations with Hassaku LCM |
 
 <details>
-<summary>All 16 launch options, including Firefox recovery and TV mirroring</summary>
+<summary>All 17 launch options, including Firefox recovery and TV mirroring</summary>
 
 Run this in Termux and enter a number. Enter 0 to quit.
 
@@ -99,6 +100,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 14 | Codex queue | `aurora auto` |
 | 15 | [GPU tests and cluster management](#local-gpu-benchmark) | `aurora cluster` |
 | 16 | [Local Qwen chat](#local-qwen-chat) | `aurora llm` |
+| 17 | [Image generation (Hassaku LCM)](#offline-image-generation) | `aurora draw` |
 
 For 2, 3, 4, 11 and 12, switch to Termux:X11 yourself after `[4/4]`. See [Firefox recovery](#troubleshooting) before using 11 or 12.
 
@@ -223,6 +225,21 @@ Next time, run `aurora llm` or choose option 16 (ローカルAI（Qwen）). Chat
 
 Use `aurora llm status` to verify the model’s SHA-256 and `aurora llm bench` to measure generation speed in tokens per second on the CPU (default). To try experimental GPU inference, run `pkg install llama-cpp-backend-vulkan`, then `aurora llm bench --gpu` or `aurora llm chat --gpu`.
 
+## Offline image generation
+
+[Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf) is an illustration model for adults. It may generate sensitive images. After setup, the phone generates images offline on its CPU without Qwen or an API key.
+
+Log out of Aurora, close Debian shells and run this in 64-bit Termux. The first build takes time. We recommend Wi-Fi and about 5 GB of free storage. `aurora draw setup` builds a pinned version of stable-diffusion.cpp, downloads and verifies the model (1.76 GB), then renders a test landscape.
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora draw setup && aurora draw
+```
+
+Next time, run `aurora draw` or choose option 17 (画像生成（Hassaku LCM）). For a 512 × 512 image in four steps, try `aurora draw generate "mountain lake at sunrise"` with an English prompt. Termux saves images in `~/Pictures/Aurora/`. The desktop can also save a copy in Debian.
+
+Run `aurora draw status` to verify the model. Without Debian, run `bash start.sh draw setup` then `bash start.sh draw generate "mountain lake at sunrise"` from the checkout.
+
 <a name="クラスタ管理"></a>
 
 ## Local GPU benchmark
@@ -314,7 +331,7 @@ Stop any running queue with `aurora auto stop`. Save your work, log out and clos
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
-For a smaller update, append `--desktop-only` for the desktop, Qwen chat, GPU benchmark and Firefox settings or `--dev-only` for Aurora Dev and the queue. Both skip package upgrades. If Aurora asks for a full install, use the command above.
+For a smaller update, append `--desktop-only` for the desktop, Qwen chat, image generation, GPU benchmark and Firefox settings or `--dev-only` for Aurora Dev and the queue. Both skip package upgrades. If Aurora asks for a full install, use the command above.
 
 <a name="仕組み"></a>
 

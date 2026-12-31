@@ -381,6 +381,38 @@ aurora llm bench --gpu
 
 比較するのは回答の生成速度（トークン/秒）です。計測時間にはモデルの起動時間を含みません。GPU の指定は実験用で、計算の一部が CPU に残る場合があります。検出できないときは `llama-server --list-devices` を確認してください。GPU で会話を試すコマンドは `aurora llm chat --gpu` です。デスクトップでは CPU を使います。
 
+## Hassaku LCM で画像を生成する
+
+Aurora Draw は端末の CPU だけでイラストを作ります。成人向けの表現が出る場合があります。生成は1枚ずつ、512 × 512、4ステップです。別の端末、API キー、Qwen は不要です。
+
+### 初回の準備
+
+Aurora からログアウトし、Debian のシェルを閉じます。空き容量はビルド用の一時ファイルを含めて 5 GB 以上を推奨します。Wi-Fi に接続し、64 ビット版の Termux で実行してください。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora draw setup && aurora draw
+```
+
+1. Termux が必要なパッケージを導入し、[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/tree/400a53052b71177602590abfb33f8a39829d7d0a) をビルドします。初回は時間がかかります。Termux を開いたままお待ちください。
+2. [Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf)（約1.76 GB）を取得し、SHA-256 を照合します。保存先は Termux の `~/.local/share/aurora/models/` です。途中で通信が切れたら `aurora draw setup` を再実行してください。
+3. 動作確認用に朝の湖を描き、所要時間と PNG の保存先を表示します。デスクトップの画面では次に描く絵の説明を編集できます。
+
+### オフラインで使う
+
+次回は `aurora draw`、`bash start.sh` の17番、または左上の山の「画像生成（Hassaku LCM）」から開きます。英語で短く説明し、「画像を生成」か Ctrl と Enter で開始します。実行中は「中止」で止められます。
+
+画像は Termux の `~/Pictures/Aurora/` に自動保存します。Android の共有アルバムには書き込みません。「Auroraにも保存」を押すと、Debian 側の `~/Pictures/Aurora/` にも同じファイルを保存します。入力した文章は PNG のメタデータに書き込みません。
+
+Termux だけで試す場合は次のように実行します。Debian の導入前はリポジトリで `bash start.sh draw setup` を実行し、各コマンドの `aurora` を `bash start.sh` に置き換えます。
+
+```bash
+aurora draw status
+aurora draw generate "blue ocean, lighthouse, golden sunset, anime landscape"
+```
+
+`status` は保存済みモデルのハッシュを検証します。生成中に端末のメモリが足りなくなる場合は、Qwen やブラウザを閉じてからもう一度試してください。端末の処理速度は「クラスタ管理」の行列積スコアからはわかりません。画像に表示される秒数にはモデルの読み込みも含みます。
+
 ## この端末の GPU を測る
 
 Termux で `aurora cluster` を実行するか、Aurora 左上の山から「クラスタ管理」を選びます。メニューにない場合は [デスクトップを更新](README.ja.md#更新) してください。5秒・30秒の単体テストはオフラインで実行できます。
@@ -644,6 +676,8 @@ bash compat/build-traffic.sh | cmp - compat/traffic.dex.b64
 ```
 
 `bash tests/start.sh` は仮想端末で番号メニューの全項目と管理外コマンドの起動拒否を検証します。`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
+
+[画像生成の実モデルテスト](../tests/draw-live.sh) は使い捨ての Linux 環境でモデルを取得し、ネットワークを遮断してから風景画を生成します。Android 向けには [NDK でのビルド](../.github/workflows/draw-android.yml) を別途確認します。
 
 [Qwen の実モデルテスト](../tests/qwen-live.sh) は Linux ARM64 の一時ディレクトリに約1.3 GB をダウンロードし、モデルの検証と日本語での応答を試します。通常の単体テストと画面操作テストでは模擬応答を使います。
 

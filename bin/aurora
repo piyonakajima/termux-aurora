@@ -17,6 +17,10 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--stock] [--hidpi] [--android] [
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
+aurora draw setup  画像生成エンジンと Hassaku LCM を導入し、風景画を1枚生成
+aurora draw  オフライン画像生成画面を開く
+aurora draw generate "mountain lake"  Termux で画像を生成
+aurora draw status  画像生成モデルを検証
 aurora llm setup  ローカル AI を導入してテスト（Qwen、初回約1.28 GB）
 aurora llm  デスクトップで Qwen と会話
 aurora llm chat|bench [--gpu]  Termux で会話、または速度測定
@@ -67,6 +71,7 @@ troubleshoot() {
   aurora help cast       テレビに画面全体を映す、共有を止める
   aurora help browser    Firefox が落ちる、YouTube が開かない
   aurora help audio      音が出ない
+  aurora help draw       画像生成の準備と保存先
   aurora help llm        ローカル AI の導入と会話
   aurora help cluster    クラスタ管理と GPU 測定
   aurora help dev        AI ツール、tmux、ログイン
@@ -195,6 +200,21 @@ TEXT
 画面オフ中は Android が停止することがあります。Termux をスリープ対象から外してください。
 必要な間だけ termux-wake-lock を使えます。Termux 全体で不要になったら termux-wake-unlock で解除します。
 更新時は先に aurora auto stop を実行してください。
+TEXT
+            ;;
+        draw) cat <<'TEXT'
+64 ビット版の Termux で aurora draw setup を実行します。初回は Wi-Fi と
+5 GB 以上の空きを推奨します。生成エンジンのビルド中は Termux を開いたままに
+してください。Hassaku LCM（約1.76 GB）を検証し、風景画を1枚生成します。
+通信が中断したときは同じコマンドでモデルの取得を再開できます。
+
+  aurora draw                      画像生成画面。起動中は左上の山 → 画像生成（Hassaku LCM）
+  aurora draw generate "sea at dawn, anime landscape"    Termux で直接生成
+  aurora draw status               モデルの検証と保存先の確認
+
+成人向けの表現を含む場合があります。英語の短い説明を入力してください。
+512 × 512、4ステップ、CPU で動作し、Termux の ~/Pictures/Aurora に
+PNG を保存します。初回の導入後はオフラインで使えます。
 TEXT
             ;;
         llm) cat <<'TEXT'
@@ -326,6 +346,24 @@ case ${1:-} in
     -h|--help) usage; exit 0 ;;
     help) (( $# <= 2 )) || die 'aurora help の後に症状を1つ指定します。'
           troubleshoot "${2:-}"; exit 0 ;;
+    draw)
+        shift
+        case ${1:-} in
+            ''|--lite|--safe|--manual|--dpi|--hidpi)
+                lite=1
+                guest_options+=(AURORA_OPEN_DRAW=1) ;;
+            help|-h|--help) troubleshoot draw; exit ;;
+            setup|status|generate)
+                if [[ $1 == generate ]]; then
+                    [[ $# == 2 && -n $2 ]] || { troubleshoot draw >&2; exit 2; }
+                else
+                    (( $# == 1 )) || { troubleshoot draw >&2; exit 2; }
+                fi
+                mode=drawcli
+                draw_args=("$@")
+                shift "$#" ;;
+            *) troubleshoot draw >&2; exit 2 ;;
+        esac ;;
     llm)
         shift
         case ${1:-} in
@@ -489,6 +527,21 @@ fi
 if [[ ${AURORA_FIREFOX_SPEED:-1} == 0 ]]; then guest_options+=(AURORA_FIREFOX_SPEED=0); fi
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
+draw_runner=$PREFIX/libexec/aurora_draw.py
+if [[ $mode == drawcli ]]; then
+    here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+    if [[ $here != "$PREFIX/bin" && -f $here/../compat/aurora_draw.py ]]; then
+        draw_runner=$here/../compat/aurora_draw.py
+    fi
+    [[ -f $draw_runner ]] || die 'Termux で bash install.sh --desktop-only を実行してください。'
+    if [[ ${draw_args[0]} == setup ]]; then
+        echo '[1/3] 画像生成エンジンを準備します。初回は Wi-Fi と 5 GB 以上の空きを推奨します。'
+        command -v python3 >/dev/null || pkg install -y python
+        bash "${draw_runner%/*}/aurora_sd_install.sh"
+    fi
+    command -v python3 >/dev/null || die 'Termux で aurora draw setup を実行してください。'
+    exec python3 -I -B "$draw_runner" "${draw_args[@]}"
+fi
 llm_runner=$PREFIX/libexec/aurora_llm.py
 if [[ $mode == llmcli ]]; then
     here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
@@ -864,6 +917,7 @@ bridge_pid=
 traffic_pid=
 cluster_pid=
 qwen_pid=
+draw_pid=
 bridge_dir=
 ready_dir=
 audio_pid=
@@ -930,12 +984,14 @@ stop_session() {
     fi
     if running_job "$bridge_pid"; then kill "$bridge_pid" 2>/dev/null || :; fi
     if running_job "$traffic_pid"; then kill "$traffic_pid" 2>/dev/null || :; fi
+    if running_job "$draw_pid"; then kill "$draw_pid" 2>/dev/null || :; fi
     if running_job "$qwen_pid"; then kill "$qwen_pid" 2>/dev/null || :; fi
     if running_job "$cluster_pid"; then kill "$cluster_pid" 2>/dev/null || :; fi
     if [[ -n $bridge_dir && -d $bridge_dir && ! -L $bridge_dir ]]; then
         if [[ -p $bridge_dir/open ]]; then rm -f -- "$bridge_dir/open"; fi
         if [[ -p $bridge_dir/traffic ]]; then rm -f -- "$bridge_dir/traffic"; fi
-        for pipe in request reply qwen-in qwen-out; do
+        rm -f -- "$bridge_dir/draw-preview.png" 2>/dev/null || :
+        for pipe in request reply qwen-in qwen-out draw-in draw-out; do
             if [[ -p $bridge_dir/$pipe ]]; then rm -f -- "$bridge_dir/$pipe"; fi
         done
         rmdir -- "$bridge_dir" 2>/dev/null || :
@@ -1039,6 +1095,13 @@ if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
             8>&- 9>&- <"$bridge_dir/qwen-in" >/dev/null &
         qwen_pid=$!
         guest_options+=("AURORA_QWEN=/tmp/.X11-unix/${bridge_dir##*/}")
+    fi
+    if [[ -f $draw_runner ]] && command -v python3 >/dev/null &&
+        mkfifo -m 600 "$bridge_dir/draw-in" "$bridge_dir/draw-out"; then
+        python3 -I -B "$draw_runner" _serve "$bridge_dir" \
+            8>&- 9>&- <"$bridge_dir/draw-in" >/dev/null &
+        draw_pid=$!
+        guest_options+=("AURORA_DRAW=/tmp/.X11-unix/${bridge_dir##*/}")
     fi
     # Only our own UID's byte counts cross into the desktop. Opening the
     # writer in a background job never delays X11 or starts Java until read.

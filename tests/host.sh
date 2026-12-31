@@ -10,7 +10,7 @@ mkdir -p "$PREFIX/bin" "$PREFIX/tmp/.X11-unix" "$repo/desktop" "$repo/bin" "$HOM
 cp "$src/install.sh" "$repo"
 cp "$src/bin/aurora" "$repo/bin"
 mkdir -p "$repo/compat"
-cp "$src/compat/traffic.dex.b64" "$src/compat/"aurora_*.py "$repo/compat"
+cp "$src/compat/traffic.dex.b64" "$src/compat/"aurora_*.py "$src/compat/aurora_sd_install.sh" "$repo/compat"
 # Exercise the live half of the guest doctor with fake X11 and sound responses.
 { printf 'set -euo pipefail\nresult=0\n'; sed -n '/^# Query the same socket/,$p' "$src/desktop/doctor.sh"; } >"$PREFIX/live-doctor"
 # Some CI sandboxes prohibit AF_UNIX. In that case model socket readiness
@@ -21,7 +21,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser cast audio dev auto server cluster llm; do
+for topic in "" black install fold browser cast audio dev auto server cluster llm draw; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -58,6 +58,17 @@ for option in "$@"; do
             IFS= read -t 8 -r -u 5 event
             [[ $event == *'"status":"ready"'* && $event == *'DemoGPU'* ]]
             echo 'gpu received' >>"$PREFIX/log"
+        fi
+    elif [[ $option == AURORA_DRAW=* ]]; then
+        dir=$PREFIX/tmp/${option#AURORA_DRAW=/tmp/}
+        [[ $dir == "${cast%/*}" && -p $dir/draw-in && -p $dir/draw-out &&
+           $(stat -c %a -- "$dir/draw-in") == 600 && $(stat -c %a -- "$dir/draw-out") == 600 ]]
+        if [[ ${MOCK_DRAW:-} == yes ]]; then
+            exec 4<>"$dir/draw-out"
+            printf '0123456789abcdef01234567 status \n' >"$dir/draw-in"
+            IFS= read -t 8 -r -u 4 event
+            [[ $event == *'"status":"missing"'* ]]
+            echo 'draw received' >>"$PREFIX/log"
         fi
     elif [[ $option == AURORA_QWEN=* ]]; then
         dir=$PREFIX/tmp/${option#AURORA_QWEN=/tmp/}
@@ -873,7 +884,7 @@ MOCK
     rm "$PREFIX/bin/app_process"
 )
 (
-    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py aurora_llm.py aurora_model.py aurora_inference.py; do
+    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py aurora_llm.py aurora_model.py aurora_inference.py aurora_bridge.py aurora_draw.py aurora_sd_model.py aurora_sd_install.sh; do
         cmp "compat/$file" "$PREFIX/libexec/$file"
     done
     aurora cluster nodes | grep -F '0台'
@@ -917,6 +928,19 @@ MOCK
     [[ -z $(find "$PREFIX/tmp/.X11-unix" -name qwen-in -o -name qwen-out) ]]
     expect_failure aurora llm setup
     logged 'pkg install -y python llama-cpp'
+)
+(
+    expect_failure aurora draw _serve "$tmp"
+    expect_failure aurora draw setup bad
+    expect_failure aurora draw generate
+    expect_failure aurora draw status
+    grep -Fq 'aurora draw setup' "$tmp/output"
+    expect_failure aurora draw generate '$(touch INJECTION)'
+    [[ ! -e INJECTION ]]
+    MOCK_DRAW=yes aurora draw --manual
+    logged 'draw received'
+    grep -q 'AURORA_OPEN_DRAW=1' "$PREFIX/log"
+    [[ -z $(find "$PREFIX/tmp/.X11-unix" -name 'draw-*') ]]
 )
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora

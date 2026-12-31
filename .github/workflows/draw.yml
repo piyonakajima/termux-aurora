@@ -1,0 +1,27 @@
+name: Offline Hassaku LCM test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'compat/aurora_draw.py'
+      - 'compat/aurora_sd_model.py'
+      - 'compat/aurora_model.py'
+      - 'compat/aurora_bridge.py'
+      - 'tests/draw-live.sh'
+      - 'tests/test_sd_install.sh'
+      - '.github/workflows/draw.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check installation recovery with a simulated compiler
+        run: bash tests/test_sd_install.sh
+      - name: Verify the pinned model and render with networking disabled
+        run: bash tests/draw-live.sh

@@ -1,8 +1,10 @@
-"""Install a pinned GGUF into private Termux storage. Only install() uses HTTP."""
+"""Shared local GGUF checks and opt-in installation for Aurora models."""
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 import errno
 import fcntl
 import hashlib
+from math import ceil
 from http.client import HTTPException, HTTPSConnection
 import os
 from pathlib import Path
@@ -28,47 +30,56 @@ class ModelError(RuntimeError):
     """Safe to show in the desktop or CLI, without signed URLs."""
 
 
+@dataclass(frozen=True)
+class GGUF:
+    """All install inputs are pinned by the host, never supplied by the desktop."""
+    name: str
+    path: Path
+    url: str
+    size: int
+    sha256: str
+    setup: str
+
+    def ready(self):
+        return _check(self, full=False)
+
+    def verify(self):
+        return _check(self, full=True)
+
+    def install(self, progress):
+        return _install_locked(self, progress)
+
+
 def _regular(fd):
     info = os.fstat(fd)
     return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
             and info.st_nlink == 1 and not info.st_mode & 0o022)
 
 
-def _matches(stream):
+def _matches(stream, sha256):
     stream.seek(0)
     digest = hashlib.sha256()
     for chunk in iter(lambda: stream.read(BLOCK), b""):
         digest.update(chunk)
-    return digest.hexdigest() == SHA256
+    return digest.hexdigest() == sha256
 
 
-def _check(full):
+def _check(spec, full):
     try:
-        if MODEL.parent.is_symlink() or MODEL.parent.parent.is_symlink():
+        if spec.path.parent.is_symlink() or spec.path.parent.parent.is_symlink():
             return False
-        fd = os.open(MODEL, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(spec.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as src:
-            return (_regular(fd) and os.fstat(fd).st_size == SIZE
-                    and src.read(4) == b"GGUF" and (not full or _matches(src)))
+            return (_regular(fd) and os.fstat(fd).st_size == spec.size
+                    and src.read(4) == b"GGUF" and (not full or _matches(src, spec.sha256)))
     except OSError:
         return False
 
 
-def ready():
-    """Fast local status check. Does not download or scan the full model."""
-    return _check(False)
-
-
-def verify():
-    """Full offline integrity check."""
-    return _check(True)
-
-
 @contextmanager
-def _response(offset):
+def _response(url, offset):
     # Handle redirects explicitly. Keep Range, but never forward credentials,
     # accept HTTP downgrades, or disclose a signed Xet URL in an exception.
-    url = URL
     headers = {"Accept-Encoding": "identity", "User-Agent": "Aurora-Termux/1.0"}
     if offset:
         headers["Range"] = f"bytes={offset}-"
@@ -104,36 +115,38 @@ def _response(offset):
     raise ModelError("モデルの転送が完了しませんでした。再実行してください。")
 
 
-def _download(out, progress):
+def _download(spec, out, progress):
     offset = out.seek(0, os.SEEK_END)
-    if offset > SIZE:
+    size = spec.size
+    if offset > size:
         raise ModelError("途中ファイルの大きさが不正です。保存先を確認してください。")
     if offset:
         out.seek(0)
         if out.read(4) != b"GGUF":
             raise ModelError("途中ファイルが GGUF ではありません。保存先を確認してください。")
         out.seek(0, os.SEEK_END)
-    if offset == SIZE:
+    if offset == size:
         return
-    if shutil.disk_usage(MODEL.parent).free < SIZE - offset + RESERVE:
-        raise ModelError("モデルの保存容量が不足しています。空き容量を1.5 GB 以上にしてください。")
-    progress(offset * 99 // SIZE, "Qwen3.5 を再開します…" if offset else "Hugging Face に接続中…")
-    with _response(offset) as response:
+    if shutil.disk_usage(spec.path.parent).free < size - offset + RESERVE:
+        needed = ceil((size - offset + RESERVE) / 100_000_000) / 10
+        raise ModelError(f"モデルの保存容量が不足しています。空き容量を{needed:.1f} GB 以上にしてください。")
+    progress(offset * 99 // size, f"{spec.name} を再開します…" if offset else "Hugging Face に接続中…")
+    with _response(spec.url, offset) as response:
         if response.status not in (200, 206):
             raise ModelError(f"モデルを取得できません（HTTP {response.status}）。再実行してください。")
         if response.status == 206:
-            if response.getheader("Content-Range") != f"bytes {offset}-{SIZE-1}/{SIZE}":
+            if response.getheader("Content-Range") != f"bytes {offset}-{size-1}/{size}":
                 raise ModelError("ダウンロードの再開位置が一致しません。再実行してください。")
         else:
             # The CDN may ignore Range and return a complete fresh copy.
             offset = 0
         if (response.getheader("Content-Encoding", "identity") != "identity"
-                or response.getheader("Content-Length", str(SIZE-offset)) != str(SIZE-offset)):
+                or response.getheader("Content-Length", str(size-offset)) != str(size-offset)):
             raise ModelError("配布元とモデルのサイズが一致しません。Aurora を更新してください。")
         last = -1
-        while offset < SIZE:
+        while offset < size:
             try:
-                chunk = response.read(min(BLOCK, SIZE - offset))
+                chunk = response.read(min(BLOCK, size - offset))
             except (HTTPException, OSError):
                 chunk = b""
             if not chunk:
@@ -144,28 +157,28 @@ def _download(out, progress):
                 out.truncate(0)
             out.write(chunk)
             offset += len(chunk)
-            percent = offset * 99 // SIZE
+            percent = offset * 99 // size
             if percent != last:
-                progress(percent, f"Qwen3.5  {offset / 1e9:.2f} / {SIZE / 1e9:.2f} GB")
+                progress(percent, f"{spec.name}  {offset / 1e9:.2f} / {size / 1e9:.2f} GB")
                 last = percent
 
 
-def _install(progress):
-    if os.path.lexists(MODEL):
+def _install(spec, progress):
+    if os.path.lexists(spec.path):
         progress(99, "保存済みのモデルを検証中…")
-        if not verify():
-            raise ModelError(f"既存のモデルが不正です。{MODEL} を別名に移動して再実行してください。")
+        if not spec.verify():
+            raise ModelError(f"既存のモデルが不正です。{spec.path} を別名に移動して再実行してください。")
         return
-    partial = MODEL.with_name(f".{SHA256}.part")
+    partial = spec.path.with_name(f".{spec.sha256}.part")
     fd = os.open(partial, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(fd, "a+b") as out:
         if not _regular(fd):
             raise ModelError("モデルの途中ファイルを安全に開けません。")
-        _download(out, progress)
+        _download(spec, out, progress)
         out.flush()
         os.fsync(fd)
         progress(99, "ダウンロードしたモデルを検証中…")
-        valid = _matches(out)
+        valid = _matches(out, spec.sha256)
         if not _regular(fd) or not os.path.samestat(os.fstat(fd), partial.lstat()):
             raise ModelError("途中ファイルが変更されたため中止しました。")
         if not valid:
@@ -174,16 +187,16 @@ def _install(progress):
         # Termux Python omits os.link. Use the same coreutils mv as the
         # launcher, in the same directory, with no replacement or directory
         # traversal. Some versions report success when -n skips a move.
-        moved = subprocess.run(["mv", "-nT", "--", partial, MODEL],
+        moved = subprocess.run(["mv", "-nT", "--", partial, spec.path],
                                stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if (moved.returncode or os.path.lexists(partial)
-                or not os.path.samestat(os.fstat(fd), MODEL.lstat())):
-            raise ModelError("モデルを保存できません。保存先を確認し、aurora llm setup を再実行してください。")
+                or not os.path.samestat(os.fstat(fd), spec.path.lstat())):
+            raise ModelError(f"モデルを保存できません。保存先を確認し、{spec.setup} を再実行してください。")
 
 
-def install(progress=lambda percent, message: None):
+def _install_locked(spec, progress):
     """Resume an interrupted setup or validate a previous install offline."""
-    directory = MODEL.parent
+    directory = spec.path.parent
     try:
         if directory.parent.is_symlink() or directory.is_symlink():
             raise ModelError("モデルの保存先がシンボリックリンクです。")
@@ -196,12 +209,30 @@ def install(progress=lambda percent, message: None):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ModelError("別の画面でセットアップ中です。完了までお待ちください。") from None
-            _install(progress)
+            _install(spec, progress)
         finally:
             os.close(fd)
     except OSError as exc:
         if exc.errno in (errno.ENOSPC, errno.EDQUOT):
             raise ModelError("空き容量が不足しています。容量を確保して再実行してください。") from None
         raise ModelError("モデルを保存できません。Termux の保存先と空き容量を確認してください。") from None
-    progress(100, "Qwen3.5 のモデルを確認しました。")
-    return MODEL
+    progress(100, f"{spec.name} のモデルを確認しました。")
+    return spec.path
+
+
+def _qwen():
+    return GGUF("Qwen3.5", MODEL, URL, SIZE, SHA256, "aurora llm setup")
+
+
+def ready():
+    """Fast local status check. Does not download or scan the full model."""
+    return _qwen().ready()
+
+
+def verify():
+    """Full offline integrity check."""
+    return _qwen().verify()
+
+
+def install(progress=lambda percent, message: None):
+    return _qwen().install(progress)

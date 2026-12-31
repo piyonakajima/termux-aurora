@@ -12,6 +12,12 @@ elif [[ ${1:-} == safe ]]; then
     mkfifo "$AURORA_CAST"
     exec 6<>"$AURORA_CAST"
     geometry=1280x800
+elif [[ ${1:-} == draw ]]; then
+    export DISPLAY=:104 AURORA_LITE=1 AURORA_OPEN_DRAW=1 AURORA_DRAW="$HOME/test-draw"
+    mkdir -m 700 "$AURORA_DRAW"
+    mkfifo -m 600 "$AURORA_DRAW"/{draw-in,draw-out}
+    exec 5<>"$AURORA_DRAW/draw-in"
+    exec 6<>"$AURORA_DRAW/draw-out"
 elif [[ ${1:-} == qwen ]]; then
     export DISPLAY=:103 AURORA_LITE=1 AURORA_OPEN_QWEN=1 AURORA_QWEN="$HOME/test-qwen"
     mkdir -m 700 "$AURORA_QWEN"
@@ -233,6 +239,64 @@ if [[ -n ${AURORA_READY_DIR:-} ]]; then
     rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
 fi
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == draw ]]; then
+    draw=$(wait_window '^Aurora Draw$')
+    IFS= read -r -t 8 -u 5 line
+    sid=${line%% *}
+    [[ $sid =~ ^[a-f0-9]{24}$ && $line == "$sid status " ]]
+    draw_request() {
+        local line
+        IFS= read -r -t 8 -u 5 line
+        [[ $line == "$sid $1" ]] || { echo "Expected Draw $1"; exit 1; }
+    }
+    printf '{"session":"%s","status":"missing"}\n' "$sid" >&6
+    sleep .6
+    eval "$(xdotool getwindowgeometry --shell "$draw")"
+    scrot -o .screens/draw-setup.png
+    xdotool mousemove --window "$draw" "$((WIDTH-85))" "$((HEIGHT-38))" click 1
+    draw_request 'status '
+    printf '{"session":"%s","status":"ready"}\n' "$sid" >&6
+    sleep .6
+    xdotool mousemove --window "$draw" "$((WIDTH-85))" "$((HEIGHT-38))" click 1
+    draw_request 'ask A quiet mountain lake at sunrise, pine trees, warm light, anime landscape'
+    printf '{"session":"%s","status":"loading","message":"テスト用の画像を準備中…"}\n' "$sid" >&6
+    # A CPU-independent test pattern exercises the actual PNG decoder and file copy.
+    fixture="$AURORA_DRAW/draw-preview.png"
+    python3 - "$fixture" <<'PATTERN'
+from pathlib import Path
+import struct, sys, zlib
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+header = struct.pack(">IIBBBBB", 512, 512, 8, 2, 0, 0, 0)
+rows = b"".join(b"\0" + bytes((48 + y // 3, 65 + y // 4, 204 - y // 8)) * 512 for y in range(512))
+Path(sys.argv[1]).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+                              chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+PATTERN
+    sha=$(sha256sum <"$fixture")
+    name=Aurora-20270101-091552-12345678.png
+    printf '{"session":"%s","status":"done","filename":"%s","sha256":"%s","elapsed":3.5,"seed":42}\n' \
+        "$sid" "$name" "${sha%% *}" >&6
+    sleep 1
+    scrot -o .screens/draw.png
+    # A saved PNG alone would not detect a failed or blank Tk preview.
+    python3 - <<'PREVIEW'
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+screen = GdkPixbuf.Pixbuf.new_from_file(".screens/draw.png")
+pixels = screen.get_pixels()
+colors = (bytes((48+y//3, 65+y//4, 204-y//8, 255))[:screen.get_n_channels()] for y in range(240, 265))
+assert any(pixel * 256 in pixels for pixel in colors), "Draw preview is missing"
+PREVIEW
+    xdotool mousemove --window "$draw" "$((WIDTH-80))" 31 click 1
+    for _ in {1..40}; do [[ -s $HOME/Pictures/Aurora/$name ]] && break; sleep .1; done
+    cmp "$fixture" "$HOME/Pictures/Aurora/$name"
+    xdotool key ctrl+w
+    draw_request 'close '
+    if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
+    echo 'Draw setup, retry, preview and local PNG copy passed with a test pattern.'
+    exit 0
+fi
 if [[ ${1:-} == qwen ]]; then
     qwen=$(wait_window '^Aurora Qwen$')
     IFS= read -r -t 8 -u 5 line

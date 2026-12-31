@@ -67,9 +67,10 @@ bash install.sh && aurora
 | [`aurora auto`](#codex-任务队列) | 让 Codex 按顺序生成修改草稿，无需打开桌面 |
 | [`aurora cluster`](#本机-gpu-测试) | 测试本机 GPU 性能，对比单机和多机耗时 |
 | [`aurora llm`](#本地-qwen-对话) | 在本机与 Qwen 离线对话 |
+| [`aurora draw`](#离线生成图片) | 用 Hassaku LCM 离线生成图片 |
 
 <details>
-<summary>查看全部 16 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
+<summary>查看全部 17 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
 
 在 Termux 里运行这条命令，输入编号选择功能。输入 0 退出菜单。
 
@@ -95,6 +96,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 14 | Codex 任务队列 | `aurora auto` |
 | 15 | [GPU 测试和集群管理](#本机-gpu-测试) | `aurora cluster` |
 | 16 | [本地 Qwen 对话](#本地-qwen-对话) | `aurora llm` |
+| 17 | [生成图片（Hassaku LCM）](#离线生成图片) | `aurora draw` |
 
 选择 2、3、4、11 或 12 时，等到出现 `[4/4]` 再手动切换到 Termux:X11。使用 11 或 12 前，先查看 [Firefox 故障排查](#常见问题)。
 
@@ -211,6 +213,21 @@ aurora llm setup && aurora llm
 
 运行 `aurora llm status` 校验模型的 SHA-256，运行 `aurora llm bench` 测量默认 CPU 模式下的生成速度（token/秒）。如需试用实验性的 GPU 推理，先运行 `pkg install llama-cpp-backend-vulkan`，再运行 `aurora llm bench --gpu` 或 `aurora llm chat --gpu`。
 
+## 离线生成图片
+
+[Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf) 是面向成年人的插画模型，可能生成敏感图像。安装完成后，手机用本机 CPU 离线生成图片，无需 Qwen 或 API 密钥。
+
+退出 Aurora，关闭 Debian 终端，然后在 64 位 Termux 中运行以下命令。首次编译需要一些时间，建议连接 Wi-Fi 并预留约 5 GB 空间。`aurora draw setup` 会编译指定版本的 stable-diffusion.cpp，下载并校验模型（约 1.76 GB），再生成一张风景图进行测试。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora draw setup && aurora draw
+```
+
+以后运行 `aurora draw` 或选择启动菜单第 17 项「画像生成（Hassaku LCM）」即可。也可以在 Termux 中用英文描述画面，例如 `aurora draw generate "mountain lake at sunrise"`，用 4 步生成一张 512 × 512 的图片。图片自动保存在 Termux 的 `~/Pictures/Aurora/`，也可从桌面窗口另存一份到 Debian。
+
+运行 `aurora draw status` 可重新校验模型。没有安装 Debian 时，在仓库目录中依次运行 `bash start.sh draw setup` 和 `bash start.sh draw generate "mountain lake at sunrise"`。
+
 ## 本机 GPU 测试
 
 连续运算 30 秒后，手机的 GPU 还能保持最初的速度吗？运行 `aurora cluster`，或在桌面上搜索 `gpu`。保持屏幕常亮，点「30秒テスト」对比开始和结束时的速度。只想快速看一下平均速度，可以选「5秒テスト」。
@@ -294,7 +311,7 @@ cd "$HOME/termux-aurora" && bash firefox.sh --enable && aurora
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
-只更新桌面、本地 Qwen 对话、GPU 测试和 Firefox 设置，在命令末尾加上 `--desktop-only`。只更新开发环境和任务队列，加上 `--dev-only`。两种方式都会跳过软件包升级。如果 Aurora 提示需要完整安装，直接运行上面的原始命令。
+只更新桌面、本地 Qwen 对话、图片生成、GPU 测试和 Firefox 设置，在命令末尾加上 `--desktop-only`。只更新开发环境和任务队列，加上 `--dev-only`。两种方式都会跳过软件包升级。如果 Aurora 提示需要完整安装，直接运行上面的原始命令。
 
 ## 工作原理
 
