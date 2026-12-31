@@ -21,3 +21,29 @@ jobs:
           export PREFIX="$RUNNER_TEMP/arm64"
           bash compat/aurora_sd_install.sh --android-cross
           file "$PREFIX/libexec/aurora-sd/bin/sd-cli"
+  vulkan-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Cross-compile the Vulkan CLI and check its Android runtime dependencies
+        run: |
+          export PREFIX="$RUNNER_TEMP/arm64"
+          bash compat/aurora_sd_install.sh --android-cross --gpu
+          binary="$PREFIX/libexec/aurora-sd-vulkan/bin/sd-cli"
+          file "$binary"
+          readelf -d "$binary" | grep NEEDED
+          if readelf -d "$binary" | grep NEEDED | grep -Ev '\[lib(c|dl|m|log|vulkan|android|z)\.so\]'; then
+            echo "Unexpected runtime dependency"
+            exit 1
+          fi
+          grep -aq 'ggml_vulkan:' "$binary"
+          sha256sum "$binary"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: aurora-draw-vulkan-arm64
+          path: ${{ runner.temp }}/arm64/libexec/aurora-sd-vulkan/bin/sd-cli
+          if-no-files-found: error
+          retention-days: 7
