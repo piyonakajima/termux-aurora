@@ -67,7 +67,7 @@ bash install.sh && aurora
 | [`aurora auto`](#codex-任务队列) | 让 Codex 按顺序生成修改草稿，无需打开桌面 |
 | [`aurora cluster`](#本机-gpu-测试) | 测试本机 GPU 性能，对比单机和多机耗时 |
 | [`aurora llm`](#本地-qwen-对话) | 在本机与 Qwen 离线对话 |
-| [`aurora draw`](#离线生成图片) | 用 Hassaku LCM 离线生成图片 |
+| [`aurora draw`](#离线生成图片) | 用 Aurora Draw 离线绘制插画 |
 
 <details>
 <summary>查看全部 17 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
@@ -96,7 +96,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 14 | Codex 任务队列 | `aurora auto` |
 | 15 | [GPU 测试和集群管理](#本机-gpu-测试) | `aurora cluster` |
 | 16 | [本地 Qwen 对话](#本地-qwen-对话) | `aurora llm` |
-| 17 | [生成图片（Hassaku LCM）](#离线生成图片) | `aurora draw` |
+| 17 | [Aurora Draw（生成图片）](#离线生成图片) | `aurora draw` |
 
 选择 2、3、4、11 或 12 时，等到出现 `[4/4]` 再手动切换到 Termux:X11。使用 11 或 12 前，先查看 [Firefox 故障排查](#常见问题)。
 
@@ -215,16 +215,11 @@ aurora llm setup && aurora llm
 
 ## 离线生成图片
 
-[Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf) 是面向成年人的插画模型，可能生成敏感图像。安装完成后，手机用本机 CPU 离线生成图片，无需 Qwen 或 API 密钥。
+Aurora Draw 是可选的本地插画工具。输入 `mountain lake at sunrise`，就能画出日出时分的山间湖泊。首次设置完成后，手机离线也能生成图片。
 
-退出 Aurora，关闭 Debian 终端，然后在 64 位 Termux 中运行以下命令。首次编译需要一些时间，建议连接 Wi-Fi 并预留约 5 GB 空间。`aurora draw setup` 会编译指定版本的 stable-diffusion.cpp，下载并校验模型（约 1.76 GB），再生成一张风景图进行测试。
+[模型说明、使用须知和安装步骤](draw.md#简体中文)（首次下载约 1.76 GB）
 
-```bash
-cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
-aurora draw setup && aurora draw
-```
-
-以后运行 `aurora draw` 或选择启动菜单第 17 项「画像生成（Hassaku LCM）」即可。也可以在 Termux 中用英文描述画面，例如 `aurora draw generate "mountain lake at sunrise"`，用 4 步生成一张 512 × 512 的图片。图片自动保存在 Termux 的 `~/Pictures/Aurora/`，也可从桌面窗口另存一份到 Debian。
+运行 `aurora draw` 或选择启动菜单第 17 项。手机 CPU 经过 4 步生成一张 512 × 512 的图片，自动以 PNG 格式保存到 Termux 的 `~/Pictures/Aurora/`。点击「Auroraにも保存」即可另存一份到 Debian。
 
 运行 `aurora draw status` 可重新校验模型。没有安装 Debian 时，在仓库目录中依次运行 `bash start.sh draw setup` 和 `bash start.sh draw generate "mountain lake at sunrise"`。
 

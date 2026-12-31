@@ -34,7 +34,7 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 
 ## Startup and troubleshooting
 
-Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well. Option 13 opens Codex sign-in in Android Chrome. Option 14 opens the [Codex queue](#headless-codex-queue) and 15 opens the [local GPU benchmark](#local-gpu-benchmark). Option 16 opens [local Qwen chat](#local-qwen-chat) and 17 opens [offline image generation](#offline-image-generation).
+Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well. Option 13 opens Codex sign-in in Android Chrome. Option 14 opens the [Codex queue](#headless-codex-queue) and 15 opens the [local GPU benchmark](#local-gpu-benchmark). Option 16 opens [local Qwen chat](#local-qwen-chat) and 17 opens [Aurora Draw](#offline-image-generation).
 
 Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `cast`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
 
@@ -70,16 +70,11 @@ Use `aurora llm status` to verify the model’s SHA-256 and `aurora llm bench` t
 
 ## Offline image generation
 
-[Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf) is an illustration model for adults. It may generate sensitive images. After setup, the phone generates images offline on its CPU without Qwen or an API key.
+Aurora Draw turns a short English prompt into an illustration on your phone. Try `mountain lake at sunrise` for a landscape. Once you set it up, you can draw offline.
 
-Log out of Aurora, close Debian shells and run this in 64-bit Termux. The first build takes time. We recommend Wi-Fi and about 5 GB of free storage. `aurora draw setup` builds a pinned version of stable-diffusion.cpp, downloads and verifies the model (1.76 GB), then renders a test landscape.
+[Model details, content advisory and optional setup](draw.md#english) (1.76 GB model)
 
-```bash
-cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
-aurora draw setup && aurora draw
-```
-
-Next time, run `aurora draw` or choose option 17 (画像生成（Hassaku LCM）). For a 512 × 512 image in four steps, try `aurora draw generate "mountain lake at sunrise"` with an English prompt. Termux saves images in `~/Pictures/Aurora/`. The desktop can also save a copy in Debian.
+Open Aurora Draw from option 17 or run `aurora draw`. The phone’s CPU renders a 512 × 512 image in four steps. Termux saves the PNG to `~/Pictures/Aurora/`. Choose **Auroraにも保存** to save a second copy in Debian.
 
 Run `aurora draw status` to verify the model. Without Debian, run `bash start.sh draw setup` then `bash start.sh draw generate "mountain lake at sunrise"` from the checkout.
 

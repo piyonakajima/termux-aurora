@@ -38,7 +38,7 @@ CLUSTER = App("cluster", "クラスタ管理", ("python3", "/opt/aurora/cluster.
               "aurora cluster gpu クラスター ノード")
 QWEN = App("qwen", "ローカルAI（Qwen）", ("python3", "/opt/aurora/qwen.py"), ("auroraqwen",),
            "aurora llm qwen チャット ローカルLLM オフライン")
-DRAW = App("draw", "画像生成（Hassaku LCM）", ("python3", "/opt/aurora/draw.py"), ("auroradraw",),
+DRAW = App("draw", "Aurora Draw（画像生成）", ("python3", "/opt/aurora/draw.py"), ("auroradraw",),
            "aurora draw hassaku lcm stable diffusion イラスト 画像生成 オフライン")
 SEARCH_APPS = (*APPS, DEV, CAST, CLUSTER, QWEN, DRAW)
 BY_ICON = {a.icon: a for a in SEARCH_APPS}

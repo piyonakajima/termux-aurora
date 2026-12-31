@@ -381,11 +381,13 @@ aurora llm bench --gpu
 
 比較するのは回答の生成速度（トークン/秒）です。計測時間にはモデルの起動時間を含みません。GPU の指定は実験用で、計算の一部が CPU に残る場合があります。検出できないときは `llama-server --list-devices` を確認してください。GPU で会話を試すコマンドは `aurora llm chat --gpu` です。デスクトップでは CPU を使います。
 
-## Hassaku LCM で画像を生成する
+## Aurora Draw でイラストを描く
 
-Aurora Draw は端末の CPU だけでイラストを作ります。成人向けの表現が出る場合があります。生成は1枚ずつ、512 × 512、4ステップです。別の端末、API キー、Qwen は不要です。
+英語で描きたい風景を入力すると、端末の CPU で 512 × 512 のイラストを1枚生成します。初回の準備が済めば、通信のない場所でも使えます。API キーや Qwen は不要です。
 
 ### 初回の準備
+
+[使用するモデルと注意事項](draw.md#日本語)を確認してください。追加で取得する Hassaku LCM Q8 は成人向けの表現を生成する場合があります。
 
 Aurora からログアウトし、Debian のシェルを閉じます。空き容量はビルド用の一時ファイルを含めて 5 GB 以上を推奨します。Wi-Fi に接続し、64 ビット版の Termux で実行してください。
 
@@ -400,7 +402,7 @@ aurora draw setup && aurora draw
 
 ### オフラインで使う
 
-次回は `aurora draw`、`bash start.sh` の17番、または左上の山の「画像生成（Hassaku LCM）」から開きます。英語で短く説明し、「画像を生成」か Ctrl と Enter で開始します。実行中は「中止」で止められます。
+次回は `aurora draw`、`bash start.sh` の17番、または左上の山の「Aurora Draw（画像生成）」から開きます。英語で短く説明し、「画像を生成」か Ctrl と Enter で開始します。実行中は「中止」で止められます。
 
 画像は Termux の `~/Pictures/Aurora/` に自動保存します。Android の共有アルバムには書き込みません。「Auroraにも保存」を押すと、Debian 側の `~/Pictures/Aurora/` にも同じファイルを保存します。入力した文章は PNG のメタデータに書き込みません。
 

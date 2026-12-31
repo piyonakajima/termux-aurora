@@ -1,4 +1,4 @@
-name: Offline Hassaku LCM test
+name: Aurora Draw offline test
 on:
   push:
     branches: [main]

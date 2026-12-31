@@ -102,7 +102,7 @@ class Draw:
             return b
 
         self.header = tk.Frame(root, bg=NAVY)
-        self.title = tk.Label(root, text="Hassaku LCM", bg=NAVY, fg="white", anchor="w")
+        self.title = tk.Label(root, text="イラスト生成", bg=NAVY, fg="white", anchor="w")
         self.mode = tk.Label(root, bg=NAVY, fg="#acfae0", anchor="w")
         self.copy = button(self.copy_action, "#29447e")
         self.canvas = tk.Canvas(root, bg="white", bd=0, highlightthickness=0, takefocus=0)
@@ -232,7 +232,7 @@ class Draw:
                 c.create_polygon(x-p, y+2*p, x+p, y+.3*p, x+3*p, y+2*p, fill="#405bb5")
             line("画像のプレビュー", .2, 17, NAVY, "bold")
             if h > self.px(110):
-                line("下の例文でも生成できます。", 1)
+                line("下の例文で、朝の湖を描いてみましょう。", 1)
 
     def send(self, action, text=""):
         sent = self.client.send(action, text) if text else self.client.send(action)

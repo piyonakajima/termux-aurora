@@ -17,8 +17,8 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--stock] [--hidpi] [--android] [
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
-aurora draw setup  画像生成エンジンと Hassaku LCM を導入し、風景画を1枚生成
-aurora draw  オフライン画像生成画面を開く
+aurora draw setup  Aurora Draw をセットアップし、風景画を1枚生成
+aurora draw  Aurora Draw でオフライン画像生成
 aurora draw generate "mountain lake"  Termux で画像を生成
 aurora draw status  画像生成モデルを検証
 aurora llm setup  ローカル AI を導入してテスト（Qwen、初回約1.28 GB）
@@ -208,7 +208,7 @@ TEXT
 してください。Hassaku LCM（約1.76 GB）を検証し、風景画を1枚生成します。
 通信が中断したときは同じコマンドでモデルの取得を再開できます。
 
-  aurora draw                      画像生成画面。起動中は左上の山 → 画像生成（Hassaku LCM）
+  aurora draw                      左上の山 → Aurora Draw（画像生成）
   aurora draw generate "sea at dawn, anime landscape"    Termux で直接生成
   aurora draw status               モデルの検証と保存先の確認
 
@@ -535,6 +535,7 @@ if [[ $mode == drawcli ]]; then
     fi
     [[ -f $draw_runner ]] || die 'Termux で bash install.sh --desktop-only を実行してください。'
     if [[ ${draw_args[0]} == setup ]]; then
+        echo 'Aurora Draw は Hassaku LCM Q8（約1.76 GB）を使用します。成人向けの表現が生成される場合があります。'
         echo '[1/3] 画像生成エンジンを準備します。初回は Wi-Fi と 5 GB 以上の空きを推奨します。'
         command -v python3 >/dev/null || pkg install -y python
         bash "${draw_runner%/*}/aurora_sd_install.sh"

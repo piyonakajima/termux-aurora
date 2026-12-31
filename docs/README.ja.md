@@ -67,7 +67,7 @@ Termux を手前に出したまま `[4/4]` を待ちます。画面が切り替�
 | [`aurora auto`](#24時間ai自律稼働) | デスクトップを開かずに Codex に依頼するメニュー |
 | [`aurora cluster`](#クラスタ管理) | GPU の測定と複数台での分散比較 |
 | [`aurora llm`](#ローカルaiで会話する) | Qwen とのオフラインチャット |
-| [`aurora draw`](#オフラインで画像を生成する) | Hassaku LCM で画像生成 |
+| [`aurora draw`](#オフラインで画像を生成する) | Aurora Draw でオフライン画像生成 |
 
 <details>
 <summary>起動メニューの全17項目。Firefox の復旧、テレビへの画面共有など</summary>
@@ -96,7 +96,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 14 | 24時間AI自律稼働 | `aurora auto` |
 | 15 | [クラスタ管理](#クラスタ管理) | `aurora cluster` |
 | 16 | [ローカルAI（Qwen）](#ローカルaiで会話する) | `aurora llm` |
-| 17 | [画像生成（Hassaku LCM）](#オフラインで画像を生成する) | `aurora draw` |
+| 17 | [Aurora Draw（画像生成）](#オフラインで画像を生成する) | `aurora draw` |
 
 2、3、4、11、12 では `[4/4]` が出たら自分で Termux:X11 を開きます。11 と 12 は [Firefox の描画検査](#困ったとき) で問題が出た場合に使います。
 
@@ -223,18 +223,11 @@ Termux で話すには `aurora llm chat` を使います。 `/clear` で会話�
 
 ## オフラインで画像を生成する
 
-[Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf) は成人向けのイラストモデルです。刺激の強い画像が出ることがあります。初回の準備が済めば、端末の CPU だけでオフライン生成できます。Qwen や API キーは不要です。
+Aurora Draw は、スマホだけでイラストを描ける追加機能です。たとえば `mountain lake at sunrise` と入力すると、朝日を浴びる山あいの湖を描きます。初回の準備が済めば、オフラインで使えます。
 
-Aurora からログアウトし、Debian のシェルを閉じてから、64 ビット版の Termux で実行します。初回はビルドに時間がかかります。Wi-Fi に接続し、空き容量を 5 GB ほど確保しておくと安心です。
+[使用するモデルと注意事項、セットアップ手順](draw.md#日本語)（初回約 1.76 GB）
 
-`aurora draw setup` が指定バージョンの stable-diffusion.cpp をビルドし、モデル（約 1.76 GB）をダウンロードして検証します。最後に動作確認用の風景画を1枚生成します。
-
-```bash
-cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
-aurora draw setup && aurora draw
-```
-
-次回からは `aurora draw` か起動メニューの「17 画像生成（Hassaku LCM）」で開けます。Termux で `aurora draw generate "mountain lake at sunrise"` のように描きたい風景を英語で指定すると、4ステップで 512 × 512 の画像を生成します。画像は Termux の `~/Pictures/Aurora/` に自動保存します。デスクトップから Debian 側にもコピーを保存できます。
+起動メニューの17番か `aurora draw` で開きます。端末の CPU で 512 × 512 の画像を4ステップで生成し、Termux の `~/Pictures/Aurora/` に PNG で保存します。「Auroraにも保存」を押すと Debian 側にもコピーできます。
 
 `aurora draw status` でモデルを再検証できます。Debian を入れずに試す場合は、リポジトリ内で `bash start.sh draw setup` に続けて `bash start.sh draw generate "mountain lake at sunrise"` を実行します。
 
