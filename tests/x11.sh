@@ -253,6 +253,35 @@ if [[ ${1:-} == cluster ]]; then
     cluster_request cancel
     printf '%s\n' '{"status":"cancelled"}' >&6
     sleep .5
+    # Pair one simulated child from the existing cluster window.
+    xdotool mousemove --window "$cluster" "$((WIDTH-80))" 27 click 1
+    cluster_request nodes
+    printf '%s\n' '{"status":"nodes","nodes":[],"last":null}' >&6
+    sleep .6
+    scrot -o .screens/cluster-setup.png
+    xdotool mousemove --window "$cluster" "$((WIDTH/2))" "$((HEIGHT-38))" click 1
+    sleep .4
+    xdotool mousemove --window "$cluster" "$((WIDTH/2))" 110 click 1
+    xdotool type --delay 60 '192.168.1.8'
+    xdotool key Return
+    cluster_request 'pair 192.168.1.8'
+    printf '%s\n' '{"status":"pairing","code":"01234567"}' >&6
+    sleep .5
+    printf '%s\n' '{"status":"nodes","nodes":[{"slot":1,"ip":"192.168.1.8","model":"テスト子機","gpu":"Test GPU 2","gflops":0}],"last":null}' >&6
+    sleep .7
+    xdotool mousemove --window "$cluster" "$((5*WIDTH/6))" "$((HEIGHT-38))" click 1
+    cluster_request compare
+    printf '%s\n' '{"status":"comparing","phase":"team","completed":3200,"total":6400,"elapsed":2.6}' >&6
+    sleep .5
+    scrot -o .screens/cluster-comparing.png
+    printf '%s\n' '{"status":"compared","result":{"date":"2026-12-31 12:01","solo":8.0,"team":5.0,"speedup":1.6,"total":6400,"rows":[{"model":"テスト端末","gpu":"Test GPU","ip":"","gflops":216,"count":4000},{"model":"テスト子機","gpu":"Test GPU 2","ip":"192.168.1.8","gflops":132,"count":2400}]}}' >&6
+    sleep .7
+    scrot -o .screens/cluster-comparison.png
+    xdotool mousemove --window "$cluster" "$((WIDTH/6))" "$((HEIGHT-38))" click 1
+    sleep .4
+    xdotool mousemove --window "$cluster" "$((WIDTH/4))" "$((HEIGHT-38))" click 1
+    cluster_request quick
+    printf '%s\n' '{"status":"cancelled"}' >&6
     if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     echo 'Cluster controls passed with simulated GPU responses.'
     exit 0

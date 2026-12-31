@@ -65,7 +65,7 @@ bash install.sh && aurora
 | [`aurora shell`](#本地网页服务器) | 直接进入 Debian 命令行，无需启动 X11 |
 | [`aurora dev`](#开发工具) | 在安全模式下选择项目和开发工具 |
 | [`aurora auto`](#codex-任务队列) | 让 Codex 按顺序生成修改草稿，无需打开桌面 |
-| [`aurora cluster`](#本机-gpu-测试) | 测试这台设备的 GPU 性能 |
+| [`aurora cluster`](#本机-gpu-测试) | 测试本机 GPU 性能，对比单机和多机耗时 |
 
 <details>
 <summary>查看全部 15 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
@@ -92,7 +92,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 12 | 同上，同时打开 YouTube | `bash firefox.sh` |
 | 13 | 通过 Android 版 Chrome 登录 Codex | `bash start.sh dev phone` |
 | 14 | Codex 任务队列 | `aurora auto` |
-| 15 | [本机 GPU 测试](#本机-gpu-测试) | `aurora cluster` |
+| 15 | [GPU 测试和集群管理](#本机-gpu-测试) | `aurora cluster` |
 
 选择 2、3、4、11 或 12 时，等到出现 `[4/4]` 再手动切换到 Termux:X11。使用 11 或 12 前，先查看 [Firefox 故障排查](#常见问题)。
 
@@ -206,7 +206,29 @@ aurora auto review
 cd "$HOME/termux-aurora" && bash start.sh cluster bench
 ```
 
-测试需要支持 OpenGL ES 3.1 或以上版本的 GPU。它在本机离线执行单精度（FP32）矩阵乘法并校验结果，不会合并多台设备的算力。测得的数值不能代表 AI 推理速度。安装 Aurora 后，可用 `aurora cluster history` 查看最近 4 次成功的记录。[如何解读结果（英文）](README.en.md#local-gpu-benchmark)
+每台设备都需要支持 OpenGL ES 3.1 或以上版本的 GPU。5 秒和 30 秒测试在本机离线执行单精度（FP32）矩阵乘法并校验结果。测得的数值不能代表 AI 推理速度。安装 Aurora 后，可用 `aurora cluster history` 查看最近 4 次成功的记录。[如何解读结果（英文）](README.en.md#local-gpu-benchmark)
+
+### 对比单机和多机耗时
+
+将主机和工作节点连到同一个私人 Wi-Fi 网络。工作节点无需安装 Debian，首次使用时在节点的 Termux 中运行以下命令。
+
+```bash
+cd "$HOME" && pkg install git python openssl-tool &&
+git clone https://github.com/piyonakajima/termux-aurora.git &&
+cd termux-aurora && bash start.sh cluster worker
+```
+
+在主机上退出 Aurora，关闭所有 Debian 终端，然后在 Termux 中更新。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora cluster
+```
+
+在主机上选择「分散比較」→「端末追加」，输入工作节点的 IP 地址，点「接続する」。请在 60 秒内将主机显示的 8 位验证码输入节点的 Termux，然后按回车。保持节点运行，在主机上点「比較開始」。节点只接受内置的 GPU 计算任务，按 Ctrl+C 可停止运行。
+
+Aurora 先用主机单独计算，再由主机和工作节点共同完成相同数量的矩阵乘法。计时包含任务分配、网络等待和结果校验，不含 TLS 连接和预先测速。加速比低于 1 倍表示单机更快。
+
+在 Termux 中可用 `aurora cluster pair IP` 添加节点，`aurora cluster nodes` 查看列表，`aurora cluster remove N` 移除编号为 N 的节点，`aurora cluster compare` 开始对比。[详细步骤（英文）](README.en.md#compare-phones)
 
 ## 常见问题
 

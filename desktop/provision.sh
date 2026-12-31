@@ -14,7 +14,7 @@ if [[ ${1:-} == --dev-only || ${1:-} == --desktop-only ]]; then
     stage=$(mktemp -d .update.XXXXXXXX)
     trap 'rm -rf -- "$stage"' EXIT
     if [[ $1 == --desktop-only ]]; then
-        files=(traffic.py browser.py cluster_client.py cluster.py model.py popover.py recovery.py shell.py)
+        files=(traffic.py browser.py cluster_client.py cluster_compare.py cluster.py model.py popover.py recovery.py shell.py)
         [[ -d icons && ! -L icons ]] || exit 1
         install -m 644 /mnt/icons/cluster.svg "$stage/cluster.svg"
         marker=aurora-desktop-ready

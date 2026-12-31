@@ -10,7 +10,7 @@ mkdir -p "$PREFIX/bin" "$PREFIX/tmp/.X11-unix" "$repo/desktop" "$repo/bin" "$HOM
 cp "$src/install.sh" "$repo"
 cp "$src/bin/aurora" "$repo/bin"
 mkdir -p "$repo/compat"
-cp "$src/compat/"{traffic.dex.b64,aurora_cluster.py,aurora_gpu.py} "$repo/compat"
+cp "$src/compat/traffic.dex.b64" "$src/compat/"aurora_*.py "$repo/compat"
 # Exercise the live half of the guest doctor with fake X11 and sound responses.
 { printf 'set -euo pipefail\nresult=0\n'; sed -n '/^# Query the same socket/,$p' "$src/desktop/doctor.sh"; } >"$PREFIX/live-doctor"
 # Some CI sandboxes prohibit AF_UNIX. In that case model socket readiness
@@ -862,7 +862,17 @@ MOCK
     rm "$PREFIX/bin/app_process"
 )
 (
-    for file in aurora_gpu.py aurora_cluster.py; do cmp "compat/$file" "$PREFIX/libexec/$file"; done
+    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py; do
+        cmp "compat/$file" "$PREFIX/libexec/$file"
+    done
+    aurora cluster nodes | grep -F '0台'
+    expect_failure aurora cluster compare
+    grep -Fq '子機を1台以上' "$tmp/output"
+    expect_failure aurora cluster remove 2
+    expect_failure aurora cluster remove 0
+    expect_failure aurora cluster pair 127.0.0.1
+    expect_failure aurora cluster worker 0.0.0.0
+    expect_failure aurora cluster nodes --reset
     cat >"$PREFIX/libexec/aurora_gpu.py" <<'MOCK'
 class GPUError(RuntimeError):
     pass

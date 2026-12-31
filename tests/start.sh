@@ -105,6 +105,10 @@ refused cluster
 grep -Fq 'bash install.sh --desktop-only' "$t/output"
 bash "$entry" cluster bench 30
 expect_args "$repo/bin/aurora" cluster bench 30
+bash "$entry" cluster worker
+expect_args "$repo/bin/aurora" cluster worker
+bash "$entry" cluster pair 192.168.1.8
+expect_args "$repo/bin/aurora" cluster pair 192.168.1.8
 bash "$entry" net --firefox
 expect_args "$repo/bin/aurora" net --firefox
 bash "$entry" dev phone

@@ -1,15 +1,17 @@
-"""Touch-friendly monitor for the GPU benchmark on the local Android device."""
+"""Touch controls for single-device and distributed GPU benchmarks."""
 import os
 from time import monotonic
 import tkinter as tk
 
 from cluster_client import ClusterClient
+from cluster_compare import Comparison
 from layout import profile
 
 FONT = "Noto Sans CJK JP"
 BG, INK, MUTED = "#f1f4fa", "#192b49", "#526582"
 PANEL, LIGHT, MINT = "#172e54", "#bdcff1", "#75f0cc"
 TESTS = {"quick": 5, "long": 30}
+CANCELLABLE = {*TESTS, "pair", "compare"}
 TIMEOUT = 22  # Allow the worker's own driver timeout and process cleanup first.
 
 
@@ -49,8 +51,9 @@ class Cluster:
         for n, delta in ((4, -3), (5, 3)):
             root.bind(f"<Button-{n}>", lambda _, d=delta: self.body.yview_scroll(d, "units"))
 
-        def button(label, action, bg, fg):
-            b = tk.Button(root, text=label, command=lambda: self.request(action),
+        def button(label, action, bg, fg, parent=None):
+            command = action if callable(action) else lambda: self.request(action)
+            b = tk.Button(parent or root, text=label, command=command, padx=0, pady=0,
                           bg=bg, fg=fg, activebackground="#143f98", activeforeground="white",
                           relief="flat", bd=0, highlightcolor=INK, highlightbackground=BG,
                           highlightthickness=2, takefocus=1)
@@ -61,6 +64,7 @@ class Cluster:
         self.long = button("30秒テスト", "long", "#dbe7ff", "#124599")
         self.cancel = button("中止", "cancel", "#ffe2e1", "#a52130")
         self.retry = button("もう一度確認", "probe", "#215dd0", "white")
+        self.comparison = Comparison(self, tk, button)
         self.resize(w, h)
         root.bind("<Configure>", self.configured)
         self.request("probe")
@@ -84,11 +88,13 @@ class Cluster:
 
     def controls(self):
         # Keep the touch targets in reach even with the cover screen rotated.
-        if self.action in TESTS or self.action == "cancel":
+        if self.action in CANCELLABLE or self.action == "cancel":
             buttons = (self.cancel,)
             waiting = self.action == "cancel"
             self.cancel.configure(text="中止しています…" if waiting else "中止",
                                   state="disabled" if waiting else "normal")
+        elif self.comparison.active:
+            buttons = self.comparison.controls()
         elif self.action == "probe" or self.report["status"] == "error":
             buttons = (self.retry,)
             waiting = self.action == "probe"
@@ -96,9 +102,11 @@ class Cluster:
                                  state="disabled" if waiting else "normal", disabledforeground="white")
         else:
             buttons = (self.quick, self.long)
-        for b in (self.quick, self.long, self.cancel, self.retry):
+        for b in (self.quick, self.long, self.cancel, self.retry, *self.comparison.footer):
             if b not in buttons:
                 b.place_forget()
+        if not buttons:
+            return
         width = (self.width - 32 - (len(buttons) - 1) * 10) / len(buttons)
         for i, b in enumerate(buttons):
             b.configure(font=(FONT, -self.px(15), "bold"))
@@ -106,13 +114,13 @@ class Cluster:
                     width=self.px(width), height=self.px(50))
 
     def request(self, action):
-        if self.action and not (action == "cancel" and self.action in TESTS):
+        if self.action and not (action == "cancel" and self.action in CANCELLABLE):
             return
         if not self.client.send(action):
             self.failed("Termux に接続できません。Aurora を起動し直してください。")
             return
-        self.action = action
-        self.deadline = monotonic() + TIMEOUT
+        self.action = action.split(" ", 1)[0]
+        self.deadline = monotonic() + (75 if self.action == "pair" else TIMEOUT)
         if action == "probe":
             self.report = {"status": "probing"}
         elif action in TESTS:
@@ -123,11 +131,21 @@ class Cluster:
 
     def failed(self, message):
         self.action = None
-        self.report = {"status": "error", "error": message}
+        if self.comparison.active:
+            self.comparison.failed(message)
+        else:
+            self.report = {"status": "error", "error": message}
         self.render(reveal=True)
 
     def receive(self, data):
         status = data["status"]
+        if self.comparison.active:
+            if self.comparison.receive(data):
+                self.deadline = monotonic() + (75 if self.action == "pair" else TIMEOUT)
+                self.render(reveal=not self.action or status == "pairing")
+            return
+        if status not in ("ready", "running", "done", "error", "cancelled"):
+            return
         # A reply can already be in the pipe when we cancel or reopen the window.
         if self.action == "probe" and status not in ("ready", "error"):
             return
@@ -156,7 +174,7 @@ class Cluster:
         if data:
             self.receive(data)
         if self.action and monotonic() >= self.deadline:
-            if self.action in TESTS:
+            if self.action in CANCELLABLE:
                 self.client.send("cancel")
             self.failed("端末からの応答がありません。Termux の起動状態を確認してください。")
         if self.action:
@@ -165,7 +183,7 @@ class Cluster:
     def close(self, _=None):
         if self.timer is not None:
             self.root.after_cancel(self.timer)
-        if self.action in TESTS:
+        if self.action in CANCELLABLE:
             self.client.send("cancel")
         self.root.destroy()
 
@@ -291,18 +309,25 @@ class Cluster:
 
     def render(self, reveal=False):
         self.body.delete("all")
-        self.text(18, 11, "クラスタ管理", 21, INK, True)
-        self.text(self.width-18, 19, "この端末・1台", 13, MUTED, True, True)
-        top = self.device_card(55) + 12
-        bottom = self.benchmark(top)
-        total = self.px(self.history_card(bottom + 13) + 10)
+        if self.comparison.active:
+            height, offset = self.comparison.render()
+        else:
+            self.text(18, 11, "クラスタ管理", 21, INK, True)
+            if self.width >= 398:
+                self.text(self.width-146, 19, "この端末・1台", 13, MUTED, True, True)
+            self.comparison.link()
+            top = self.device_card(55) + 12
+            bottom = self.benchmark(top)
+            height = self.history_card(bottom + 13)
+            offset = top - 6 if self.px(bottom) > self.height else 0
+        total = self.px(height + 10)
         self.body.configure(scrollregion=(0, 0, self.dimensions[0], total))
         if total > self.height:
             self.scroll.place(relx=1, anchor="ne", width=self.px(14), height=self.height)
         else:
             self.scroll.place_forget()
         if reveal:
-            self.body.yview_moveto(self.px(top - 6) / total if self.px(bottom) > self.height else 0)
+            self.body.yview_moveto(self.px(offset) / total)
         self.controls()
 
 

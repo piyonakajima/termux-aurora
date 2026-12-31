@@ -57,11 +57,37 @@ When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora
 
 ## Local GPU benchmark
 
-Run `aurora cluster` (startup option 15), choose **クラスタ管理** in the mountain menu or search for `gpu`. This first version tests one Android device offline. Keep the screen on and tap **5秒テスト** for a quick run or **30秒テスト** to compare the first and last intervals.
+Run `aurora cluster` (startup option 15), choose **クラスタ管理** in the mountain menu or search for `gpu`. Keep the screen on and tap **5秒テスト** for a quick run or **30秒テスト** to compare the first and last intervals. Both run offline. For multiple devices, choose [分散比較](#compare-phones).
 
 In Termux, `aurora cluster probe` checks the GPU and OpenGL ES version. Run `aurora cluster bench` for 5 seconds or `aurora cluster bench 30` for 30 seconds. Use `aurora cluster history` for the last four successful runs stored on the device. These commands run without the desktop. You can also run `bash start.sh cluster bench` from the checkout before installing Aurora. If Termux lacks Python, run `pkg install python` first.
 
 The test requires hardware OpenGL ES 3.1 or newer and skips software renderers. Effective GFLOPS for 512 × 512 FP32 matrix multiplication include result readback and verification. The highest observed interval does not indicate theoretical peak performance or AI inference speed.
+
+### Compare phones
+
+Use the same private Wi-Fi for the main phone and up to seven workers. Each needs hardware OpenGL ES 3.1 or later. On a new worker, run this in Termux. Debian and Termux:X11 are optional on workers.
+
+```bash
+cd "$HOME" && pkg install git python openssl-tool &&
+git clone https://github.com/piyonakajima/termux-aurora.git &&
+cd termux-aurora && bash start.sh cluster worker
+```
+
+For subsequent runs use `cd ~/termux-aurora && git pull --ff-only && bash start.sh cluster worker`. The worker prints its IP and accepts only the built-in GPU workload. Stop it with Ctrl+C.
+
+On a main phone with Aurora installed, log out, close Debian shells and update in Termux.
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora cluster
+```
+
+1. Choose **分散比較** → **端末追加** on the main phone and enter the worker's IP. Tap **接続する**.
+2. Type the eight-digit code from the main phone in the worker's Termux session within 60 seconds. Press Enter. Pairing replaces that worker's previous registration.
+3. Keep the workers running and tap **比較開始**. Remove any unavailable workers before starting.
+
+Aurora runs the same number of 512 × 512 FP32 matrix products first on the main phone, then on the main phone and workers together. Each device generates the same inputs locally. Timings include dispatch, network waits and verification. They exclude TLS setup and calibration. Speedup equals solo time divided by group time. For example, 8 seconds solo and 5 seconds together gives 1.6×.
+
+The equivalent Termux commands are `aurora cluster pair IP`, `aurora cluster nodes`, `aurora cluster remove N` and `aurora cluster compare`. Replace IP with the worker address and N with its slot from the list. [Japanese guide](guide.md#分散比較)
 
 ## Coding tools
 

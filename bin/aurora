@@ -17,7 +17,9 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--stock] [--hidpi] [--android] [
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
-aurora cluster  クラスタ管理を開く（この端末の GPU）
+aurora cluster  クラスタ管理を開く（単体・分散比較）
+aurora cluster worker [IP] [--reset]  子機で計算を受け付ける（Ctrl+C で停止）
+aurora cluster pair IP | nodes | remove 番号 | compare  子機の登録、一覧、削除、分散比較
 aurora cluster bench [5|30]  Termux 側で GPU の FP32 行列積を測定
 aurora cluster probe|history  GPU を確認、または最近の測定を表示
 aurora net      Debian から YouTube と Wikipedia への接続を検査
@@ -198,7 +200,18 @@ aurora cluster でクラスタ管理を開きます。起動中は左上の山 �
   aurora cluster bench 30   30 秒間の連続測定
   aurora cluster history    直近 4 件を確認
 Android の OpenGL ES 3.1 以降が必要です。ソフトウェア描画は測定しません。
-結果はこの端末だけに保存します。測定中は画面を点けたままにしてください。
+単体テストにはネットワークを使いません。画面を点けたまま測定してください。
+
+分散比較は親機と子機を同じ自宅 Wi-Fi に接続し、各子機のリポジトリで
+  pkg install python openssl-tool
+  bash start.sh cluster worker
+を実行します。子機にデスクトップは不要です。初回は親機から登録します。
+  aurora cluster pair 192.168.1.8    表示した8桁の番号を子機で入力
+  aurora cluster nodes               登録一覧と前回の結果
+  aurora cluster compare             単体と全台で同じ回数を実行
+  aurora cluster remove 1            登録番号1を親機の一覧から削除
+子機を止めるには Ctrl+C。次回 worker --reset で以前の親機の登録を解除します。
+必要なら worker の後に子機の Wi-Fi の IP を指定します。TCP 48821 を使います。
 TEXT
             ;;
         server) cat <<'TEXT'
@@ -298,6 +311,16 @@ case ${1:-} in
                 lite=1
                 guest_options+=(AURORA_OPEN_CLUSTER=1) ;;
             help|-h|--help) troubleshoot cluster; exit ;;
+            worker|pair|remove|nodes|compare)
+                case $1 in
+                    nodes|compare) (( $# == 1 )) || { troubleshoot cluster >&2; exit 2; } ;;
+                    remove) [[ $# == 2 && $2 =~ ^[1-7]$ ]] || { troubleshoot cluster >&2; exit 2; } ;;
+                    pair) [[ $# == 2 && $2 =~ ^[0-9.]{7,15}$ ]] || { troubleshoot cluster >&2; exit 2; } ;;
+                    worker) (( $# <= 3 )) || { troubleshoot cluster >&2; exit 2; } ;;
+                esac
+                mode=clustercli
+                cluster_args=("$@")
+                shift "$#" ;;
             probe|history|bench)
                 case "$#:$1:${2:-}" in
                     1:probe:|1:history:) cluster_action=$1 ;;
@@ -306,6 +329,7 @@ case ${1:-} in
                     *) troubleshoot cluster >&2; exit 2 ;;
                 esac
                 mode=clustercli
+                cluster_args=("$cluster_action")
                 shift "$#" ;;
             *) troubleshoot cluster >&2; exit 2 ;;
         esac ;;
@@ -429,15 +453,15 @@ if [[ ${AURORA_FIREFOX_SPEED:-1} == 0 ]]; then guest_options+=(AURORA_FIREFOX_SP
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
 cluster_runner=$PREFIX/libexec/aurora_cluster.py
 if [[ $mode == clustercli ]]; then
-    # Permit the checkout benchmark during a live desktop, without restarting
-    # PRoot, installing packages or exposing a network service.
+    # The checkout also works on a worker without PRoot or X11. Only an
+    # explicit worker command opens a listener.
     here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
     if [[ $here != "$PREFIX/bin" && -f $here/../compat/aurora_cluster.py ]]; then
         cluster_runner=$here/../compat/aurora_cluster.py
     fi
     [[ -f $cluster_runner ]] || die 'GPU 測定には bash install.sh --desktop-only を実行してください。'
     command -v python3 >/dev/null || die 'Termux で pkg install python を実行してください。'
-    exec python3 -I -B "$cluster_runner" "$cluster_action"
+    exec python3 -I -B "$cluster_runner" "${cluster_args[@]}"
 fi
 traffic_dex=$PREFIX/libexec/aurora-traffic.dex
 traffic_sha=b8b1c7f67ef117e60544f24de8ad44fcd6f16b744183869d1cbd7784c3177bfc

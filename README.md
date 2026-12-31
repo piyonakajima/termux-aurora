@@ -69,7 +69,7 @@ Save your work and choose **ログアウト** (Log out) from the mountain menu a
 | [`aurora shell`](#local-web-server) | Debian shell without X11 |
 | [`aurora dev`](#coding-tools) | Project picker and coding tools in safe mode |
 | [`aurora auto`](#codex-queue) | A queue for Codex drafts, no desktop required |
-| [`aurora cluster`](#local-gpu-benchmark) | GPU benchmark for this device |
+| [`aurora cluster`](#local-gpu-benchmark) | GPU tests and [multi-phone comparisons](#compare-phones) |
 
 <details>
 <summary>All 15 launch options, including Firefox recovery and TV mirroring</summary>
@@ -96,7 +96,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 12 | Same, with YouTube | `bash firefox.sh` |
 | 13 | Codex sign-in via Android Chrome | `bash start.sh dev phone` |
 | 14 | Codex queue | `aurora auto` |
-| 15 | [Local GPU benchmark](#local-gpu-benchmark) | `aurora cluster` |
+| 15 | [GPU tests and cluster management](#local-gpu-benchmark) | `aurora cluster` |
 
 For 2, 3, 4, 11 and 12, switch to Termux:X11 yourself after `[4/4]`. See [Firefox recovery](#troubleshooting) before using 11 or 12.
 
@@ -220,7 +220,29 @@ You can try the five-second test before installing the desktop. Clone the reposi
 cd "$HOME/termux-aurora" && bash start.sh cluster bench
 ```
 
-The test needs hardware OpenGL ES 3.1 or later. It measures and verifies FP32 matrix multiplication on one device, offline. It doesn't pool phones or predict AI inference speed. After installation, `aurora cluster history` shows the last four successful runs. [Reading the results](docs/README.en.md#local-gpu-benchmark)
+Both tests run offline and require hardware OpenGL ES 3.1 or later. They measure FP32 matrix multiplication. AI inference speed depends on the model and runtime. After installation, `aurora cluster history` shows the last four successful runs. [Reading the results](docs/README.en.md#local-gpu-benchmark)
+
+### Compare phones
+
+Connect the phones to the same private Wi-Fi. On each extra phone, run this once in Termux. Workers need no Debian desktop.
+
+```bash
+cd "$HOME" && pkg install git python openssl-tool &&
+git clone https://github.com/piyonakajima/termux-aurora.git &&
+cd termux-aurora && bash start.sh cluster worker
+```
+
+On the main phone, log out of Aurora and close Debian shells before updating in Termux.
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora cluster
+```
+
+Choose **分散比較** → **端末追加** and enter the worker's IP. Tap **接続する**. Type the main phone's eight-digit code in the worker's Termux session. Leave it open and tap **比較開始** on the main phone. Workers accept only fixed GPU jobs. Press Ctrl+C on a worker to stop it.
+
+Aurora runs the same FP32 workload twice, first on the main phone alone, then across all phones. Timings include dispatch, network waits and verification, excluding TLS setup and calibration. A speedup below 1× means the main phone finished faster alone.
+
+In Termux, use `aurora cluster pair IP` to add a worker, `aurora cluster nodes` to list workers, `aurora cluster remove N` to remove slot N and `aurora cluster compare` to run the comparison. [Setup details](docs/README.en.md#compare-phones)
 
 <a name="困ったとき"></a>
 

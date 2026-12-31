@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import stat
 
 
@@ -33,7 +34,8 @@ class ClusterClient:
             self.close()
 
     def send(self, action):
-        if self.writer is None or action not in ("probe", "quick", "long", "cancel"):
+        if (self.writer is None or not isinstance(action, str)
+                or not re.fullmatch(r"probe|quick|long|cancel|nodes|compare|pair [0-9.]{7,15}|remove [1-7]", action)):
             return False
         try:
             payload = (action + "\n").encode("ascii")
@@ -55,7 +57,8 @@ class ClusterClient:
             try:
                 event = json.loads(line)
                 if isinstance(event, dict) and event.get("status") in (
-                        "ready", "running", "done", "error", "cancelled"):
+                        "ready", "running", "done", "error", "cancelled",
+                        "nodes", "pairing", "comparing", "compared"):
                     return event
             except (ValueError, RecursionError):
                 pass

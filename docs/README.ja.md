@@ -65,7 +65,7 @@ Termux を手前に出したまま `[4/4]` を待ちます。画面が切り替�
 | [`aurora shell`](#自宅サーバー) | X11 を使わない Debian シェル |
 | [`aurora dev`](#ai-開発) | セーフモードで作業フォルダーと開発ツールを選ぶ画面 |
 | [`aurora auto`](#24時間ai自律稼働) | デスクトップを開かずに Codex に依頼するメニュー |
-| [`aurora cluster`](#クラスタ管理) | この端末の GPU を測る画面 |
+| [`aurora cluster`](#クラスタ管理) | GPU の測定と複数台での分散比較 |
 
 <details>
 <summary>起動メニューの全15項目。Firefox の復旧、テレビへの画面共有など</summary>
@@ -212,7 +212,29 @@ aurora auto review
 cd "$HOME/termux-aurora" && bash start.sh cluster bench
 ```
 
-測定には OpenGL ES 3.1 以上に対応した GPU が必要です。端末1台で単精度（FP32）の行列積を計算し、検算までの時間を測ります。通信は行いません。複数端末を束ねたり、AI の推論速度を測ったりする機能はありません。導入後は `aurora cluster history` で直近4件の成功結果を確認できます。[測定値の読み方](guide.md#この端末の-gpu-を測る)
+各端末に OpenGL ES 3.1 以上に対応した GPU が必要です。5秒・30秒テストでは、単精度（FP32）の行列積をオフラインで計算し、検算までの時間を測ります。AI の推論速度は測れません。導入後は `aurora cluster history` で直近4件の成功結果を確認できます。[測定値の読み方](guide.md#この端末の-gpu-を測る)
+
+### 1台と複数台で比べる
+
+親機と子機を自宅の同じ Wi-Fi に接続します。子機に Debian は不要です。初回は子機の Termux で次のコマンドを実行してください。
+
+```bash
+cd "$HOME" && pkg install git python openssl-tool &&
+git clone https://github.com/piyonakajima/termux-aurora.git &&
+cd termux-aurora && bash start.sh cluster worker
+```
+
+親機は Aurora からログアウトし、Debian シェルも閉じてから Termux で更新します。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora cluster
+```
+
+親機で「分散比較」→「端末追加」を選び、子機の IP アドレスを入力して「接続する」を押します。親機に出た8桁の番号を60秒以内に子機の Termux に入力して Enter を押します。子機はそのまま待機させ、親機で「比較開始」を押してください。子機が受け付けるのは専用の GPU 計算だけです。待機は Ctrl+C で終了します。
+
+親機1台と全端末で同じ数の行列積を計算します。計測時間には仕事の割り振り、通信待ち、検算を含め、TLS 接続と事前の速度測定は除きます。倍率が1倍未満なら親機だけのほうが速かったという意味です。
+
+Termux では `aurora cluster pair IP` で子機を登録し、 `aurora cluster nodes` で一覧を確認します。番号 N の子機を外すには `aurora cluster remove N` 、比較を始めるには `aurora cluster compare` を実行します。[分散比較の手順](guide.md#分散比較)
 
 ## 困ったとき
 
