@@ -217,9 +217,9 @@ aurora llm setup && aurora llm
 
 Aurora Draw 是可选的本地插画工具。输入 `mountain lake at sunrise`，就能画出日出时分的山间湖泊。首次设置完成后，手机离线也能生成图片。
 
-[模型说明、使用须知和安装步骤](draw.md#简体中文)（首次下载约 1.76 GB）
+[模型说明、使用须知、GPU 安装和速度对比](draw.md#简体中文)（首次下载约 1.76 GB）
 
-运行 `aurora draw` 或选择启动菜单第 17 项。手机 CPU 经过 4 步生成一张 512 × 512 的图片，自动以 PNG 格式保存到 Termux 的 `~/Pictures/Aurora/`。点击「Auroraにも保存」即可另存一份到 Debian。
+运行 `aurora draw` 或选择启动菜单第 17 项。可选择 256 × 256 快速预览或 512 × 512 标准图，均为 4 步。支持 Vulkan 的手机还可以安装 GPU 版本，在相同条件下与 CPU 比较速度。图片自动以 PNG 格式保存到 Termux 的 `~/Pictures/Aurora/`。点击「Auroraにも保存」即可另存一份到 Debian。
 
 运行 `aurora draw status` 可重新校验模型。没有安装 Debian 时，在仓库目录中依次运行 `bash start.sh draw setup` 和 `bash start.sh draw generate "mountain lake at sunrise"`。
 

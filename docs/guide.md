@@ -383,7 +383,7 @@ aurora llm bench --gpu
 
 ## Aurora Draw でイラストを描く
 
-英語で描きたい風景を入力すると、端末の CPU で 512 × 512 のイラストを1枚生成します。初回の準備が済めば、通信のない場所でも使えます。API キーや Qwen は不要です。
+英語で描きたい風景を入力すると、CPU または Vulkan 対応の GPU で 256 × 256 の下描きか 512 × 512 のイラストを生成します。初回の準備が済めば、通信のない場所でも使えます。API キーや Qwen は不要です。
 
 ### 初回の準備
 
@@ -400,6 +400,10 @@ aurora draw setup && aurora draw
 2. [Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf)（約1.76 GB）を取得し、SHA-256 を照合します。保存先は Termux の `~/.local/share/aurora/models/` です。途中で通信が切れたら `aurora draw setup` を再実行してください。
 3. 動作確認用に朝の湖を描き、所要時間と PNG の保存先を表示します。デスクトップの画面では次に描く絵の説明を編集できます。
 
+### GPU での生成と比較
+
+[GPU の準備と速度比較](draw.md#gpu-で下描きと速度比較)は追加機能です。既存の CPU 版とモデルを残して `aurora draw setup --gpu` を実行します。動作確認後、`aurora draw bench --preview` で短い比較を試し、`aurora draw bench` で標準サイズを測れます。デスクトップでは「速度比較」を選んでください。
+
 ### オフラインで使う
 
 次回は `aurora draw`、`bash start.sh` の17番、または左上の山の「Aurora Draw（画像生成）」から開きます。英語で短く説明し、「画像を生成」か Ctrl と Enter で開始します。実行中は「中止」で止められます。
@@ -413,7 +417,7 @@ aurora draw status
 aurora draw generate "blue ocean, lighthouse, golden sunset, anime landscape"
 ```
 
-`status` は保存済みモデルのハッシュを検証します。生成中に端末のメモリが足りなくなる場合は、Qwen やブラウザを閉じてからもう一度試してください。端末の処理速度は「クラスタ管理」の行列積スコアからはわかりません。画像に表示される秒数にはモデルの読み込みも含みます。
+`status` は保存済みモデルのハッシュを検証します。生成中に端末のメモリが足りなくなる場合は、Qwen やブラウザを閉じてからもう一度試してください。端末の処理速度は「クラスタ管理」の行列積スコアからはわかりません。画像に表示される秒数にはモデルの読み込みも含みます。GPU の確認に失敗したときは、画面で「CPU」を選ぶと CPU 版で続けられます。
 
 ## この端末の GPU を測る
 

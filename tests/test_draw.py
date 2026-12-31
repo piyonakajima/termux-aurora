@@ -1,6 +1,7 @@
 """Offline tests for native image generation and its private desktop preview."""
 from datetime import datetime
 import hashlib
+import json
 import os
 from pathlib import Path
 import stat
@@ -19,12 +20,12 @@ import aurora_draw as draw
 from draw_client import DrawClient
 
 
-def png_fixture():
+def png_fixture(size=512):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
-    header = struct.pack(">IIBBBBB", 512, 512, 8, 0, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(bytes(513 * 512))) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", zlib.compress(bytes((size + 1) * size))) + chunk(b"IEND", b""))
 
 
 STUB = r'''
@@ -38,8 +39,23 @@ def value(key):
 assert os.environ.get("HF_HUB_OFFLINE") == "1"
 assert not any(key in os.environ for key in ("HF_TOKEN", "HTTP_PROXY", "AURORA_DRAW"))
 assert stat.S_IMODE(Path.cwd().stat().st_mode) == 0o700
-assert value("--backend") == "cpu" and value("--sampling-method") == "lcm"
-assert value("-W") == value("-H") == "512" and value("--steps") == "4"
+mode = (home / "mode").read_text()
+if sys.argv[1:] == ["--list-devices"]:
+    assert "vulkan" in sys.argv[0]
+    if mode == "probe_stall":
+        (home / "pid").write_text(str(os.getpid()))
+        time.sleep(20)
+    print("CPU\tARM")
+    if mode not in ("no_gpu", "software"):
+        print("Vulkan0\tAdreno (TM) 840")
+    elif mode == "software":
+        print("Vulkan0\tllvmpipe (LLVM 18)")
+    sys.exit(0)
+gpu = "vulkan" in sys.argv[0]
+assert value("--backend") == ("vulkan0" if gpu else "cpu")
+assert value("--auto-fit") == "off" and value("--log-level") == "verbose"
+assert value("--sampling-method") == "lcm"
+assert value("-W") == value("-H") and value("-W") in ("256", "512") and value("--steps") == "4"
 assert "--disable-image-metadata" in sys.argv and value("--cfg-scale") == "1"
 assert Path(value("-m")) == home / "tiny checkpoint.gguf"
 prompt = Path(value("--prompt-file")).read_bytes()
@@ -48,7 +64,25 @@ assert sys.argv.count("-o") == sys.argv.count("--seed") == 1
 out = Path(value("-o"))
 assert out == Path("image.png")
 (home / "digest").write_text(hashlib.sha256(prompt).hexdigest())
-mode = (home / "mode").read_text()
+if mode.startswith("test_"):
+    import json
+    with (home / "calls").open("a") as log:
+        print(json.dumps([value("--backend"), value("-W"), value("--seed"), hashlib.sha256(prompt).hexdigest()]), file=log)
+    print("PRIVATE" * 3000)
+    print("[I] sampling started: method=lcm, steps=4 --- sampling.cpp:59")
+    if gpu and mode != "test_cpu_only":
+        print("[V] unet compute buffer size: 90.32 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:1303")
+    for n in range(1, 5):
+        print(f"\r |=====>  | {n}/4 -  1.05s/it\x1b[K", end="", flush=True)
+        time.sleep(.01)
+    print("[I] sample completed in 0.04 s --- executor.cpp:22")
+    if gpu and mode == "test_fallback":
+        print("[W] falling back to CPU")
+    if gpu and mode == "test_error":
+        sys.exit(2)
+    if gpu and mode == "test_gpu_hold":
+        (home / "pid").write_text(str(os.getpid()))
+        time.sleep(20)
 if mode == "hold":
     (home / "pid").write_text(str(os.getpid()))
     time.sleep(20)
@@ -114,6 +148,115 @@ class DrawTests(unittest.TestCase):
 
     def render(self, prompt="mountain lake"):
         return self.session.reply(prompt, lambda event: None, threading.Event(), seed=42)
+
+    def add_gpu(self, mode="test_ok", size=256):
+        binary = draw.engine("gpu")
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(self.engine.read_bytes())
+        binary.chmod(0o700)
+        self.mode.write_text(mode)
+        self.fixture.write_bytes(png_fixture(size))
+
+    def test_benchmark_checks_both_engines_same_request_and_live_progress(self):
+        self.add_gpu()
+        prompt = "PRIVATE a fine lake"
+        self.ready()
+        self.command("mini", prompt)
+        self.bridge.thread.join(8)
+        events = self.client.poll()
+        self.assertNotIn("PRIVATE", str(events))
+        out = events[-1]
+        self.assertEqual(out["status"], "done", events)
+        self.assertEqual(out["size"], 256)
+        self.assertEqual(out["device"], "Adreno (TM) 840")
+        self.assertEqual(out["png"], self.fixture.read_bytes())
+        self.assertEqual(out["speedup"], out["cpu_seconds"] / out["gpu_seconds"])
+        self.assertEqual(out["elapsed"], out["gpu_seconds"])
+        calls = [json.loads(t) for t in (self.home / "calls").read_text().splitlines()]
+        self.assertEqual(calls, [[backend, "256", str(draw.BENCH_SEED),
+                                  hashlib.sha256(prompt.encode()).hexdigest()] for backend in ("cpu", "vulkan0")])
+        for run in [1, 2]:
+            progress = [e for e in events if e.get("run") == run and "percent" in e]
+            self.assertEqual([e["percent"] for e in progress], [0, 6, 18, 30, 42, 54, 100])
+            self.assertTrue(any(e.get("eta", 0) > 0 for e in progress))
+        self.assertEqual(len(list(draw.pictures().glob('*.png'))), 1)
+        last = (draw.state_dir() / "last-comparison.txt").read_text()
+        self.assertIn("256 × 256", last)
+        self.assertNotIn("PRIVATE", last)
+        self.assertTrue(draw.status()["gpu"])
+
+    def test_reject_unavailable_software_and_unconfirmed_hardware(self):
+        def do():
+            return self.session.reply("lake", lambda e: None, threading.Event(), action="mini")
+
+        self.assertFalse(draw.status()["gpu"])
+        self.assertIn("setup --gpu", do()["message"])
+        self.add_gpu()
+        for mode in ("no_gpu", "software"):
+            self.mode.write_text(mode)
+            self.assertEqual(do()["status"], "error")
+            self.assertFalse((self.home / "calls").exists())
+        for mode in ("test_error", "test_fallback", "test_cpu_only"):
+            self.mode.write_text(mode)
+            result = do()
+            self.assertEqual(result["status"], "error")
+            self.assertGreater(result["cpu_seconds"], 0)
+            self.assertNotIn("speedup", result)
+            self.assertFalse((draw.state_dir() / "last-comparison.txt").exists())
+            self.assertFalse(list(draw.pictures().iterdir()))
+
+    def test_full_size_eta_measures_actual_decode_tiles(self):
+        events = []
+        with patch.object(draw, "monotonic", return_value=0) as clock:
+            report = draw.Progress(events.append, "cpu", None, size=512)
+            report.feed("[I] sampling started: method=lcm, steps=4 --- sampling.cpp:59")
+            clock.return_value = 48
+            report.feed("|====| 4/4 -  12.00s/it")
+            self.assertTrue(85 < events[-1]["eta"] < 100)
+            clock.return_value = 59
+            report.feed("|=>  | 1/9 - 11.00s/it")
+            self.assertAlmostEqual(events[-1]["eta"], 88)
+            self.assertIn("1 / 9", events[-1]["message"])
+            self.assertGreater(events[-1]["percent"], events[-2]["percent"])
+
+    def test_cpu_preview_and_gpu_full_and_cli_dispatch(self):
+        self.add_gpu()
+        self.ready()
+        self.command("low", "lake")
+        self.assertEqual(self.result("done")["size"], 256)
+        self.fixture.write_bytes(png_fixture())
+        self.command("gpu", "lake")
+        image = self.result("done")
+        self.assertEqual(image["size"], 512)
+        self.assertNotIn("speedup", image)
+        self.assertEqual(image["backend"], "gpu")
+        for argv, action in ((["generate", "--preview", "--gpu", "lake"], "glow"),
+                             (["generate", "--preview", "lake"], "low"),
+                             (["bench"], "bench"), (["bench", "--preview"], "mini")):
+            with patch.object(draw, "terminal") as term:
+                draw.main(argv)
+                self.assertEqual(term.call_args.args[-1], action)
+        self.assertIn("CPU が高速", draw.comparison_text(1, 2))
+        self.assertIn("GPU が高速", draw.comparison_text(2, 1))
+
+    def test_cancel_probe_or_second_leg_does_not_publish(self):
+        self.add_gpu()
+        self.ready()
+        for mode in ("probe_stall", "test_gpu_hold"):
+            self.mode.write_text(mode)
+            marker = self.home / "pid"
+            self.command("mini", "lake")
+            deadline = time.monotonic() + 6
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(.02)
+            self.assertTrue(marker.exists())
+            self.command("cancel")
+            self.result("cancelled")
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(marker.read_text()), 0)
+            marker.unlink()
+            self.assertFalse(list(draw.pictures().iterdir()))
+            self.assertFalse((draw.state_dir() / "last-comparison.txt").exists())
 
     def test_missing_and_invalid_requests_do_not_install_or_run(self):
         self.model.unlink()

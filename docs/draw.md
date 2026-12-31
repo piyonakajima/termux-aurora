@@ -21,6 +21,14 @@ aurora draw generate "lighthouse on a rocky coast, evening light"
 
 Termux saves each PNG to `~/Pictures/Aurora/`. Use `aurora draw status` to check the model and storage paths. [Back to the desktop guide](../README.md#offline-image-generation)
 
+### Vulkan and quick drafts
+
+Keep the CPU installation. Run `aurora draw setup --gpu` in Termux to add the optional Vulkan engine and test a 256 × 256 landscape. The first build may take a while. Aurora reuses the verified model. When the GPU is ready, select **GPU** and **高速プレビュー 256** to try a composition. Use **貼り付け** to replace the whole prompt from the clipboard. **標準 512** starts a fresh render at 512 × 512.
+
+Choose **速度比較** and **比較開始** to measure one CPU run followed by one GPU run. Each includes loading the model, all four steps and PNG encoding. Both runs share the same prompt, image size and seed. The displayed speed ratio divides CPU time by GPU time. A value below 1 means the CPU finished first. Only the GPU image is saved. Aurora declines to report a ratio if it cannot verify Vulkan computation. Some operations can still run on the CPU.
+
+Progress follows completed stages. Time remaining is an estimate based on the previous run at that size on that backend or on the sampling steps just completed. In Termux, run `aurora draw bench --preview` or `aurora draw bench`. Use `aurora draw status` to see the most recent successful result.
+
 ## 日本語
 
 Aurora Draw は追加機能です。通常のデスクトップ導入時には画像生成モデルを取得しません。`aurora draw setup` を実行すると、成人向けのイラストモデル [Hassaku LCM Q8][model]（約 1.76 GB）を取得します。意図しなくても性的な表現が含まれる場合があります。
@@ -40,6 +48,24 @@ aurora draw generate "lighthouse on a rocky coast, evening light"
 
 画像は Termux の `~/Pictures/Aurora/` に PNG で保存します。`aurora draw status` でモデルの検証と保存先の確認ができます。[操作方法とトラブル対処](guide.md#aurora-draw-でイラストを描く)
 
+### GPU で下描きと速度比較
+
+CPU 版を残したまま、Termux で `aurora draw setup --gpu` を実行します。既存のモデルを再利用し、Vulkan 版の動作を 256 × 256 の風景画で確認します。端末でビルドする場合は時間がかかります。
+
+「貼り付け」で入力欄をコピーした英文に置き換えます。端末と共有できない場合は Termux:X11 のクリップボード同期を確認してください。構図を試すなら「高速プレビュー 256」、大きく描き直すなら「標準 512」を選びます。通常の生成では毎回シードが変わるので、下描きと同じ構図になるとは限りません。
+
+「速度比較」からサイズを選び、「比較開始」を押します。CPU、GPU の順に同じ英文・サイズ・シードで各1回生成します。計測はモデルの読み込みから4ステップの描画、PNG の書き出しと確認までです。倍率は CPU の秒数を GPU の秒数で割った値です。1倍を下回ると CPU の方が速いことを示します。GPU 側の画像だけを保存します。
+
+進捗率は完了した処理段階から求めた目安です。残り時間には同じサイズと処理方式での前回の所要時間や、今回の各描画ステップの実測値を使います。初回は最初のステップが終わるまで時間を表示できないことがあります。
+
+```bash
+aurora draw bench --preview
+aurora draw bench
+aurora draw status
+```
+
+1行目は 256 × 256、2行目は 512 × 512 の比較です。どちらも朝の湖の例文を使います。最後の行で直近の成功結果を確認できます。Vulkan で主要な描画処理を実行したと確認できない場合、倍率を出しません。一部の処理には CPU も使います。発熱や初回のシェーダー準備で所要時間は変わります。
+
 ## 简体中文
 
 Aurora Draw 是可选功能。安装桌面时不会下载图像模型。运行 `aurora draw setup` 会下载面向成年人的插画模型 [Hassaku LCM Q8][model]（约 1.76 GB）。即使提示词没有相关要求，也可能生成露骨的色情内容。
@@ -58,6 +84,14 @@ aurora draw generate "lighthouse on a rocky coast, evening light"
 ```
 
 图片以 PNG 格式保存在 Termux 的 `~/Pictures/Aurora/`。运行 `aurora draw status` 可校验模型并查看保存路径。[返回桌面指南](README.zh-CN.md#离线生成图片)
+
+### Vulkan 加速和速度对比
+
+在 Termux 中运行 `aurora draw setup --gpu` 添加 Vulkan 引擎，保留 CPU 版本并复用已校验的模型。首次编译可能需要一些时间。程序会生成一张 256 × 256 的风景图来验证 GPU。点击「貼り付け」可将输入框内容替换为复制的英文。用「高速プレビュー 256」试构图，或选「標準 512」重新绘制大图。
+
+选择「速度比較」和「比較開始」，使用相同的提示词、尺寸和随机种子，依次在 CPU 和 GPU 上各生成一次。计时包含模型加载、4 步绘制和 PNG 编码。速度比等于 CPU 耗时除以 GPU 耗时，小于 1 表示 CPU 更快。只保存 GPU 图片。无法确认 Vulkan 实际参与绘制时，不显示速度比。部分运算仍可能使用 CPU。
+
+进度取决于已完成的阶段。剩余时间根据同一设备和尺寸上次的耗时或本次已完成的采样步骤估算。在 Termux 中运行 `aurora draw bench --preview` 或 `aurora draw bench`，通过 `aurora draw status` 查看最近一次成功的结果。
 
 [model]: https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf
 [engine]: https://github.com/leejet/stable-diffusion.cpp/tree/400a53052b71177602590abfb33f8a39829d7d0a

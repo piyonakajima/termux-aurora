@@ -225,9 +225,9 @@ Termux で話すには `aurora llm chat` を使います。 `/clear` で会話�
 
 Aurora Draw は、スマホだけでイラストを描ける追加機能です。たとえば `mountain lake at sunrise` と入力すると、朝日を浴びる山あいの湖を描きます。初回の準備が済めば、オフラインで使えます。
 
-[使用するモデルと注意事項、セットアップ手順](draw.md#日本語)（初回約 1.76 GB）
+[使用するモデルと注意事項、GPU の準備と速度比較](draw.md#日本語)（初回約 1.76 GB）
 
-起動メニューの17番か `aurora draw` で開きます。端末の CPU で 512 × 512 の画像を4ステップで生成し、Termux の `~/Pictures/Aurora/` に PNG で保存します。「Auroraにも保存」を押すと Debian 側にもコピーできます。
+起動メニューの17番か `aurora draw` で開きます。構図を試すときは「高速プレビュー 256」、仕上げは「標準 512」を選びます。どちらも4ステップです。Vulkan 対応端末では GPU を追加して、同じ条件で CPU と速度を比較できます。画像は Termux の `~/Pictures/Aurora/` に PNG で保存します。「Auroraにも保存」を押すと Debian 側にもコピーできます。
 
 `aurora draw status` でモデルを再検証できます。Debian を入れずに試す場合は、リポジトリ内で `bash start.sh draw setup` に続けて `bash start.sh draw generate "mountain lake at sunrise"` を実行します。
 

@@ -146,41 +146,62 @@ def device(cancel):
 
 
 class Progress:
-    """Weight real stages. Estimate duration from this size/backend's last run
-    or observed sampling steps when running for the first time."""
+    """Use renderer milestones, never the passage of time, to move the bar."""
     def __init__(self, send, selector, previous, **info):
         self.send, self.info = send, info
         self.log = RenderLog(selector)
         self.previous = previous
         self.start = monotonic()
-        self.sampling = self.per_step = None
+        self.sampling = self.decoding = self.per_step = None
+        # With the pinned VAE, 512px decoding uses nine overlapping tiles.
+        # Its first estimate must reserve more time than a one-tile preview.
+        self.sample_end = 38 if info["size"] == 512 else 54
 
     def report(self, status, message, percent):
         event = dict(self.info, status=status, message=message, percent=percent)
         now = monotonic()
-        if self.per_step:
-            # Sampling covers 72 percentage points, in four equal steps.
-            remaining = self.per_step * (100 - percent) / 18
-        elif self.previous:
+        remaining = None
+        if self.previous:
             remaining = self.previous - (now - self.start)
-        else:
-            remaining = 0
-        if 0 < remaining <= TIMEOUT and percent < 100:
-            event["eta"] = remaining
+        if self.decoding is not None and self.log.tiles_done:
+            tiles = self.log.tiles_done
+            remaining = (now - self.decoding) / tiles * (self.log.tiles_total - tiles)
+        elif self.per_step:
+            # Four measured steps. Scale the initial VAE estimate by the
+            # current sampling rate until we see the first real tile time.
+            estimate = self.per_step * 4 * (99 - percent) / (self.sample_end - 6)
+            if remaining is None or remaining <= 0:
+                remaining = estimate
+            else:
+                remaining = .65 * remaining + .35 * estimate
+        if remaining and 0 < remaining <= TIMEOUT and percent < 98:
+            event["eta"] = max(1.0, remaining)
         self.send(event)
 
     def feed(self, line):
         update = self.log.feed(line)
         if not update:
             return
-        stage, percent = update
+        stage, _ = update
+        now = monotonic()
         if stage == "sampling" and self.sampling is None:
-            self.sampling = monotonic()
-        if self.sampling is not None and self.log.step and percent <= 82:
-            self.per_step = (monotonic() - self.sampling) / self.log.step
-        label = {"loading": "モデルを読込中", "encoding": "文章を解析中",
-                 "sampling": f"描画 {self.log.step} / {self.log.total} ステップ完了",
-                 "decoding": "画像を復元中", "saving": "PNG を作成中"}[stage]
+            self.sampling = now
+        if self.sampling is not None and self.log.step and self.decoding is None:
+            self.per_step = (now - self.sampling) / self.log.step
+        if stage == "decoding" and self.decoding is None:
+            self.decoding = now
+        done = self.log.step
+        sample = 6 + (self.sample_end - 6) * done // self.log.total
+        decoded = self.sample_end + (98 - self.sample_end) * self.log.tiles_done // max(1, self.log.tiles_total)
+        percent, label = {
+            "loading": (1, "モデルを読込中"),
+            "encoding": (3, "文章を解析中"),
+            "sampling": (sample, f"描画 {done} / {self.log.total} ステップ完了" if done else "描画を開始"),
+            "decoding": (decoded, "画像を復元中"),
+            "saving": (99, "PNG を作成中"),
+        }[stage]
+        if stage == "decoding" and self.log.tiles_total:
+            label += f"　{self.log.tiles_done} / {self.log.tiles_total}"
         self.report("progress", label, percent)
 
 

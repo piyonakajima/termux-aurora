@@ -72,9 +72,9 @@ Use `aurora llm status` to verify the model’s SHA-256 and `aurora llm bench` t
 
 Aurora Draw turns a short English prompt into an illustration on your phone. Try `mountain lake at sunrise` for a landscape. Once you set it up, you can draw offline.
 
-[Model details, content advisory and optional setup](draw.md#english) (1.76 GB model)
+[Model details, content advisory, GPU setup and speed test](draw.md#english) (1.76 GB model)
 
-Open Aurora Draw from option 17 or run `aurora draw`. The phone’s CPU renders a 512 × 512 image in four steps. Termux saves the PNG to `~/Pictures/Aurora/`. Choose **Auroraにも保存** to save a second copy in Debian.
+Open Aurora Draw from option 17 or run `aurora draw`. Choose a quick 256 × 256 draft or a 512 × 512 image. Both use four steps. On supported phones, you can add Vulkan and compare it with the CPU using the same prompt and seed. Termux saves the PNG to `~/Pictures/Aurora/`. Choose **Auroraにも保存** to save a second copy in Debian.
 
 Run `aurora draw status` to verify the model. Without Debian, run `bash start.sh draw setup` then `bash start.sh draw generate "mountain lake at sunrise"` from the checkout.
 

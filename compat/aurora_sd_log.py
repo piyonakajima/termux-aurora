@@ -52,6 +52,7 @@ class RenderLog:
         self.failed = False
         self.step = 0
         self.total = 4
+        self.tiles_done = self.tiles_total = 0
         self.stage = "loading"
         self.percent = 0
 
@@ -95,5 +96,6 @@ class RenderLog:
                 self.step = done
                 return self._update("sampling" if done < count else "decoding", 10 + 18 * done)
             if self.stage == "decoding":
+                self.tiles_done, self.tiles_total = done, count
                 return self._update("decoding", 82 + 16 * done // count)
         return None

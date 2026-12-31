@@ -50,13 +50,13 @@ for path in images:
     offset = 8
     compressed = bytearray()
     while offset < len(data):
-        size = int.from_bytes(data[offset:offset+4], "big")
-        chunk = data[offset+4:offset+8+size]
-        assert zlib.crc32(chunk) == int.from_bytes(data[offset+8+size:offset+12+size], 'big')
+        length = int.from_bytes(data[offset:offset+4], "big")
+        chunk = data[offset+4:offset+8+length]
+        assert zlib.crc32(chunk) == int.from_bytes(data[offset+8+length:offset+12+length], 'big')
         assert chunk[:4] not in (b'tEXt', b'zTXt', b'iTXt')
         if chunk[:4] == b'IDAT':
             compressed.extend(chunk[4:])
-        offset += size + 12
+        offset += length + 12
     assert len(compressed) > 8192
     assert len(zlib.decompress(compressed)) in (size * (size * 3 + 1), size * (size * 4 + 1))
     print(f'Offline PNG passed: {size} x {size}, {len(data)} bytes')
