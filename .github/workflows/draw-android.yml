@@ -1,0 +1,23 @@
+name: Build Aurora Draw for Android
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'compat/aurora_sd_install.sh'
+      - '.github/workflows/draw-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Cross-compile the pinned CLI with the Android NDK
+        run: |
+          export PREFIX="$RUNNER_TEMP/arm64"
+          bash compat/aurora_sd_install.sh --android-cross
+          file "$PREFIX/libexec/aurora-sd/bin/sd-cli"
