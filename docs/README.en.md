@@ -1,25 +1,8 @@
-<p align="center">
-  <img src="aurora.svg" width="100%" alt="Termux Aurora">
-</p>
+# Termux Aurora user guide
 
-<p align="center">
-  <strong>Build on Galaxy Fold. Run your projects on a spare Android device.</strong>
-</p>
+[English README](../README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-<p align="center">
-  <a href="https://github.com/piyonakajima/termux-aurora/actions/workflows/desktop.yml"><img src="https://github.com/piyonakajima/termux-aurora/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop checks"></a>
-  <a href="https://github.com/termux/proot-distro"><img src="https://img.shields.io/badge/Debian-13-CE4469" alt="Debian 13"></a>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/Android-No_root-20765D" alt="Android without root"></a>
-</p>
-
-<p align="center">
-  <a href="../README.md">日本語</a> &nbsp;·&nbsp;
-  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="#display-options">Display options</a> &nbsp;·&nbsp;
-  <a href="#contribute">Contribute</a>
-</p>
-
-![Thunar on Aurora with the Stage window switcher, a translucent Dock, a Japanese menu bar and a coastal wallpaper](desktop.png)
+[Quick start](#quick-start) · [Coding tools](#coding-tools) · [Codex queue](#headless-codex-queue) · [Display](#display-options) · [Firefox](#firefox-performance-and-network-activity) · [Backups](#back-up-and-update)
 
 Type `aurora` in Termux to open Debian 13 in Termux:X11. The Dock shrinks as the display narrows. Tap the magnifying glass, type `terminal`, and press Enter to open a Linux shell.
 
@@ -29,7 +12,7 @@ The desktop currently uses Japanese menus, Japanese folder names and Tokyo time.
 
 Aurora uses Galaxy Fold as its reference device for a macOS-inspired desktop. The layout follows the X11 viewport, so a different phone or tablet can use the same Debian environment. Folded or unfolded, the desktop and the command line on one device share projects and tools.
 
-An older Android phone can already run a local web app through `aurora shell` without starting X11. The [loopback example](../README.md#自宅サーバー) serves only the phone itself. A smaller GUI-free install, authenticated home-network access and managed service recovery are future work. Devices do not sync automatically. Android may suspend background work.
+An older Android phone can already run a local web app through `aurora shell` without starting X11. The [loopback example](../README.md#local-web-server) serves only the phone itself. A smaller GUI-free install, authenticated home-network access and managed service recovery are future work. Devices do not sync automatically. Android may suspend background work.
 
 ## Quick start
 
@@ -51,7 +34,7 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 
 ## Startup and troubleshooting
 
-Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well.
+Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well. Option 13 opens Codex sign-in in Android Chrome. Option 14 opens the [Codex queue](#headless-codex-queue) and 15 opens the [local GPU benchmark](#local-gpu-benchmark).
 
 Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `cast`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
 
@@ -84,7 +67,7 @@ The test requires hardware OpenGL ES 3.1 or newer and skips software renderers. 
 
 If login is slow, close the sign-in window and Codex Login, leaving Aurora running. Open a new Termux session and run `cd ~/termux-aurora && git pull --ff-only && bash start.sh dev phone` (menu item 13). This sends the Codex authorization URL to Chrome on the same phone. Approve the connection in Chrome, wait for Termux to confirm sign-in and tap **再確認** in Aurora Dev. After updating the launcher, `aurora dev phone` also works. If the callback fails, check `aurora dev status` and use device sign-in if needed.
 
-To update Aurora Dev, log out of Aurora, close all Debian shells and run this once in Termux. It keeps your Firefox settings and skips package upgrades.
+To update Aurora Dev, stop any running queue with `aurora auto stop`, log out of Aurora, close all Debian shells and run this once in Termux. It keeps your Firefox settings and skips package upgrades.
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora dev
@@ -110,7 +93,7 @@ After signing in to each CLI, `aurora dev live` asks the models to read separate
 
 ## Headless Codex queue
 
-Open `aurora auto` (startup option 14) after the Dev update. The menu is in Japanese. Run `aurora auto check` to verify ChatGPT sign-in and quota, then try a single request in a disposable project.
+Open `aurora auto` (startup option 14) after the Dev update. The menu is in Japanese. Run `aurora auto check` to verify ChatGPT sign-in and quota, then try a single request in a disposable project with an empty queue. This consumes quota and may send project text to Codex. Keep sensitive files out of the project.
 
 ```bash
 aurora auto add AuroraFiles 'Draft a short hello.py example.'
@@ -226,7 +209,7 @@ Use `aurora shell` for a regular Debian shell or `aurora root` to manage Debian 
 
 ## Back up and update
 
-Log out and close any Debian shells first. Keep the backup private. It can contain personal files and browser data.
+Stop any running queue with `aurora auto stop`, log out and close any Debian shells first. Keep the backup private. It can contain personal files and browser data.
 
 ```bash
 proot-distro backup aurora --output "$HOME/aurora-$(date +%Y%m%d-%H%M%S).tar.gz"

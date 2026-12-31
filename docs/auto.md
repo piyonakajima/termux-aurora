@@ -4,7 +4,7 @@ Aurora の Debian に依頼と回答を保存します。スマホを閉じて�
 
 ## 最初の1件
 
-[導入済みの Aurora を更新](../README.md#24時間ai自律稼働) したら、Termux で `aurora auto` を開きます。10 でログインと利用枠を確認してください。Codex がなければ 12 で導入し、11 で Android 版 Chrome を開いて、本人の ChatGPT アカウントでログインします。認証リンクやトークンをチャットに貼らないでください。
+[導入済みの Aurora を更新](README.ja.md#更新) したら、Termux で `aurora auto` を開きます。10 でログインと利用枠を確認してください。Codex がなければ 12 で導入し、11 で Android 版 Chrome を開いて、本人の ChatGPT アカウントでログインします。認証リンクやトークンをチャットに貼らないでください。
 
 最初は新しいファイルを1つ提案させてみます。次の例では Debian の `~/Projects/AuroraFiles` を使います。フォルダがなければ Aurora が作ります。実行すると ChatGPT の利用枠を消費します。
 
