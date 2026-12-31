@@ -38,6 +38,7 @@ aurora dev verify [claude|codex]   初期画面を検査（ログイン不要）
 aurora dev live [claude|codex]     ログイン後にファイル読み取りを試す（利用枠を消費）
 aurora dev files    Codex ファイルモード（シェルなし）
 aurora dev tmux|claude|codex|cmux   今のタブで Debian のツールを起動
+aurora auto     24時間AI自律稼働メニュー（画面なし。操作一覧は aurora help auto）
 aurora shell    Debian の一般ユーザーでシェルを開く
 aurora root     Debian の管理用シェルを開く
 aurora doctor   インストール、通信速度メーター、動作中の画面と音声を確認
@@ -58,6 +59,7 @@ troubleshoot() {
   aurora help browser    Firefox が落ちる、YouTube が開かない
   aurora help audio      音が出ない
   aurora help dev        AI ツール、tmux、ログイン
+  aurora help auto       仕事を登録、待機を開始・停止
   aurora help server     画面を使わずに動かしたい
 起動中の診断は Termux の別タブで aurora doctor を実行します。
 詳しい手順  https://github.com/piyonakajima/termux-aurora/blob/main/docs/guide.md
@@ -161,6 +163,29 @@ cmux は任意です。
 認証情報はログや Issue に貼らないでください。
 TEXT
             ;;
+        auto) cat <<'TEXT'
+  aurora auto                       メニュー
+  aurora auto check                 Codex のログインと利用枠を確認
+  aurora auto add [作業先 [依頼文]]   仕事を登録。省略すると対話入力
+  aurora auto list                  仕事の一覧
+  aurora auto once                  1件だけ実行
+  aurora auto start                 バックグラウンドで待機
+  aurora auto status                稼働状況を確認
+  aurora auto stop                  停止を依頼
+  aurora auto review [ID]           結果を見て、保存する変更を選ぶ
+  aurora auto cancel [ID]           取り消す
+  aurora auto retry [ID]            再度依頼する
+  aurora auto install-hermes        Hermes を導入（実験版）
+  aurora auto hermes                Hermes で待機（実験版）
+  aurora auto telegram-on           Telegram で依頼を受け付ける（任意）
+  aurora auto telegram-off          Telegram 連携を解除
+  aurora auto boot-on / boot-off    Termux:Boot で次回起動時の標準待機を有効化・解除
+依頼の実行は ChatGPT の利用枠を消費します。ログインは aurora dev phone です。
+画面オフ中は Android が停止することがあります。Termux をスリープ対象から外してください。
+必要な間だけ termux-wake-lock を使えます。Termux 全体で不要になったら termux-wake-unlock で解除します。
+更新時は先に aurora auto stop を実行してください。
+TEXT
+            ;;
         server) cat <<'TEXT'
 画面を開かずに Debian を使うには aurora shell、作業を分割するには aurora dev tmux を実行します。
 どちらもサーバーを自動公開しません。Android の省電力機能で処理が止まる場合があります。
@@ -169,6 +194,68 @@ TEXT
         *) echo '項目が見つかりません。aurora help で一覧を確認してください。' >&2; return 2 ;;
     esac
 }
+
+# Launch each operation separately: the idle menu must not hold the install
+# lock while the user is trying to install Codex or update the desktop.
+auto_menu() {
+    local choice
+    local -a args
+    [[ -t 0 && -t 1 ]] || { troubleshoot auto; return; }
+    while true; do
+        cat <<'MENU'
+
+24時間AI自律稼働  仕事を実行すると ChatGPT の利用枠を消費します。
+  1 仕事を登録      2 待機を開始     3 稼働状況
+  4 仕事の一覧      5 結果を確認     6 停止
+  7 1件だけ実行     8 取り消し       9 再試行
+ 10 ログインと利用枠を確認
+ 11 Chrome でログイン    12 Codex を導入・更新
+ 13 Hermes を導入（実験版）   14 Hermes で開始（実験版）
+ 15 画面オフと再起動の設定方法
+ 16 Telegram で依頼を受け付ける（任意）
+ 17 Telegram 連携を解除
+  0 メニューを閉じる（待機は続きます）
+MENU
+        read -r -p '番号を選んでください > ' choice || return 0
+        case $choice in
+            1) args=(auto add) ;;      2) args=(auto start) ;;  3) args=(auto status) ;;
+            4) args=(auto list) ;;     5) args=(auto review) ;; 6) args=(auto stop) ;;
+            7) args=(auto once) ;;     8) args=(auto cancel) ;; 9) args=(auto retry) ;;
+            10) args=(auto check) ;;  11) args=(dev phone) ;;  12) args=(dev install codex) ;;
+            13) args=(auto install-hermes) ;; 14) args=(auto hermes) ;;
+            15) troubleshoot auto; continue ;;
+            16) args=(auto telegram-on) ;; 17) args=(auto telegram-off) ;;
+            0) return 0 ;;
+            *) echo '0 から 17 までの数字を入力してください。'; continue ;;
+        esac
+        bash "${BASH_SOURCE[0]}" "${args[@]}" || echo '操作が完了しませんでした。'
+    done
+}
+
+auto_boot() (
+    local dir=${HOME:?}/.termux/boot file tmp
+    file=$dir/50-aurora-auto
+    [[ ! -L $HOME/.termux && ! -L $dir && ! -L $file ]] || die 'リンク先の起動設定は変更しません。'
+    umask 077
+    tmp=$(mktemp "$PREFIX/tmp/aurora-boot.XXXXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '#!%s/bin/bash\n# Aurora auto boot v1\nexec %q auto start </dev/null >/dev/null 2>&1\n' "$PREFIX" "$PREFIX/bin/aurora" >"$tmp"
+    if [[ -e $file ]]; then
+        [[ -f $file && -O $file && $(sha256sum <"$file") == "$(sha256sum <"$tmp")" ]] ||
+            die '既存の起動設定は Aurora の管理外です。変更しません。'
+    fi
+    if [[ $1 == boot-off ]]; then
+        rm -f -- "$file"
+        echo '次回から自動起動しません。今の待機を止めるには aurora auto stop を使います。'
+    else
+        if [[ ! -e $file ]]; then
+            mkdir -p -- "$dir"
+            chmod 700 "$tmp"
+            ln -T -- "$tmp" "$file"
+        fi
+        echo 'Termux:Boot を同じ配布元からインストールして一度開いてください。再起動時に標準の待機を試みます。'
+    fi
+)
 
 mode=desktop
 net_test=
@@ -189,6 +276,20 @@ case ${1:-} in
     -h|--help) usage; exit 0 ;;
     help) (( $# <= 2 )) || die 'aurora help の後に症状を1つ指定します。'
           troubleshoot "${2:-}"; exit 0 ;;
+    auto)
+        shift
+        (( $# )) || { auto_menu; exit; }
+        case $1 in
+            help|-h|--help) troubleshoot auto; exit ;;
+            add) (( $# <= 3 )) || die '依頼文は引用符で囲んでください。' ;;
+            cancel|retry|review) (( $# <= 2 )) || die 'ID は1つだけ指定してください。' ;;
+            list|status|check|stop|once|start|install-hermes|hermes|boot-on|boot-off|telegram-on|telegram-off)
+                (( $# == 1 )) || die '追加の引数は不要です。' ;;
+            *) troubleshoot auto >&2; exit 2 ;;
+        esac
+        mode=auto
+        auto_args=("$@")
+        shift "$#" ;;
     dev)
         shift
         mode=dev
@@ -345,12 +446,14 @@ case $mode in
         exit ;;
     chrome|youtube-android) android_browser "$mode"; exit ;;
 esac
+if [[ $mode == auto && ${auto_args[0]:-} == boot-off ]]; then auto_boot boot-off; exit; fi
 for cmd in proot-distro flock; do
     command -v "$cmd" >/dev/null || die "$cmd がありません。aurora help install を確認してください。"
 done
 exec 9>>"$PREFIX/tmp/.aurora-install.lock"
-if [[ $mode == devcli && ${dev_args[0]:-} == install ]]; then
-    flock -xn 9 || die '作業を保存して Aurora と Debian シェルを終了してから、もう一度実行してください。'
+if [[ ( $mode == devcli && ${dev_args[0]:-} == install ) ||
+      ( $mode == auto && ${auto_args[0]:-} == install-hermes ) ]]; then
+    flock -xn 9 || die '作業を保存し、待機中なら aurora auto stop を実行してください。Aurora と Debian シェルを終了してから再試行します。'
 else
     flock -sn 9 || die 'インストールが終了してから起動してください。'
 fi
@@ -367,6 +470,50 @@ check_owner || die 'Aurora の Debian 環境を確認できません。aurora he
 socket=$PREFIX/tmp/.X11-unix/X1
 display_lock=$PREFIX/tmp/.aurora-display.lock
 login=(proot-distro login aurora --isolated --user aurora)
+
+if [[ $mode == auto ]]; then
+    guest=("${login[@]}" -- /usr/bin/python3 -I /opt/aurora/auto.py)
+    auto_guest() {
+        local status=0
+        "${guest[@]}" "$@" 7>&- 9>&- || status=$?
+        if (( status == 2 )); then
+            echo 'auto.py が未導入の場合は Aurora を終了後、リポジトリで bash install.sh --dev-only を実行してください。' >&2
+        fi
+        return "$status"
+    }
+    if [[ ${auto_args[0]} == install-hermes ]]; then
+        proot-distro login aurora --isolated --user root -- /bin/bash -ec \
+            'command -v curl >/dev/null || { apt-get update && apt-get install -y --no-install-recommends curl; }' 9>&-
+    fi
+    case ${auto_args[0]} in
+        boot-on) auto_boot boot-on; exit ;;
+        start|hermes)
+            suffix=
+            if [[ ${auto_args[0]} == hermes ]]; then suffix=-hermes; fi
+            # The background Bash wrapper holds both locks. Close both in
+            # PRoot so a stray guest child cannot prevent a later upgrade.
+            exec 7>>"$PREFIX/tmp/.aurora-auto.lock"
+            flock -xn 7 || die 'すでに開始中または稼働中です。aurora auto status で確認してください。'
+            auto_guest "check$suffix"
+            detach=(nohup)
+            if command -v setsid >/dev/null; then detach+=(setsid); fi
+            "${detach[@]}" bash -c '"$@" 7>&- 9>&-; exit $?' aurora-auto "${guest[@]}" "run$suffix" \
+                </dev/null >/dev/null 2>&1 &
+            worker=$!
+            for delay in 0.5 1 2; do
+                sleep "$delay"
+                kill -0 "$worker" 2>/dev/null || break
+                if auto_guest active && kill -0 "$worker" 2>/dev/null; then
+                    auto_guest status
+                    echo '停止は aurora auto stop、画面オフ時の設定は aurora help auto です。'
+                    exit 0
+                fi
+            done
+            auto_guest status || :
+            die '開始を確認できませんでした。aurora auto status で再確認してください。' ;;
+        *) auto_guest "${auto_args[@]}"; exit ;;
+    esac
+fi
 
 # Keep the short-lived authorization request off the terminal, desktop FIFO,
 # clipboard and disk. The local callback and credentials stay with Codex.

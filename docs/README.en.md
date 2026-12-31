@@ -100,6 +100,21 @@ If `codex sandbox` fails but `codex files` passes, select one folder under Debia
 
 After signing in to each CLI, `aurora dev live` asks the models to read separate random values from temporary files and compares their answers. Codex uses the read-only file tool for this check. Entering `y` starts real requests that may consume quota or incur charges. Append `claude` or `codex` to either command to check only that tool. Never post login links or credentials.
 
+## Headless Codex queue
+
+Open `aurora auto` (startup option 14) after the Dev update. The menu is in Japanese. Run `aurora auto check` to verify ChatGPT sign-in and quota, then try a single request in a disposable project.
+
+```bash
+aurora auto add AuroraFiles 'Draft a short hello.py example.'
+aurora auto once
+aurora auto list
+aurora auto review
+```
+
+Use `aurora auto start`, `aurora auto status` and `aurora auto stop` for background work. The worker checks for a task on startup and then every five idle minutes. It skips model calls if idle and refuses to start a turn at 90% usage or if it cannot verify quota. A turn already in progress can still consume credits. Interrupted tasks require manual retry. Codex can only propose text changes in the selected Debian project. Review each diff before saving. Run builds, tests and Git operations separately.
+
+Android may stop Termux. Optional features include Termux:Boot, a private Telegram bot and an experimental Hermes scheduler. See the [Japanese operating guide](auto.md). Stop the worker before updating Aurora.
+
 ## Display options
 
 <p align="center">

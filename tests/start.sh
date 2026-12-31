@@ -67,7 +67,7 @@ prefix = Path(os.environ["PREFIX"])
 log = prefix / "log"
 for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                                ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"],
-                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"])):
+                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"])):
     master, slave = pty.openpty()
     try:
         os.write(master, f"bad\n{choice}\n".encode())
@@ -82,6 +82,8 @@ for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                 assert Path(words[0]) == Path(sys.argv[1]).with_name("firefox.sh")
             if choice in (9, 10, 13):
                 assert Path(words[0]) == Path(sys.argv[1]).parent / "bin/aurora"
+            if choice == 14:
+                assert Path(words[0]) == prefix / "bin/aurora"
             log.unlink()
     finally:
         os.close(master)
@@ -97,6 +99,8 @@ refused --lite
 sed -i "1s|^.*$|#!$PREFIX/bin/bash|" "$launcher"
 echo '# newer checkout' >>"$repo/bin/aurora"
 refused --lite
+refused auto
+grep -Fq 'bash install.sh --dev-only' "$t/output"
 bash "$entry" net --firefox
 expect_args "$repo/bin/aurora" net --firefox
 bash "$entry" dev phone
@@ -112,6 +116,7 @@ bash "$entry" help black >"$t/help"
 grep -Fq 'bash start.sh --safe --dpi 144' "$t/help"
 grep -Fq 'bash start.sh doctor' "$t/help"
 bash "$entry" help browser | grep -F 'bash start.sh youtube' >/dev/null
+bash "$entry" help auto | grep -F 'bash start.sh auto start' >/dev/null
 printf '#!/bin/bash\nexit 1\n' >"$PREFIX/bin/proot-distro"
 chmod +x "$PREFIX/bin/proot-distro"
 if bash "$entry" doctor >"$t/help" 2>&1; then exit 1; fi

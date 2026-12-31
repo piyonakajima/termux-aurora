@@ -17,7 +17,7 @@ if [[ ${1:-} == --dev-only || ${1:-} == --desktop-only ]]; then
         files=(traffic.py browser.py recovery.py shell.py)
         marker=aurora-desktop-ready
     else
-        files=(team.py browser.py codex_login.py dev.sh agents.py)
+        files=(team.py browser.py codex_login.py dev.sh agents.py project_files.py codex_files.py auto_codex.py auto_hermes.py auto_telegram.py auto.py)
         marker=aurora-dev-ready
     fi
     install -m 644 -t "$stage" "${files[@]/#//mnt/}"

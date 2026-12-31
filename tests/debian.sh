@@ -5,7 +5,10 @@ set -euo pipefail
 cp -R /src/desktop/. /mnt/
 echo aurora-termux-v1 >/etc/aurora-termux-v1
 bash /mnt/provision.sh
+rm -f /opt/aurora/auto*.py
 bash /mnt/provision.sh --dev-only | grep -Fx aurora-dev-ready
+for file in auto.py auto_codex.py auto_hermes.py auto_telegram.py; do cmp "/mnt/$file" "/opt/aurora/$file"; done
+runuser -u aurora -- /usr/bin/python3 -I /opt/aurora/auto.py status | grep -F 停止中
 bash /mnt/provision.sh --desktop-only | grep -Fx aurora-desktop-ready
 for file in traffic.py browser.py recovery.py shell.py; do cmp "/mnt/$file" "/opt/aurora/$file"; done
 apt-get install -y --no-install-recommends xvfb xdotool scrot x11-xserver-utils ffmpeg pulseaudio

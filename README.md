@@ -16,6 +16,7 @@
   <a href="#インストール">インストール</a> &nbsp;·&nbsp;
   <a href="#起動メニュー">起動メニュー</a> &nbsp;·&nbsp;
   <a href="#ai-開発">AI 開発</a> &nbsp;·&nbsp;
+  <a href="#24時間ai自律稼働">24時間AI自律稼働</a> &nbsp;·&nbsp;
   <a href="#自宅サーバー">自宅サーバー</a> &nbsp;·&nbsp;
   <a href="#困ったとき">困ったとき</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">ガイド</a> &nbsp;·&nbsp;
@@ -94,6 +95,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 11 | Firefox 対応デスクトップだけを起動 | `bash firefox.sh --desktop` |
 | 12 | Firefox 対応デスクトップで YouTube も開く | `bash firefox.sh` |
 | 13 | Android 版 Chrome で Codex にログイン | `bash start.sh dev phone` |
+| 14 | [24時間AI自律稼働](#24時間ai自律稼働) | `aurora auto` |
 
 11 と 12 は描画検査が両方とも `FONT` になる ARM64 端末向けです。Termux 標準の PRoot が 5.1.107.80 の場合に、端末上で [Firefox 専用の PRoot 5.1.107.96](docs/guide.md#描画検査で両方とも-font-になる場合) をビルドします。
 
@@ -228,6 +230,22 @@ Codex の動作を確かめるには、Termux で `aurora dev verify codex` を�
 ログイン後は `aurora dev live codex` で一時ファイルを読ませ、返答が中身と一致するか試せます。`y` で開始すると利用枠を消費し、料金が発生する場合があります。
 
 [Fold での動作確認と失敗した場合の対処](docs/guide.md#fold-での動作確認) · [個別インストール、プロジェクトの準備と並行作業](docs/guide.md#ai-開発)
+
+## 24時間AI自律稼働
+
+寝る前に依頼を登録しておくと、Aurora が順番に Codex を呼び、翌朝に差分を確認できます。Firefox と Termux:X11 は閉じたままで構いません。画面を消した後も Android が処理を続けるかどうかは端末によります。
+
+既存の Aurora はデスクトップと Debian シェルを閉じてから、Termux で次を実行します。次回は `aurora auto` だけで開けます。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora auto
+```
+
+まず **10** で ChatGPT のログインと利用枠を確認します。未導入なら 12 で Codex を入れ、11 でログインしてください。1 で依頼を登録し、7 で1件だけ試します。5 で結果と差分を確認し、保存する変更だけに `y` を入力してください。
+
+常駐は 2 で開始、3 で状況確認、6 で停止します。メニューを 0 で閉じても待機は続きます。起動直後と待機中の5分ごとに依頼を確認します。依頼がなければモデルを呼びません。使用率が90%以上、または枠を確認できない場合、新しい作業を始めません。実行中の消費には上限を設定できません。
+
+[画面オフでの確認、Hermes の導入、Telegram からの依頼、再起動の設定](docs/auto.md)
 
 ## 自宅サーバー
 

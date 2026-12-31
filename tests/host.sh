@@ -21,7 +21,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser cast audio dev server; do
+for topic in "" black install fold browser cast audio dev auto server; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -86,6 +86,35 @@ case "$1 ${2:-}" in
     # Older releases may print usage and succeed for unrecognized commands.
     'kill '*|'ps '*) echo 'Usage: proot-distro ...' ;;
     'login aurora')
+        if [[ ${9:-} == /opt/aurora/auto.py ]]; then
+            [[ $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- &&
+               $7 == /usr/bin/python3 && $8 == -I && ! -e /proc/$$/fd/9 ]]
+            shift 9
+            case $1 in
+                check|check-hermes) exit "${MOCK_CHECK:-0}" ;;
+                active) [[ -e $PREFIX/worker ]] ;;
+                run|run-hermes)
+                    echo 'private diagnostic'
+                    [[ -z ${MOCK_EXIT:-} && ! -e /proc/$$/fd/7 ]]
+                    touch "$PREFIX/worker"
+                    for ((i=0; i<200; i++)); do
+                        [[ -f $PREFIX/worker ]] || exit 0
+                        sleep .05
+                    done
+                    exit 1 ;;
+                stop) rm -f "$PREFIX/worker" ;;
+                status) echo 'worker status' ;;
+                add) printf '%s\0' "$@" >"$PREFIX/add" ;;
+                list|review|cancel|retry|once|install-hermes|telegram-on|telegram-off) exit "${MOCK_AUTO:-0}" ;;
+                *) exit 2 ;;
+            esac
+            exit 0
+        fi
+        if [[ ${8:-} == -ec ]]; then
+            [[ $# == 9 && $3 == --isolated && $4 == --user && $5 == root && $6 == -- &&
+               $7 == /bin/bash && $9 == 'command -v curl >/dev/null || { apt-get update && apt-get install -y --no-install-recommends curl; }' ]]
+            exit "${MOCK_CURL:-0}"
+        fi
         case ${!#} in
             'echo aurora-bash-ready')
                 [[ $3 == --isolated && $4 == -- && $5 == /bin/bash ]]
@@ -458,6 +487,70 @@ MOCK_DEV=7 expect_failure aurora dev doctor
 MOCK_DEV=139 expect_failure aurora dev verify
 grep -Fq 'pkg install proot proot-distro' "$tmp/output"
 expect_failure aurora dev verify --accept
+(
+    auto='pd login aurora --isolated --user aurora -- /usr/bin/python3 -I /opt/aurora/auto.py'
+    aurora auto add 'My project' 'fix $(touch unsafe) *'
+    printf '%s\0' add 'My project' 'fix $(touch unsafe) *' | cmp - "$PREFIX/add"
+    [[ ! -e unsafe ]]
+    for op in review cancel retry; do
+        aurora auto "$op" 4
+        logged "$auto $op 4"
+        expect_failure aurora auto "$op" 4 5
+    done
+    expect_failure aurora auto run
+    expect_failure aurora auto start extra
+    expect_failure aurora auto telegram-on no-secret-in-arguments
+    if grep -Fq 'no-secret-in-arguments' "$PREFIX/log"; then exit 1; fi
+    MOCK_AUTO=8 expect_failure aurora auto once
+    MOCK_AUTO=2 expect_failure aurora auto once
+    grep -Fq 'bash install.sh --dev-only' "$tmp/output"
+    MOCK_CHECK=4 expect_failure aurora auto start
+    MOCK_CURL=3 expect_failure aurora auto install-hermes
+    if grep -Fq -e "$auto run" -e "$auto install-hermes" "$PREFIX/log"; then exit 1; fi
+    aurora auto install-hermes
+    logged "$auto install-hermes"
+    MOCK_EXIT=1 expect_failure aurora auto start
+    if grep -Fq 'private' "$tmp/output"; then exit 1; fi
+    for op in start hermes; do
+        aurora auto "$op" >"$tmp/start"
+        grep -Fq 'worker status' "$tmp/start"
+        [[ -e $PREFIX/worker ]]
+        expect_failure aurora auto start
+        expect_failure aurora dev install codex
+        expect_failure bash install.sh --dev-only
+        aurora auto stop
+        flock -xw 3 "$PREFIX/tmp/.aurora-install.lock" true
+        [[ ! -e $PREFIX/worker ]]
+    done
+    logged "$auto check-hermes"
+    logged "$auto run-hermes"
+    aurora auto boot-on
+    boot=$HOME/.termux/boot/50-aurora-auto
+    [[ -x $boot ]]
+    grep -Fxq "exec $launcher auto start </dev/null >/dev/null 2>&1" "$boot"
+    aurora auto boot-off
+    [[ ! -e $boot ]]
+    echo local >"$boot"
+    expect_failure aurora auto boot-on
+    expect_failure aurora auto boot-off
+    [[ $(<"$boot") == local ]]
+    ln -sf "$tmp/unsafe" "$boot"
+    expect_failure aurora auto boot-on
+    [[ -L $boot && ! -e $tmp/unsafe ]]
+    python3 - <<'PY'
+import os, pty, subprocess
+master, slave = pty.openpty()
+try:
+    os.write(master, b"12\n4\n16\n17\n0\n")
+    subprocess.run(["aurora", "auto"], stdin=slave, stdout=slave, stderr=slave, timeout=5, check=True)
+finally:
+    os.close(master)
+    os.close(slave)
+PY
+    logged "$auto list"
+    logged "$auto telegram-on"
+    logged "$auto telegram-off"
+)
 [[ $(grep -c '^x11 ' "$PREFIX/log" || :) == 0 ]]
 socket="$PREFIX/tmp/.X11-unix/X1"
 touch "$socket"
