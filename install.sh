@@ -55,7 +55,7 @@ exec 9>>"$PREFIX/tmp/.aurora-install.lock"
 flock -n 9 || die 'Aurora と Debian シェルを終了し、ほかのインストールが終わってから再実行してください。'
 if (( ! browser_only && ! selective )); then
     pkg install -y x11-repo
-    pkg install -y proot proot-distro termux-x11-nightly util-linux pulseaudio
+    pkg install -y proot proot-distro termux-x11-nightly util-linux pulseaudio python
     # Check capabilities instead of relying on the version number in a package name.
     install_help=$(proot-distro install --help 2>&1)
     login_help=$(proot-distro login --help 2>&1)
@@ -66,6 +66,7 @@ fi
 staging=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX")
 cleanup() {
     rm -f -- "$staging/owner" "$staging/launcher" "$staging/firefox" "$staging/traffic.dex"
+    rm -f -- "$staging/aurora_cluster.py" "$staging/aurora_gpu.py"
     rmdir -- "$staging"
 }
 trap cleanup EXIT
@@ -77,6 +78,7 @@ base64 -d <"$src/compat/traffic.dex.b64" >"$staging/traffic.dex"
 [[ $digest =~ ^[a-f0-9]{64}$ && $(sha256sum <"$staging/traffic.dex") == "$digest "* ]] ||
     die '通信速度メーターのファイルを確認できません。リポジトリを更新してください。'
 chmod 400 "$staging/traffic.dex"
+install -m 644 -t "$staging" "$src/compat/aurora_cluster.py" "$src/compat/aurora_gpu.py"
 
 # Check ownership without executing a single command inside an unknown container.
 marker=aurora:/etc/aurora-termux-v1
@@ -149,6 +151,9 @@ chmod 755 "$staging/launcher"
 check_launcher
 mkdir -p "$PREFIX/libexec"
 mv -fT -- "$staging/traffic.dex" "$PREFIX/libexec/aurora-traffic.dex"
+for module in aurora_gpu.py aurora_cluster.py; do
+    mv -fT -- "$staging/$module" "$PREFIX/libexec/$module"
+done
 mv -fT -- "$staging/launcher" "$launcher"
 if (( browser_only )); then
     mv -fT -- "$staging/firefox" "$PREFIX/libexec/aurora-firefox.conf"
@@ -157,7 +162,8 @@ if (( browser_only )); then
 fi
 if (( selective )); then
     if [[ $1 == --desktop-only ]]; then
-        echo 'Firefox とデスクトップを更新しました。Termux で aurora を実行してください。'
+        echo 'Firefox とデスクトップを更新しました。GPU の測定は aurora cluster で開きます。'
+        command -v python3 >/dev/null || echo 'GPU の測定には Termux で pkg install python を実行してください。'
     else
         echo 'AI 開発を更新しました。Termux で aurora dev を実行してください。'
     fi

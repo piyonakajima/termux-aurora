@@ -517,6 +517,7 @@ class Desktop:
                 ("AI 開発", partial(self.launch, BY_ICON["dev"])),
                 ("タスクマネージャー…", partial(spawn, "xfce4-taskmanager")),
                 ("ターミナル", partial(self.launch, BY_ICON["terminal"])),
+                (BY_ICON["cluster"].name, partial(self.launch, BY_ICON["cluster"])),
                 ("使い方", self.help), None, ("ログアウト…", self.logout)]
 
     def file_menu(self):
@@ -633,6 +634,8 @@ def activate(app):
         return
     app.hold()
     GLib.idle_add(ready)
+    if os.environ.pop("AURORA_OPEN_CLUSTER", None) == "1":
+        GLib.timeout_add(500, app.desktop.launch, BY_ICON["cluster"])
 
 
 def ready():

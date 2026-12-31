@@ -12,6 +12,12 @@ elif [[ ${1:-} == safe ]]; then
     mkfifo "$AURORA_CAST"
     exec 6<>"$AURORA_CAST"
     geometry=1280x800
+elif [[ ${1:-} == cluster ]]; then
+    export DISPLAY=:102 AURORA_LITE=1 AURORA_OPEN_CLUSTER=1 AURORA_CLUSTER="$HOME/test-cluster"
+    mkdir -m 700 "$AURORA_CLUSTER"
+    mkfifo -m 600 "$AURORA_CLUSTER"/{request,reply}
+    exec 5<>"$AURORA_CLUSTER/request"
+    exec 6<>"$AURORA_CLUSTER/reply"
 elif [[ ${1:-} == dev ]]; then
     export DISPLAY=:99 AURORA_SAFE=1 AURORA_DPI=144 AURORA_OPEN_DEV=1 AURORA_FIREFOX_COMPAT=1
     geometry=1190x1540
@@ -221,6 +227,36 @@ if [[ -n ${AURORA_READY_DIR:-} ]]; then
     rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
 fi
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == cluster ]]; then
+    cluster=$(wait_window '^Aurora Cluster$')
+    cluster_request() {
+        local action
+        IFS= read -r -t 8 -u 5 action
+        [[ $action == "$1" ]] || { echo "Expected $1, received $action"; exit 1; }
+    }
+    cluster_request probe
+    printf '%s\n' '{"status":"ready","model":"テスト端末","gpu":"Test GPU","gl":"OpenGL ES 3.2","android":"17","ram_gb":11.5}' >&6
+    sleep .8
+    eval "$(xdotool getwindowgeometry --shell "$cluster")"
+    xdotool mousemove --window "$cluster" "$((WIDTH/4))" "$((HEIGHT-38))" click 1
+    cluster_request quick
+    printf '%s\n' '{"status":"running","elapsed":3,"target":5,"gflops":121}' >&6
+    sleep .6
+    scrot -o .screens/cluster-running.png
+    printf '%s\n' '{"status":"done","date":"2026-12-31 12:00","size":512,"samples":5,"seconds":5.01,"gflops":120.9,"peak":130.3,"first":121.4,"last":118.7}' >&6
+    sleep .6
+    scrot -o .screens/cluster.png
+    xdotool mousemove --window "$cluster" "$((3*WIDTH/4))" "$((HEIGHT-38))" click 1
+    cluster_request long
+    sleep .4
+    xdotool mousemove --window "$cluster" "$((WIDTH/2))" "$((HEIGHT-38))" click 1
+    cluster_request cancel
+    printf '%s\n' '{"status":"cancelled"}' >&6
+    sleep .5
+    if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
+    echo 'Cluster controls passed with simulated GPU responses.'
+    exit 0
+fi
 if [[ ${1:-} == dev ]]; then
     dev=$(wait_window '^Aurora Dev$')
     sleep .5
@@ -554,6 +590,13 @@ if [[ ${AURORA_SAFE:-0} == 1 ]]; then
     # A mapped window alone doesn't catch a crashed content process.
     # Navigate to a local HTTP origin, then check JavaScript in the new tab.
     python3 /src/tests/page.py
+    # Check the menu with the bridge absent, as on an older launcher.
+    xdotool mousemove 23 17 click 1
+    wait_window '^Aurora Menu$'
+    xdotool mousemove 120 618 click 1
+    wait_window '^Aurora Cluster$'
+    sleep .3
+    scrot -o .screens/cluster-no-host.png
     kill -0 "$pid"
     if grep -Eq 'Traceback|画像を読み込めません|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
     exit 0

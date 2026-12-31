@@ -17,6 +17,7 @@
   <a href="#起動メニュー">起動メニュー</a> &nbsp;·&nbsp;
   <a href="#ai-開発">AI 開発</a> &nbsp;·&nbsp;
   <a href="#24時間ai自律稼働">24時間AI自律稼働</a> &nbsp;·&nbsp;
+  <a href="#クラスタ管理">クラスタ管理</a> &nbsp;·&nbsp;
   <a href="#自宅サーバー">自宅サーバー</a> &nbsp;·&nbsp;
   <a href="#困ったとき">困ったとき</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">ガイド</a> &nbsp;·&nbsp;
@@ -96,6 +97,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 12 | Firefox 対応デスクトップで YouTube も開く | `bash firefox.sh` |
 | 13 | Android 版 Chrome で Codex にログイン | `bash start.sh dev phone` |
 | 14 | [24時間AI自律稼働](#24時間ai自律稼働) | `aurora auto` |
+| 15 | [クラスタ管理](#クラスタ管理) でこの端末の GPU を測定 | `aurora cluster` |
 
 11 と 12 は描画検査が両方とも `FONT` になる ARM64 端末向けです。Termux 標準の PRoot が 5.1.107.80 の場合に、端末上で [Firefox 専用の PRoot 5.1.107.96](docs/guide.md#描画検査で両方とも-font-になる場合) をビルドします。
 
@@ -247,6 +249,18 @@ cd ~/termux-aurora && git pull --ff-only && bash install.sh --dev-only && aurora
 
 [画面オフでの確認、Hermes の導入、Telegram からの依頼、再起動の設定](docs/auto.md)
 
+## クラスタ管理
+
+まずは手元の Android 1台で GPU の演算速度を測れます。Termux で `aurora cluster` を実行してください。Aurora の起動中は左上の山から「クラスタ管理」を選ぶか、`gpu` で検索します。「5秒テスト」で平均速度を確認し、「30秒テスト」で序盤と終盤を比較できます。
+
+Termux に Python があれば、Aurora をインストールせずに測定だけ試せます。Python がない場合は `pkg install python` で追加してから、最新版のリポジトリで実行してください。
+
+```bash
+cd ~/termux-aurora && bash start.sh cluster bench
+```
+
+測定には OpenGL ES 3.1 以上が必要です。ほかの端末への接続や結果の送信は行いません。[測定値の読み方と履歴](docs/guide.md#この端末の-gpu-を測る)
+
 ## 自宅サーバー
 
 デスクトップを開かずにサービスを試すには、[インストール](#インストール) の最後の `bash install.sh && aurora` を `bash install.sh && aurora shell` に変えてください。シェルだけなら Termux:X11 の APK は不要です。現時点のインストーラーは Debian の GUI パッケージも導入します。
@@ -316,7 +330,7 @@ Aurora で動くのは Linux アプリです。macOS 専用アプリは動きま
 
 ## 更新
 
-Firefox の起動設定と通信速度メーターを反映するには、Aurora からログアウトし、Debian のシェルも閉じてから Termux で実行します。
+クラスタ管理、Firefox の起動設定、通信速度メーターを更新するには、Aurora からログアウトし、Debian のシェルも閉じてから Termux で実行します。
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora

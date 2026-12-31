@@ -21,6 +21,7 @@ Aurora
  12 Firefox 対応デスクトップ＋YouTube
  13 Codex にログイン（Android 版 Chrome）
  14 24時間AI自律稼働（デスクトップ不要）
+ 15 クラスタ管理（GPU 測定）
   0 終了
 11 と 12 は ARM64 で標準の PRoot が 5.1.107.80 の場合に使えます。
 初回は Firefox 専用に 5.1.107.96 をビルドします。標準版は残ります。
@@ -42,8 +43,9 @@ MENU
             12) set -- firefox; break ;;
             13) set -- dev phone; break ;;
             14) set -- auto; break ;;
+            15) set -- cluster; break ;;
             0) exit 0 ;;
-            *) echo '0 から 14 までの数字を入力してください。' ;;
+            *) echo '0 から 15 までの数字を入力してください。' ;;
         esac
     done
 fi
@@ -53,7 +55,7 @@ fi
 checkout_guide() {
     printf '次のコマンドはリポジトリのフォルダーで実行してください。\n  cd %q\n' "$src"
     bash "$source_launcher" "$@" 2>&1 |
-        sed -E 's/aurora (help|doctor|cast|net|--|dev|auto|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
+        sed -E 's/aurora (help|doctor|cast|net|--|dev|auto|cluster|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
 }
 case ${1:-} in
     help|-h|--help)
@@ -79,6 +81,8 @@ case ${1:-} in
         exec bash "$src/firefox.sh" "$@" ;;
     net)
         exec bash "$source_launcher" "$@" ;;
+    cluster)
+        if [[ -n ${2:-} && $2 != --* ]]; then exec bash "$source_launcher" "$@"; fi ;;
     dev)
         if [[ ${2:-} == phone ]]; then exec bash "$source_launcher" "$@"; fi ;;
 esac
@@ -96,6 +100,10 @@ if [[ -L $launcher || ( -e $launcher && ( ! -f $launcher ||
     install_hint "$launcher は管理外です。使用中のコマンドか確認し、名前の重複を解消してください。"
 elif [[ -x $launcher ]] && matches_checkout; then
     exec "$launcher" "$@"
+elif [[ ${1:-} == cluster && -x $launcher ]]; then
+    echo 'クラスタ管理にはデスクトップの更新が必要です。Aurora と Debian シェルを終了してください。' >&2
+    printf '  cd %q && bash install.sh --desktop-only && aurora cluster\n' "$src" >&2
+    exit 1
 elif [[ ${1:-} == auto && -x $launcher ]]; then
     echo 'AI 開発の更新が必要です。自律稼働中なら aurora auto stop で停止し、Aurora と Debian シェルを終了してください。' >&2
     printf '  cd %q && bash install.sh --dev-only && aurora auto\n' "$src" >&2

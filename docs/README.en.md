@@ -72,6 +72,14 @@ Open a second Termux tab and run `aurora doctor` to see the current screen size,
 
 When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora restores floating windows it had moved or shrunk. Moving or resizing a window yourself cancels its restoration.
 
+## Local GPU benchmark
+
+Run `aurora cluster` (startup option 15), choose **クラスタ管理** in the mountain menu or search for `gpu`. This first version tests one Android device offline. Keep the screen on and tap **5秒テスト** for a quick run or **30秒テスト** to compare the first and last intervals.
+
+In Termux, `aurora cluster probe` checks the GPU and OpenGL ES version. Run `aurora cluster bench` for 5 seconds or `aurora cluster bench 30` for 30 seconds. Use `aurora cluster history` for the last four successful runs stored on the device. These commands run without the desktop. You can also run `bash start.sh cluster bench` from the checkout before installing Aurora. If Termux lacks Python, run `pkg install python` first.
+
+The test requires hardware OpenGL ES 3.1 or newer and skips software renderers. Effective GFLOPS for 512 × 512 FP32 matrix multiplication include result readback and verification. The highest observed interval does not indicate theoretical peak performance or AI inference speed.
+
 ## Coding tools
 
 If login is slow, close the sign-in window and Codex Login, leaving Aurora running. Open a new Termux session and run `cd ~/termux-aurora && git pull --ff-only && bash start.sh dev phone` (menu item 13). This sends the Codex authorization URL to Chrome on the same phone. Approve the connection in Chrome, wait for Termux to confirm sign-in and tap **再確認** in Aurora Dev. After updating the launcher, `aurora dev phone` also works. If the callback fails, check `aurora dev status` and use device sign-in if needed.
@@ -224,7 +232,7 @@ Log out and close any Debian shells first. Keep the backup private. It can conta
 proot-distro backup aurora --output "$HOME/aurora-$(date +%Y%m%d-%H%M%S).tar.gz"
 ```
 
-To update Firefox settings and add the network meter, run this in Termux after logging out and closing any Debian shells. It keeps your saved PRoot selection, browser data and installed packages in place.
+To update the GPU benchmark, Firefox settings and network meter, run this in Termux after logging out and closing any Debian shells. It keeps your saved PRoot selection, browser data and installed packages in place.
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora

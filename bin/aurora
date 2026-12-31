@@ -17,6 +17,9 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--stock] [--hidpi] [--android] [
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
+aurora cluster  クラスタ管理を開く（この端末の GPU）
+aurora cluster bench [5|30]  Termux 側で GPU の FP32 行列積を測定
+aurora cluster probe|history  GPU を確認、または最近の測定を表示
 aurora net      Debian から YouTube と Wikipedia への接続を検査
 aurora net --dns      Debian で YouTube と画像配信先、Wikipedia の名前解決だけを検査
 aurora net --firefox  一時プロファイルで外部ページを開かずに Firefox の文字描画を検査
@@ -58,6 +61,7 @@ troubleshoot() {
   aurora help cast       テレビに画面全体を映す、共有を止める
   aurora help browser    Firefox が落ちる、YouTube が開かない
   aurora help audio      音が出ない
+  aurora help cluster    クラスタ管理と GPU 測定
   aurora help dev        AI ツール、tmux、ログイン
   aurora help auto       仕事を登録、待機を開始・停止
   aurora help server     画面を使わずに動かしたい
@@ -186,6 +190,17 @@ TEXT
 更新時は先に aurora auto stop を実行してください。
 TEXT
             ;;
+        cluster) cat <<'TEXT'
+aurora cluster でクラスタ管理を開きます。起動中は左上の山 → クラスタ管理です。
+画面なしで実行するには Termux で次のいずれかを使います。
+  aurora cluster probe      GPU と OpenGL ES のバージョンを確認
+  aurora cluster bench      5 秒間の簡易測定
+  aurora cluster bench 30   30 秒間の連続測定
+  aurora cluster history    直近 4 件を確認
+Android の OpenGL ES 3.1 以降が必要です。ソフトウェア描画は測定しません。
+結果はこの端末だけに保存します。測定中は画面を点けたままにしてください。
+TEXT
+            ;;
         server) cat <<'TEXT'
 画面を開かずに Debian を使うには aurora shell、作業を分割するには aurora dev tmux を実行します。
 どちらもサーバーを自動公開しません。Android の省電力機能で処理が止まる場合があります。
@@ -276,6 +291,24 @@ case ${1:-} in
     -h|--help) usage; exit 0 ;;
     help) (( $# <= 2 )) || die 'aurora help の後に症状を1つ指定します。'
           troubleshoot "${2:-}"; exit 0 ;;
+    cluster)
+        shift
+        case ${1:-} in
+            ''|--lite|--safe|--manual|--dpi|--hidpi)
+                lite=1
+                guest_options+=(AURORA_OPEN_CLUSTER=1) ;;
+            help|-h|--help) troubleshoot cluster; exit ;;
+            probe|history|bench)
+                case "$#:$1:${2:-}" in
+                    1:probe:|1:history:) cluster_action=$1 ;;
+                    1:bench:|2:bench:5) cluster_action=quick ;;
+                    2:bench:30) cluster_action=long ;;
+                    *) troubleshoot cluster >&2; exit 2 ;;
+                esac
+                mode=clustercli
+                shift "$#" ;;
+            *) troubleshoot cluster >&2; exit 2 ;;
+        esac ;;
     auto)
         shift
         (( $# )) || { auto_menu; exit; }
@@ -394,6 +427,18 @@ fi
 if [[ ${AURORA_FIREFOX_SPEED:-1} == 0 ]]; then guest_options+=(AURORA_FIREFOX_SPEED=0); fi
 
 [[ -n ${PREFIX:-} ]] || die 'Termux から実行してください。'
+cluster_runner=$PREFIX/libexec/aurora_cluster.py
+if [[ $mode == clustercli ]]; then
+    # Permit the checkout benchmark during a live desktop, without restarting
+    # PRoot, installing packages or exposing a network service.
+    here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+    if [[ $here != "$PREFIX/bin" && -f $here/../compat/aurora_cluster.py ]]; then
+        cluster_runner=$here/../compat/aurora_cluster.py
+    fi
+    [[ -f $cluster_runner ]] || die 'GPU 測定には bash install.sh --desktop-only を実行してください。'
+    command -v python3 >/dev/null || die 'Termux で pkg install python を実行してください。'
+    exec python3 -I -B "$cluster_runner" "$cluster_action"
+fi
 traffic_dex=$PREFIX/libexec/aurora-traffic.dex
 traffic_sha=b8b1c7f67ef117e60544f24de8ad44fcd6f16b744183869d1cbd7784c3177bfc
 traffic_vm=/system/bin/app_process
@@ -701,6 +746,7 @@ command -v termux-x11 >/dev/null || die 'termux-x11 がありません。bash in
 [[ ! -L $display_lock && ( ! -e $display_lock || -f $display_lock ) ]] || die '画面のロックファイルを確認できません。'
 exec 8>>"$display_lock"
 if ! flock -n 8; then
+    [[ " ${guest_options[*]} " != *" AURORA_OPEN_CLUSTER=1 "* ]] || die '起動中の Aurora の左上の山から「クラスタ管理」を選んでください。'
     [[ $mode != dev ]] || die '起動中の Aurora の左上の山から「AI 開発」を選んでください。'
     (( ! youtube_compat )) || die '作業を保存して Aurora からログアウトし、もう一度互換モードを起動してください。'
     [[ $mode != youtube ]] || die '起動中の Aurora の Dock で赤い再生ボタンを押してください。'
@@ -734,6 +780,7 @@ xpid=
 guest_pid=
 bridge_pid=
 traffic_pid=
+cluster_pid=
 bridge_dir=
 ready_dir=
 audio_pid=
@@ -800,9 +847,13 @@ stop_session() {
     fi
     if running_job "$bridge_pid"; then kill "$bridge_pid" 2>/dev/null || :; fi
     if running_job "$traffic_pid"; then kill "$traffic_pid" 2>/dev/null || :; fi
+    if running_job "$cluster_pid"; then kill "$cluster_pid" 2>/dev/null || :; fi
     if [[ -n $bridge_dir && -d $bridge_dir && ! -L $bridge_dir ]]; then
         if [[ -p $bridge_dir/open ]]; then rm -f -- "$bridge_dir/open"; fi
         if [[ -p $bridge_dir/traffic ]]; then rm -f -- "$bridge_dir/traffic"; fi
+        for pipe in request reply; do
+            if [[ -p $bridge_dir/$pipe ]]; then rm -f -- "$bridge_dir/$pipe"; fi
+        done
         rmdir -- "$bridge_dir" 2>/dev/null || :
     fi
     # Closing X11 first releases guest applications waiting on the display.
@@ -889,6 +940,15 @@ if bridge_dir=$(mktemp -d "$PREFIX/tmp/.X11-unix/aurora.XXXXXXXX") &&
     ) <>"$bridge_dir/open" 8>&- 9>&- &
     bridge_pid=$!
     guest_options+=("AURORA_CAST=/tmp/.X11-unix/${bridge_dir##*/}/open")
+    # Block the background reader on its first open. Unused desktops never
+    # start Python or load a GPU driver. Only local, fixed requests are valid.
+    if [[ -f $cluster_runner ]] && command -v python3 >/dev/null &&
+        mkfifo -m 600 "$bridge_dir/request" "$bridge_dir/reply"; then
+        python3 -I -B "$cluster_runner" _serve "$bridge_dir" \
+            8>&- 9>&- <"$bridge_dir/request" >/dev/null &
+        cluster_pid=$!
+        guest_options+=("AURORA_CLUSTER=/tmp/.X11-unix/${bridge_dir##*/}")
+    fi
     # Only our own UID's byte counts cross into the desktop. Opening the
     # writer in a background job never delays X11 or starts Java until read.
     if traffic_available && mkfifo -m 600 "$bridge_dir/traffic"; then

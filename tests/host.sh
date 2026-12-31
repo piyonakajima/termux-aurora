@@ -10,7 +10,7 @@ mkdir -p "$PREFIX/bin" "$PREFIX/tmp/.X11-unix" "$repo/desktop" "$repo/bin" "$HOM
 cp "$src/install.sh" "$repo"
 cp "$src/bin/aurora" "$repo/bin"
 mkdir -p "$repo/compat"
-cp "$src/compat/traffic.dex.b64" "$repo/compat"
+cp "$src/compat/"{traffic.dex.b64,aurora_cluster.py,aurora_gpu.py} "$repo/compat"
 # Exercise the live half of the guest doctor with fake X11 and sound responses.
 { printf 'set -euo pipefail\nresult=0\n'; sed -n '/^# Query the same socket/,$p' "$src/desktop/doctor.sh"; } >"$PREFIX/live-doctor"
 # Some CI sandboxes prohibit AF_UNIX. In that case model socket readiness
@@ -21,7 +21,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser cast audio dev auto server; do
+for topic in "" black install fold browser cast audio dev auto server cluster; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -48,6 +48,17 @@ for option in "$@"; do
         [[ -z $cast && $option == AURORA_CAST=/tmp/.X11-unix/aurora.????????/open ]]
         cast=$PREFIX/tmp/${option#AURORA_CAST=/tmp/}
         [[ -p $cast && ! -L $cast && $(stat -c %a -- "$cast") == 600 ]]
+    elif [[ $option == AURORA_CLUSTER=* ]]; then
+        cluster=$PREFIX/tmp/${option#AURORA_CLUSTER=/tmp/}
+        [[ $cluster == "${cast%/*}" && -p $cluster/request && -p $cluster/reply &&
+           $(stat -c %a -- "$cluster/request") == 600 && $(stat -c %a -- "$cluster/reply") == 600 ]]
+        if [[ ${MOCK_CLUSTER:-} == yes ]]; then
+            exec 5<>"$cluster/reply"
+            printf 'probe\n' >"$cluster/request"
+            IFS= read -t 8 -r -u 5 event
+            [[ $event == *'"status":"ready"'* && $event == *'DemoGPU'* ]]
+            echo 'gpu received' >>"$PREFIX/log"
+        fi
     elif [[ $option == AURORA_TRAFFIC=* ]]; then
         meter=$PREFIX/tmp/${option#AURORA_TRAFFIC=/tmp/}
         [[ $meter == "${cast%/*}/traffic" && -p $meter && ! -L $meter && $(stat -c %a -- "$meter") == 600 ]]
@@ -849,6 +860,28 @@ MOCK
     cp "$src/compat/traffic.dex.b64" compat
     base64 -d <compat/traffic.dex.b64 | cmp - "$PREFIX/libexec/aurora-traffic.dex"
     rm "$PREFIX/bin/app_process"
+)
+(
+    for file in aurora_gpu.py aurora_cluster.py; do cmp "compat/$file" "$PREFIX/libexec/$file"; done
+    cat >"$PREFIX/libexec/aurora_gpu.py" <<'MOCK'
+class GPUError(RuntimeError):
+    pass
+def probe():
+    return dict(gpu="DemoGPU", vendor="Demo", gl="OpenGL ES 3.2")
+def benchmark(seconds, progress):
+    return dict(probe(), gflops=100., first=110., last=90., peak=120.,
+                seconds=seconds, size=512, samples=seconds)
+MOCK
+    aurora cluster probe | grep -F 'DemoGPU'
+    aurora cluster bench | grep -F '平均 100.00 GFLOPS'
+    aurora cluster bench 30 | grep -F '30.0 秒'
+    aurora cluster history | grep -F '5.0 秒'
+    expect_failure aurora cluster bench 0
+    expect_failure aurora cluster _serve "$tmp"
+    MOCK_CLUSTER=yes aurora cluster --manual
+    logged 'gpu received'
+    grep -q 'AURORA_OPEN_CLUSTER=1' "$PREFIX/log"
+    [[ -z $(find "$PREFIX/tmp/.X11-unix" -name request -o -name reply) ]]
 )
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora

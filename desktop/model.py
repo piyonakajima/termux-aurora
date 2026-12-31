@@ -34,7 +34,9 @@ DEV = App("dev", "AI 開発", ("python3", "/opt/aurora/agents.py"), ("auroradev"
           "aurora dev claude code codex tmux cmux エージェント")
 CAST = App("cast", "テレビに映す", ("python3", "/opt/aurora/cast.py"), ("auroracast",),
            "aurora cast tv smart view google home chromecast miracast キャスト ミラーリング 画面共有")
-SEARCH_APPS = (*APPS, DEV, CAST)
+CLUSTER = App("cluster", "クラスタ管理", ("python3", "/opt/aurora/cluster.py"), ("auroracluster",),
+              "aurora cluster gpu クラスター ノード")
+SEARCH_APPS = (*APPS, DEV, CAST, CLUSTER)
 BY_ICON = {a.icon: a for a in SEARCH_APPS}
 
 

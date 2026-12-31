@@ -1,4 +1,5 @@
 """Exercise the recovery desktop without a live X server or a user profile."""
+import os
 from pathlib import Path
 import re
 import sys
@@ -8,6 +9,7 @@ from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 from browser import Browsers
+from model import APPS, CLUSTER, SEARCH_APPS, app_for, results
 from popover import Menu
 from recovery import Desktop
 
@@ -238,6 +240,49 @@ class TestRecovery(unittest.TestCase):
         menu.key(Mock(keysym="Return"))
         d.launch.assert_called_once()
         self.assertEqual(d.launch.call_args.args[0].command, ("python3", "/opt/aurora/cast.py"))
+
+    def test_cluster_search_and_menu(self):
+        self.assertNotIn(CLUSTER, APPS)
+        self.assertEqual(app_for("AuroraCluster"), CLUSTER)
+        self.assertEqual(CLUSTER.name, "クラスタ管理")
+        entries = [(a.name, f"{a.name} {a.icon} {a.keywords}".casefold(), a) for a in SEARCH_APPS]
+        for query in ("GPU", "cluster", "クラスタ管理", "クラスター"):
+            self.assertEqual(results(entries, query)[0][2], CLUSTER)
+        d = self.desktop
+        d.launch = Mock()
+        for dims, android in [((1280, 800), False), ((420, 860), True), ((640, 180), True)]:
+            d.dimensions = dims
+            d.android_available = android
+            d.layout()
+            with patch("popover.symbol"):
+                d.menu = menu = Menu(d, Mock(), controls=False)
+            menu.canvas.canvasy.side_effect = lambda y: y
+            menu.key(Mock(keysym="End"))
+            menu.key(Mock(keysym="Up"))
+            menu.key(Mock(keysym="Return"))
+            d.launch.assert_called_once_with(CLUSTER)
+            d.launch.reset_mock()
+
+    def test_cluster_starts_once_and_raises_existing_window(self):
+        d = self.desktop
+        with patch.dict(os.environ, {"AURORA_OPEN_CLUSTER": "1", "AURORA_CLUSTER": "/tmp/test"}):
+            for dims in ((420, 860), (1080, 2400)):
+                d.dimensions = dims
+                d.layout()
+            self.assertEqual(d.root.after.call_args_list.count(call(500, d.launch, CLUSTER)), 1)
+            self.assertNotIn("AURORA_OPEN_CLUSTER", os.environ)
+            self.assertEqual(os.environ["AURORA_CLUSTER"], "/tmp/test")
+        with patch("recovery.subprocess.Popen") as start, patch.dict(sys.modules, {"Xlib": Mock()}):
+            d.launch(CLUSTER)
+            start.assert_called_once()
+            self.assertEqual(start.call_args.args[0][-2:], ("python3", "/opt/aurora/cluster.py"))
+            d.screen = Mock()
+            d.screen.root.get_full_property.return_value.value = [123]
+            win = d.screen.connection.create_resource_object.return_value
+            win.get_wm_class.return_value = ("auroraCluster", "AuroraCluster")
+            d.launch(CLUSTER)
+            d.screen._activate.assert_called_once_with(win)
+            start.assert_called_once()
 
     def test_menu_scroll_and_fold_do_not_select_an_action(self):
         d = self.desktop

@@ -14,7 +14,9 @@ if [[ ${1:-} == --dev-only || ${1:-} == --desktop-only ]]; then
     stage=$(mktemp -d .update.XXXXXXXX)
     trap 'rm -rf -- "$stage"' EXIT
     if [[ $1 == --desktop-only ]]; then
-        files=(traffic.py browser.py recovery.py shell.py)
+        files=(traffic.py browser.py cluster_client.py cluster.py model.py popover.py recovery.py shell.py)
+        [[ -d icons && ! -L icons ]] || exit 1
+        install -m 644 /mnt/icons/cluster.svg "$stage/cluster.svg"
         marker=aurora-desktop-ready
     else
         files=(team.py browser.py codex_login.py dev.sh agents.py project_files.py codex_files.py auto_codex.py auto_hermes.py auto_telegram.py auto.py)
@@ -33,6 +35,7 @@ for src in Path(sys.argv[1]).glob("*.py"):
     compile(src.read_bytes(), src.name, "exec")
 PYDEV
     # Publish dependencies first. Each rename stays on this filesystem.
+    if [[ -f $stage/cluster.svg ]]; then mv -fT -- "$stage/cluster.svg" icons/cluster.svg; fi
     for file in "${files[@]}"; do mv -fT -- "$stage/$file" "$file"; done
     echo "$marker"
     exit 0

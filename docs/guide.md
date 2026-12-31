@@ -348,6 +348,25 @@ Termux で `aurora doctor` を実行すると、Debian 側の依存パッケー�
 
 `aurora --lite --legacy --dpi 120` のように引数をまとめても使えます。Android で Termux:X11 だけ閉じると、Linux 側のプロセスが残ることがあります。基本は Aurora のログアウトを使ってください。反応がない場合は、未保存の変更が失われる可能性を確認して、起動した Termux で Ctrl + C を押します。
 
+## この端末の GPU を測る
+
+Termux で `aurora cluster` を実行するか、Aurora 左上の山から「クラスタ管理」を選びます。メニューにない場合は [デスクトップを更新](../README.md#更新) してください。対象は手元の Android 1台です。測定にネットワークは使いません。
+
+画面を点けたまま「5秒テスト」を押します。速度が続くか調べるには「30秒テスト」で「序盤」と「終盤」を比べます。端末に保存するのは成功した直近4件だけです。「中止」を押した場合や測定に失敗した場合は履歴に残りません。
+
+デスクトップを起動せずに Termux からも実行できます。
+
+| コマンド | 動作 |
+| --- | --- |
+| `aurora cluster probe` | GPU 名と OpenGL ES のバージョンを確認 |
+| `aurora cluster bench` | 5秒間測定。`aurora cluster bench 5` でも同じ |
+| `aurora cluster bench 30` | 30秒間測定 |
+| `aurora cluster history` | 成功した測定のうち、直近4件を表示 |
+
+Termux に Python があれば、Aurora のインストール前でもリポジトリのルートで `bash start.sh cluster bench` を実行できます。`--desktop-only` で更新して Python がない場合は Termux で `pkg install python` を実行してください。Android 側で OpenGL ES 3.1 以上が必要です。ソフトウェア描画を検出した場合は測定を止めます。
+
+GFLOPS は1秒あたりの演算回数を10億回単位で表します。512 × 512 の単精度浮動小数点（FP32）行列を掛け、GPU から結果を読み出して検算する時間も含めた実測値です。「最大」は測定中に最も速かった区間の値です。GPU の理論性能や AI の推論速度は分かりません。
+
 ## AI 開発
 
 ### 導入と起動

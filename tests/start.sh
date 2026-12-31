@@ -67,7 +67,7 @@ prefix = Path(os.environ["PREFIX"])
 log = prefix / "log"
 for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                                ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"],
-                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"])):
+                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"], ["cluster"])):
     master, slave = pty.openpty()
     try:
         os.write(master, f"bad\n{choice}\n".encode())
@@ -82,7 +82,7 @@ for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                 assert Path(words[0]) == Path(sys.argv[1]).with_name("firefox.sh")
             if choice in (9, 10, 13):
                 assert Path(words[0]) == Path(sys.argv[1]).parent / "bin/aurora"
-            if choice == 14:
+            if choice in (14, 15):
                 assert Path(words[0]) == prefix / "bin/aurora"
             log.unlink()
     finally:
@@ -101,6 +101,10 @@ echo '# newer checkout' >>"$repo/bin/aurora"
 refused --lite
 refused auto
 grep -Fq 'bash install.sh --dev-only' "$t/output"
+refused cluster
+grep -Fq 'bash install.sh --desktop-only' "$t/output"
+bash "$entry" cluster bench 30
+expect_args "$repo/bin/aurora" cluster bench 30
 bash "$entry" net --firefox
 expect_args "$repo/bin/aurora" net --firefox
 bash "$entry" dev phone
