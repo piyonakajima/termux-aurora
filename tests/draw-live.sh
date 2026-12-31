@@ -30,17 +30,23 @@ offline=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --c
          env "HOME=$HOME" "PREFIX=$PREFIX" "LD_LIBRARY_PATH=$bin")
 "${offline[@]}" python3 -I -B compat/aurora_draw.py setup
 "${offline[@]}" bash bin/aurora draw status
-"${offline[@]}" bash bin/aurora draw generate "snow-capped mountain, forest, sunset, landscape, no people"
+"${offline[@]}" bash bin/aurora draw generate --preview "snow-capped mountain, forest, sunset, landscape, no people" | tee "$temp/preview.log"
+grep -q '1 / 4' "$temp/preview.log"
+grep -q '残り約' "$temp/preview.log"
+grep -q '100%' "$temp/preview.log"
 python3 -I -B - <<'PY'
 from pathlib import Path
 import stat
 import zlib
 images = list((Path.home() / 'Pictures/Aurora').glob('*.png'))
 assert len(images) == 2
+sizes = []
 for path in images:
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     data = path.read_bytes()
-    assert data[16:24] == bytes.fromhex('0000020000000200')
+    size = int.from_bytes(data[16:20], 'big')
+    assert size in (256, 512) and data[16:20] == data[20:24]
+    sizes.append(size)
     offset = 8
     compressed = bytearray()
     while offset < len(data):
@@ -52,7 +58,7 @@ for path in images:
             compressed.extend(chunk[4:])
         offset += size + 12
     assert len(compressed) > 8192
-    assert len(zlib.decompress(compressed)) in (512 * 1537, 512 * 2049)
-    print(f'Offline PNG passed: 512 x 512, {len(data)} bytes')
-assert images[0].read_bytes() != images[1].read_bytes()
+    assert len(zlib.decompress(compressed)) in (size * (size * 3 + 1), size * (size * 4 + 1))
+    print(f'Offline PNG passed: {size} x {size}, {len(data)} bytes')
+assert sorted(sizes) == [256, 512]
 PY

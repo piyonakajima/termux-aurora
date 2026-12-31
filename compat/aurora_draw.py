@@ -1,11 +1,12 @@
 """Offline Hassaku LCM generation in native Termux. Setup alone downloads files."""
-import contextlib
 from datetime import datetime
 import fcntl
 import hashlib
 import os
 from pathlib import Path
+import re
 import secrets
+import select
 import signal
 import stat
 import subprocess
@@ -17,24 +18,35 @@ from time import monotonic
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aurora_sd_model as model
+from aurora_sd_log import RenderLog, parse_devices
 from aurora_bridge import PromptBridge, fail, serve_prompts
 
 LIMIT = 1200
 TIMEOUT = 900
 DEMO = "a quiet mountain lake at sunrise, pine trees, orange sky, anime landscape, no people"
-PNG_HEADER = bytes.fromhex("89504e470d0a1a0a0000000d494844520000020000000200")
+EXAMPLE = "A quiet mountain lake at sunrise, pine trees, warm light, anime landscape"
+BENCH_SEED = 1545230853
+MODES = {"ask": (512, ("cpu",)), "gpu": (512, ("gpu",)), "bench": (512, ("cpu", "gpu")),
+         "low": (256, ("cpu",)), "glow": (256, ("gpu",)), "mini": (256, ("cpu", "gpu"))}
+GPU_SETUP = "Termux で aurora draw setup --gpu を実行してください。"
+PNG_HEADER = bytes.fromhex("89504e470d0a1a0a0000000d49484452")
 PNG_END = bytes.fromhex("0000000049454e44ae426082")
 MAX_IMAGE = 2 * 1024 * 1024
 
 
-def engine():
-    return Path(os.environ["PREFIX"]) / "libexec/aurora-sd/bin/sd-cli"
+def engine(backend="cpu"):
+    name = "aurora-sd-vulkan" if backend == "gpu" else "aurora-sd"
+    return Path(os.environ["PREFIX"]) / "libexec" / name / "bin/sd-cli"
+
+
+def state_dir():
+    return Path.home() / ".local/state/aurora"
 
 
 def status():
     if not os.access(engine(), os.X_OK) or not model.ready():
         return dict(status="missing", message="Termux で aurora draw setup を実行してください。")
-    return dict(status="ready")
+    return dict(status="ready", gpu=os.access(engine("gpu"), os.X_OK))
 
 
 def pictures():
@@ -62,28 +74,44 @@ def save_new(path, data):
         raise
 
 
-def run_engine(folder, prompt, seed, cancelled):
-    # Text stays out of the sd-cli command line, the image metadata and logs.
-    # Only the fixed model and fixed paths in this private work directory are used.
-    (folder / "prompt.txt").write_text(prompt, encoding="utf-8")
-    args = [engine(), "-m", model.MODEL, "--prompt-file", "prompt.txt", "-o", "image.png",
-            "--backend", "cpu", "--threads", "4", "-W", "512", "-H", "512",
-            "--steps", "4", "--cfg-scale", "1", "--sampling-method", "lcm",
-            "--clip-skip", "2", "--seed", str(seed), "--vae-tiling",
-            "--disable-image-metadata", "--log-level", "error"]
+def environment():
     keep = ("HOME", "PATH", "PREFIX", "TMPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD",
-            "ANDROID_ROOT", "ANDROID_DATA", "LANG", "LC_ALL")
+            "ANDROID_ROOT", "ANDROID_DATA", "ANDROID_RUNTIME_ROOT", "LANG", "LC_ALL")
     env = {k: os.environ[k] for k in keep if k in os.environ}
     env.update(HF_HUB_OFFLINE="1", OMP_NUM_THREADS="4")
-    with subprocess.Popen(args, cwd=folder, env=env, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+    return env
+
+
+def capture(args, folder, cancel, timeout, receive):
+    """Drain both streams. Emit only parsed fields, never a prompt or raw log."""
+    with subprocess.Popen(args, cwd=folder, env=environment(), stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0) as proc:
         try:
-            end = monotonic() + TIMEOUT
-            while proc.poll() is None:
-                if cancelled.wait(.15):
+            end = monotonic() + timeout
+            buffer = b""
+            fd = proc.stdout.fileno()
+            eof = False
+            while not eof or proc.poll() is None:
+                if cancel.is_set():
                     return dict(status="cancelled")
                 if monotonic() > end:
-                    return fail("15分以内に完了しなかったため、生成を中止しました。")
+                    return fail(f"{timeout}秒以内に完了しなかったため、中止しました。")
+                if eof:
+                    cancel.wait(.05)
+                    continue
+                if not select.select([fd], [], [], .12)[0]:
+                    continue
+                data = os.read(fd, 16384)
+                if not data:
+                    eof = True
+                    data = b"\n"
+                # A live bar ends in erase-to-end-of-line, without a newline.
+                *lines, buffer = re.split(rb"\r|\n|\x1b\[K", buffer + data)
+                for line in lines:
+                    if line and len(line) <= 4096:
+                        receive(line.decode("utf-8", "replace"))
+                if len(buffer) > 4096:
+                    buffer = b""
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -91,20 +119,127 @@ def run_engine(folder, prompt, seed, cancelled):
                     proc.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+        if proc.returncode == -signal.SIGKILL:
+            return fail("処理が停止しました。ほかのアプリを閉じて空きメモリを増やしてください。")
         if proc.returncode:
-            if proc.returncode == -signal.SIGKILL:
-                return fail("生成が停止しました。ほかのアプリを閉じて空きメモリを増やしてください。")
-            return fail(f"生成に失敗しました（終了コード {proc.returncode}）。aurora draw status で確認してください。")
+            return fail(f"生成エンジンが停止しました（終了コード {proc.returncode}）。")
+
+
+def device(cancel):
+    if not os.access(engine("gpu"), os.X_OK):
+        return fail(GPU_SETUP)
+    lines = []
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = capture([engine("gpu"), "--list-devices"], tmp, cancel, 45,
+                             lambda line: lines.append(line) if len(lines) < 512 else None)
+    except OSError:
+        return fail("Vulkan を起動できません。CPU は利用できます。")
+    if result:
+        if result["status"] == "error":
+            result["message"] = "Vulkan の確認に失敗しました。" + result["message"]
+        return result
+    devices = parse_devices("\n".join(lines))
+    if not devices:
+        return fail("Vulkan 対応の実機 GPU が見つかりません。CPU を選んでください。")
+    return dict(status="ready", selector=devices[0][0], device=devices[0][1])
+
+
+class Progress:
+    """Weight real stages. Estimate duration from this size/backend's last run
+    or observed sampling steps when running for the first time."""
+    def __init__(self, send, selector, previous, **info):
+        self.send, self.info = send, info
+        self.log = RenderLog(selector)
+        self.previous = previous
+        self.start = monotonic()
+        self.sampling = self.per_step = None
+
+    def report(self, status, message, percent):
+        event = dict(self.info, status=status, message=message, percent=percent)
+        now = monotonic()
+        if self.per_step:
+            # Sampling covers 72 percentage points, in four equal steps.
+            remaining = self.per_step * (100 - percent) / 18
+        elif self.previous:
+            remaining = self.previous - (now - self.start)
+        else:
+            remaining = 0
+        if 0 < remaining <= TIMEOUT and percent < 100:
+            event["eta"] = remaining
+        self.send(event)
+
+    def feed(self, line):
+        update = self.log.feed(line)
+        if not update:
+            return
+        stage, percent = update
+        if stage == "sampling" and self.sampling is None:
+            self.sampling = monotonic()
+        if self.sampling is not None and self.log.step and percent <= 82:
+            self.per_step = (monotonic() - self.sampling) / self.log.step
+        label = {"loading": "モデルを読込中", "encoding": "文章を解析中",
+                 "sampling": f"描画 {self.log.step} / {self.log.total} ステップ完了",
+                 "decoding": "画像を復元中", "saving": "PNG を作成中"}[stage]
+        self.report("progress", label, percent)
+
+
+def run_engine(folder, prompt, seed, cancelled, progress, selector, size):
+    (folder / "prompt.txt").write_text(prompt, encoding="utf-8")
+    gpu = selector != "cpu"
+    args = [engine("gpu" if gpu else "cpu"), "-m", model.MODEL,
+            "--prompt-file", "prompt.txt", "-o", "image.png",
+            "--backend", selector, "--auto-fit", "off", "--threads", "4",
+            "-W", str(size), "-H", str(size), "--steps", "4", "--cfg-scale", "1",
+            "--sampling-method", "lcm", "--clip-skip", "2", "--seed", str(seed),
+            "--vae-tiling", "--disable-image-metadata", "--log-level", "verbose"]
+    result = capture(args, folder, cancelled, TIMEOUT, progress.feed)
+    if result:
+        if result["status"] == "error" and gpu:
+            result["message"] = "GPU での生成に失敗しました。" + result["message"] + " CPU でも試せます。"
+        return result
+    if gpu and not progress.log.gpu_confirmed:
+        return fail("Vulkan での描画を確認できません。GPU の速度は記録しません。CPU を選べます。")
     path = folder / "image.png"
     if not path.exists() or not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_size > MAX_IMAGE:
         return fail("生成結果のファイルを確認できません。")
     image = path.read_bytes()
-    if not image.startswith(PNG_HEADER) or not image.endswith(PNG_END):
-        return fail("512 × 512 の PNG を読み取れません。")
+    header = PNG_HEADER + size.to_bytes(4, "big") * 2
+    if not image.startswith(header) or not image.endswith(PNG_END):
+        return fail(f"{size} × {size} の PNG を読み取れません。")
     return image
 
 
+def previous_duration(path):
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 64:
+            return None
+        seconds = float(path.read_text(encoding="ascii"))
+        return seconds if 0 < seconds <= TIMEOUT else None
+    except (OSError, ValueError):
+        return None
+
+
+def record(path, data):
+    # Timing data is optional. It never contains prompts or images.
+    try:
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            tmp = Path(temp) / "new"
+            save_new(tmp, data.encode())
+            os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def comparison_text(cpu, gpu):
+    ratio = cpu / gpu
+    winner = "ほぼ同速" if round(ratio, 2) == 1 else ("GPU が高速" if ratio > 1 else "CPU が高速")
+    return f"CPU {cpu:.1f} 秒　GPU {gpu:.1f} 秒　GPU は CPU の {ratio:.2f} 倍速（{winner}）"
+
+
 class DrawSession:
+    text_actions = tuple(MODES)
+
     def __init__(self, directory=None):
         self.preview = directory / "draw-preview.png" if directory else None
 
@@ -114,53 +249,109 @@ class DrawSession:
 
     release = clear
 
-    def reply(self, text, emit, cancel, seed=None):
+    def reply(self, text, emit, cancel, seed=None, action="ask"):
         try:
-            return self._render(text.strip(), emit, cancel, seed)
+            return self._render(text.strip(), emit, cancel, seed, action)
         except OSError:
             return fail("画像を生成または保存できません。Termux の空き容量と ~/Pictures/Aurora を確認してください。")
 
-    def _render(self, prompt, emit, cancel, seed):
+    def _render(self, prompt, emit, cancel, seed, action):
         info = status()
         if info["status"] != "ready":
             return info
+        if action not in MODES:
+            return fail("この生成方法には対応していません。")
         if not prompt or len(prompt.encode()) > LIMIT or "\0" in prompt:
             return fail("内容を UTF-8 で1,200バイト以内に収めてください。")
         if "<" in prompt or ">" in prompt:
             return fail("外部モデルの指定には対応していません。山かっこを外してください。")
-        root = Path.home() / ".local/state/aurora"
+        root = state_dir()
         private_dir(root)
         private_dir(pictures())
-        with (root / "draw.lock").open("a") as lock:
+        fd = os.open(root / "draw.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "r+b") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return fail("別の画面で画像を生成中です。完了後にもう一度お試しください。")
             if cancel.is_set():
                 return dict(status="cancelled")
-            started = monotonic()
+            size, backends = MODES[action]
+            bench = len(backends) == 2
+            adapter = {}
+            if "gpu" in backends:
+                if not info["gpu"]:
+                    return fail(GPU_SETUP)
+                emit(dict(status="loading", message="Vulkan 対応 GPU を確認中…",
+                          backend=backends[0], size=size, run=1, runs=len(backends)))
+                adapter = device(cancel)
+                if adapter["status"] != "ready":
+                    return adapter
             if seed is None:
-                seed = secrets.randbelow(2**31 - 1) + 1
-            emit(dict(status="loading", message="この端末で生成しています…"))
-            with tempfile.TemporaryDirectory(prefix="draw-", dir=root) as tmp:
-                image = run_engine(Path(tmp), prompt, seed, cancel)
+                seed = BENCH_SEED if bench else secrets.randbelow(2**31 - 1) + 1
+            result = dict(seed=seed, size=size)
+            if adapter:
+                result["device"] = adapter["device"]
+            for run, backend in enumerate(backends, 1):
+                if cancel.is_set():
+                    return dict(status="cancelled")
+                timing = root / f"render-{backend}-{size}.seconds"
+                selector = adapter["selector"] if backend == "gpu" else "cpu"
+                meta = dict(backend=backend, size=size, run=run, runs=len(backends))
+                if run == 2:
+                    meta["cpu_seconds"] = result["cpu_seconds"]
+                tracker = Progress(emit, selector, previous_duration(timing), **meta)
+                tracker.report("loading", "モデルを読込中", 0)
+                # Measure the same interval on both paths: invocation, model
+                # load, sampling, VAE decode, PNG write and output validation.
+                with tempfile.TemporaryDirectory(prefix="draw-", dir=root) as tmp:
+                    started = monotonic()
+                    image = run_engine(Path(tmp), prompt, seed, cancel, tracker, selector, size)
+                    elapsed = monotonic() - started
+                if cancel.is_set():
+                    return dict(status="cancelled")
+                if isinstance(image, dict):
+                    if run == 2:
+                        image["cpu_seconds"] = result["cpu_seconds"]
+                    return image
+                if elapsed <= 0:
+                    return fail("処理時間を計測できませんでした。")
+                result.update(backend=backend, elapsed=elapsed)
+                result[backend + "_seconds"] = elapsed
+                record(timing, str(elapsed))
+                tracker.report("progress", "描画完了", 100)
+                if run < len(backends):
+                    del image
             if cancel.is_set():
                 return dict(status="cancelled")
-            if isinstance(image, dict):
-                return image
+            # The CPU control runs in a private temporary folder. A comparison
+            # publishes only the final, verified Vulkan output.
             name = f"Aurora-{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(4)}.png"
             save_new(pictures() / name, image)
+            if bench:
+                cpu, gpu = result["cpu_seconds"], result["gpu_seconds"]
+                result["speedup"] = cpu / gpu
+                record(root / "last-comparison.txt",
+                       f"{datetime.now():%Y-%m-%d %H:%M}  {size} × {size}  4ステップ  "
+                       f"{result['device']}\n{comparison_text(cpu, gpu)}\n")
             if self.preview:
                 try:
                     self.clear()
                     save_new(self.preview, image)
                 except OSError:
                     return fail(f"プレビューを開けません。Termux の ~/Pictures/Aurora/{name} に保存しました。")
-            return dict(status="done", filename=name, seed=seed, elapsed=monotonic()-started,
-                        sha256=hashlib.sha256(image).hexdigest())
+            return dict(result, status="done", filename=name, sha256=hashlib.sha256(image).hexdigest())
 
 
-def terminal(command, prompt):
+def show_progress(event):
+    backend = event["backend"].upper()
+    run = f"{event['run']}/{event['runs']}  " if event["runs"] > 1 else ""
+    percent = f"{event['percent']:3d}%  " if "percent" in event else ""
+    eta = f"  残り約{event['eta']:.0f}秒" if event.get("eta") and event.get("percent", 0) < 100 else ""
+    print(f"{run}{backend}  {percent}{event['message']}{eta}", flush=True)
+
+
+def terminal(command, prompt, action="ask"):
     if command == "setup":
         if not os.access(engine(), os.X_OK):
             print("生成エンジンがありません。aurora draw setup を実行してください。", file=sys.stderr)
@@ -179,13 +370,25 @@ def terminal(command, prompt):
             print("モデルの検証に失敗しました。ファイルを別名に移動し、aurora draw setup を再実行してください。", file=sys.stderr)
             return 1
         print(f"Hassaku LCM Q8  SHA-256 検証済み\n{model.MODEL}\n{engine()}\n保存先  {pictures()}")
+        adapter = device(threading.Event())
+        print("Vulkan  " + (adapter.get("device") or adapter["message"]))
+        last = state_dir() / "last-comparison.txt"
+        if not last.is_symlink() and last.is_file() and last.stat().st_size < 1024:
+            print("前回の速度比較", "".join(c for c in last.read_text() if c.isprintable() or c == "\n").strip())
         return 0
-    result = DrawSession().reply(prompt, lambda e: print(e["message"], flush=True),
-                                 threading.Event(), 42 if command == "setup" else None)
+    result = DrawSession().reply(prompt, show_progress, threading.Event(),
+                                 seed=42 if command == "setup" else None, action=action)
     if result["status"] != "done":
+        if result.get("cpu_seconds"):
+            print(f'CPU {result["cpu_seconds"]:.1f} 秒')
         print(result.get("message", "中止しました。"), file=sys.stderr)
         return 1
-    print(f'512 × 512  CPU  4ステップ  {result["elapsed"]:.1f} 秒  seed {result["seed"]}')
+    size = result["size"]
+    if result.get("device"):
+        print("Vulkan  " + result["device"])
+    print(f'{size} × {size}  {result["backend"].upper()}  4ステップ  {result["elapsed"]:.1f} 秒  seed {result["seed"]}')
+    if command == "bench":
+        print(comparison_text(result["cpu_seconds"], result["gpu_seconds"]))
     print(pictures() / result["filename"])
     return 0
 
@@ -197,8 +400,26 @@ def main(args):
         return serve_prompts(directory / "draw-in", bridge)
     if args in (["setup"], ["status"]):
         return terminal(args[0], DEMO)
-    if len(args) == 2 and args[0] == "generate":
-        return terminal("generate", args[1])
+    if args == ["setup", "--gpu"]:
+        return terminal("setup", DEMO, "glow")
+    if args and args[0] in ("generate", "bench"):
+        bench = args[0] == "bench"
+        options = args[1:]
+        preview = "--preview" in options
+        gpu = "--gpu" in options
+        if preview:
+            options.remove("--preview")
+        if gpu and not bench:
+            options.remove("--gpu")
+        if len(options) > 1 or (not bench and not options) or (options and options[0].startswith("--")):
+            return 2
+        if bench:
+            action = "mini" if preview else "bench"
+        elif gpu:
+            action = "glow" if preview else "gpu"
+        else:
+            action = "low" if preview else "ask"
+        return terminal(args[0], options[0] if options else EXAMPLE, action)
     return 2
 
 

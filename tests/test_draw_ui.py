@@ -60,6 +60,123 @@ class DrawingUI(unittest.TestCase):
         self.assertFalse(a.missing)
         self.assertIsNone(a.timer)
 
+    def test_paste_is_user_initiated_and_replaces_the_whole_prompt_once(self):
+        a = self.app
+        self.ready()
+        self.root.clipboard_get.assert_not_called()
+        self.root.clipboard_get.return_value = "  winter lake\r\nnight "
+        a.paste.invoke()
+        self.root.clipboard_get.assert_called_once_with()
+        a.editor.replace.assert_called_once_with("1.0", "end-1c", "winter lake\nnight")
+        a.editor.bind.assert_any_call("<Control-v>", a.paste_prompt)
+        a.editor.bind.assert_any_call("<<Paste>>", a.paste_prompt)
+        self.assertEqual(a.paste_prompt(None), "break")
+        self.assertEqual(a.editor.replace.call_count, 2)
+        a.editor.insert.assert_called_once_with("1.0", draw.EXAMPLE)
+        self.client.send.assert_called_once_with("status")
+        a.submit()
+        self.root.clipboard_get.reset_mock()
+        a.paste.invoke()
+        self.root.clipboard_get.assert_not_called()
+
+    def test_bad_clipboard_never_replaces_or_logs_prompt(self):
+        self.ready()
+        a = self.app
+        for data in (None, " ", "private\0text", "private<lora>", "文" * 401, "\ud800"):
+            self.root.clipboard_get.return_value = data
+            self.assertEqual(a.paste_prompt(), "break")
+            self.assertNotIn("private", a.notice.configure.call_args.kwargs["text"])
+        self.root.clipboard_get.side_effect = draw.TclError("private")
+        a.paste.invoke()
+        self.assertIn("Termux:X11", a.notice.configure.call_args.kwargs["text"])
+        a.editor.replace.assert_not_called()
+        self.client.send.assert_called_once_with("status")
+
+    def test_missing_gpu_setup_does_not_block_cpu(self):
+        self.ready()
+        a = self.app
+        a.options["gpu"].invoke()
+        a.submit()
+        self.client.send.assert_called_once_with("status")
+        a.copy.invoke()
+        self.root.clipboard_append.assert_called_once_with("aurora draw setup --gpu")
+        a.options["cpu"].invoke()
+        a.options[256].invoke()
+        a.primary.invoke()
+        self.client.send.assert_called_with("low", draw.EXAMPLE)
+        self.feed(dict(status="done", png=PNG, filename=NAME, backend="cpu", size=256))
+        a.options["compare"].invoke()
+        a.primary.invoke()
+        self.client.send.assert_called_with("status")
+        self.feed(dict(status="ready", gpu=True))
+        self.assertFalse(a.needs_gpu)
+        a.primary.invoke()
+        self.client.send.assert_called_with("mini", draw.EXAMPLE)
+
+    def test_gpu_preview_cancel_and_full_size(self):
+        self.feed(dict(status="ready", gpu=True))
+        a = self.app
+        a.primary.invoke()
+        self.client.send.assert_called_with("gpu", draw.EXAMPLE)
+        a.options[256].invoke()
+        a.options["cpu"].invoke()
+        self.assertEqual((a.size, a.processor), (512, "gpu"))
+        a.primary.invoke()
+        self.client.send.assert_called_with("cancel")
+        self.feed(dict(status="cancelled"))
+        a.options[256].invoke()
+        a.submit()
+        self.client.send.assert_called_with("glow", draw.EXAMPLE)
+        self.feed(dict(status="done", png=PNG, filename=NAME, backend="gpu", size=256,
+                       elapsed=20, device="Adreno", seed=770))
+        self.assertIn("Adreno", a.notice.configure.call_args.kwargs["text"])
+
+    def test_progress_and_benchmark(self):
+        a = self.app
+        self.feed(dict(status="ready", gpu=True))
+        a.options["compare"].invoke()
+        a.primary.invoke()
+        self.client.send.assert_called_with("bench", draw.EXAMPLE)
+        def visible():
+            return " ".join(c.kwargs["text"] for c in a.canvas.create_text.call_args_list[-4:])
+        self.assertIn("残り時間を計測中", visible())
+        self.now.return_value += 60
+        self.feed(dict(status="progress", run=1, runs=2, backend="cpu", percent=50, eta=60,
+                       message="描画中"))
+        self.assertIn("50%", visible())
+        self.assertIn("残り 約 01:00", visible())
+        self.now.return_value += 15
+        self.feed()
+        self.assertIn("残り 約 00:45", visible())
+        self.now.return_value += 60
+        self.feed()
+        self.assertIn("再計算中", visible())
+        self.feed(dict(status="loading", run=2, runs=2, backend="gpu", cpu_seconds=135))
+        self.assertIn("2 / 2", visible())
+        self.assertIn("135.0 秒", visible())
+        self.assertIn("残り時間を計測中", visible())
+        self.feed(dict(status="done", backend="gpu", filename=NAME, png=PNG, cpu_seconds=135,
+                       gpu_seconds=45, speedup=3, elapsed=45, seed=42, device="Adreno"))
+        self.assertIn("3.00 倍速", visible())
+        self.assertIn("45.0 秒", visible())
+        self.assertEqual(a.png, PNG)
+        a.submit()
+        self.assertIsNone(a.measurement)
+        self.feed(dict(status="error", message="GPU を使用できません。", cpu_seconds=135))
+        self.assertIn("135.0 秒", a.notice.configure.call_args.kwargs["text"])
+        self.assertIsNone(a.measurement)
+
+    def test_speedup_does_not_assume_gpu_is_faster(self):
+        event = dict(cpu_seconds=42, gpu_seconds=84, speedup=.5)
+        verdict, times = draw.comparison(event)
+        self.assertIn("CPU が速い", verdict)
+        self.assertIn("0.50 倍速", verdict)
+        self.assertIn("42.0 秒", times)
+        self.assertIn("84.0 秒", times)
+        for key, value in (("speedup", 2), ("gpu_seconds", 0), ("cpu_seconds", float("nan")),
+                           ("gpu_seconds", None), ("speedup", float("inf"))):
+            self.assertIsNone(draw.comparison(dict(event, **{key: value})))
+
     def test_prompt_boundaries_and_one_request_at_a_time(self):
         self.ready()
         a = self.app
@@ -154,12 +271,19 @@ class DrawingUI(unittest.TestCase):
                 self.root.winfo_screenwidth.return_value = width
                 self.root.winfo_screenheight.return_value = height
                 a.resize(width, height)
-                for widget in (a.editor, a.primary, a.copy, a.notice, a.title, a.canvas):
+                for widget in (a.editor, a.paste, a.primary, a.copy, a.notice, a.title, a.canvas, *a.options.values()):
                     bounds = widget.place.call_args.kwargs
                     self.assertGreater(bounds["height"], 0)
                     self.assertGreater(bounds["width"], 0)
                     self.assertLessEqual(bounds["x"] + bounds["width"], width + 1)
                     self.assertLessEqual(bounds["y"] + bounds["height"], height + 1)
+                paste = a.paste.place.call_args.kwargs
+                editor = a.editor.place.call_args.kwargs
+                self.assertTrue(paste["y"] + paste["height"] <= editor["y"] or
+                                editor["x"] + editor["width"] <= paste["x"])
+                for button in a.options.values():
+                    box = button.place.call_args.kwargs
+                    self.assertLessEqual(box["y"] + box["height"], a.canvas.place.call_args.kwargs["y"])
 
     def test_copy_rejects_untrusted_paths_and_collisions(self):
         with tempfile.TemporaryDirectory() as directory, patch("draw.Path.home", return_value=Path(directory)):

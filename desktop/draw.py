@@ -1,9 +1,11 @@
 """Aurora Draw. Only the Termux host runs the diffusion model."""
 import os
+from math import ceil, isclose
 from pathlib import Path
 import re
 from time import monotonic
 import tkinter as tk
+from tkinter import TclError
 
 from draw_client import DrawClient
 from layout import profile
@@ -12,11 +14,37 @@ FONT = "Noto Sans CJK JP"
 BG, INK, MUTED = "#f1f4fb", "#182745", "#506587"
 BLUE, NAVY, TEAL, RED = "#2859ce", "#152c59", "#076a68", "#ad2e3a"
 COMMAND = "aurora draw setup"
+GPU_COMMAND = COMMAND + " --gpu"
+RENDER = {"cpu": {512: "ask", 256: "low"}, "gpu": {512: "gpu", 256: "glow"},
+          "compare": {512: "bench", 256: "mini"}}
+JOBS = {command for sizes in RENDER.values() for command in sizes.values()}
 EXAMPLE = "A quiet mountain lake at sunrise, pine trees, warm light, anime landscape"
 LIMIT = 1200
 # Let the host stop the renderer and report its own timeout first.
-TIMEOUT = {"status": 30, "ask": 16 * 60, "cancel": 45}
+TIMEOUT = {job: (32 if job in ("bench", "mini") else 16) * 60 for job in JOBS}
+TIMEOUT.update(status=30, cancel=45)
 DISCONNECTED = "Termux に接続できません。Aurora を起動し直してください。"
+
+
+def number(value):
+    return type(value) in (int, float) and 0 <= value < 10**9
+
+
+def clock(seconds):
+    minutes, seconds = divmod(int(seconds), 60)
+    return f"{minutes:02d}:{seconds:02d}"
+
+
+def comparison(event):
+    """Only show an acceleration claim if both measured times back it up."""
+    cpu, gpu, ratio = (event.get(k) for k in ("cpu_seconds", "gpu_seconds", "speedup"))
+    if not (all(number(n) and n > 0 for n in (cpu, gpu, ratio))
+            and isclose(cpu / gpu, ratio, abs_tol=.005)):
+        return None
+    label = ("ほぼ同速" if round(ratio, 2) == 1 else
+             f"GPU は CPU の {ratio:.2f} 倍速" if ratio > 1 else
+             f"CPU が速い　GPU は {ratio:.2f} 倍速")
+    return label, f"CPU  {cpu:.1f} 秒　　 GPU  {gpu:.1f} 秒"
 
 
 def save_copy(filename, png):
@@ -78,6 +106,10 @@ class Draw:
         self.action = self.timer = self.redraw = None
         self.png = self.photo = None
         self.connected = self.copied = self.missing = False
+        self.gpu = self.chosen = False
+        self.processor, self.size = "cpu", 512
+        self.gpu_message = ""
+        self.progress, self.measurement = {}, None
         self.filename = ""
         self.dpi = int(os.environ.get("AURORA_DPI", "110"))
         root.tk.call("tk", "scaling", self.dpi / 72)
@@ -105,13 +137,19 @@ class Draw:
         self.title = tk.Label(root, text="イラスト生成", bg=NAVY, fg="white", anchor="w")
         self.mode = tk.Label(root, bg=NAVY, fg="#acfae0", anchor="w")
         self.copy = button(self.copy_action, "#29447e")
+        self.options = {key: button(lambda key=key: self.choose(key), BLUE)
+                        for key in (*RENDER, 256, 512)}
         self.canvas = tk.Canvas(root, bg="white", bd=0, highlightthickness=0, takefocus=0)
         self.label = tk.Label(root, bg=BG, fg=INK, anchor="w")
+        self.paste = button(self.paste_prompt, TEAL)
+        self.paste.configure(text="貼り付け")
         self.editor = tk.Text(root, wrap="word", bg="white", fg=INK, bd=0, highlightthickness=2,
                               highlightbackground="#c7d4ec", highlightcolor=BLUE,
                               insertbackground=BLUE, exportselection=False, undo=True)
         self.editor.insert("1.0", EXAMPLE)
         self.editor.bind("<Control-a>", self.select_all)
+        self.editor.bind("<Control-v>", self.paste_prompt)
+        self.editor.bind("<<Paste>>", self.paste_prompt)
         self.editor.bind("<Control-Return>", self.submit)
         self.editor.bind("<Control-w>", self.close)
         self.notice = tk.Label(root, bg=BG, anchor="w", justify="left")
@@ -124,6 +162,31 @@ class Draw:
         self.editor.tag_add("sel", "1.0", "end-1c")
         return "break"
 
+    def paste_prompt(self, _=None):
+        # Read only on an explicit paste. Replace the entire example in one
+        # undoable edit, then suppress Tk's default second insertion.
+        if not self.connected or self.action:
+            return "break"
+        try:
+            value = self.root.clipboard_get()
+            text = value.strip().replace("\r\n", "\n").replace("\r", "\n") if isinstance(value, str) else ""
+            if not text:
+                self.feedback("コピーした文字がありません。Termux:X11 の同期を確認してください。", RED)
+            elif "\0" in text or "<" in text or ">" in text:
+                self.feedback("制御文字や山かっこを外してください。", RED)
+            elif len(text) > LIMIT or len(text.encode("utf-8")) > LIMIT:
+                self.feedback("1,200 バイト以内の文章をコピーしてください。", RED)
+            else:
+                self.editor.edit_separator()
+                self.editor.replace("1.0", "end-1c", text)
+                self.editor.edit_separator()
+                self.editor.focus_set()
+                self.editor.see("1.0")
+                self.feedback("入力欄を貼り付けた文章に置き換えました。", TEAL)
+        except (TclError, UnicodeError, ValueError):
+            self.feedback("Termux:X11 のクリップボード同期を確認してください。", RED)
+        return "break"
+
     def configured(self, event):
         if event.widget is self.root and (event.width, event.height) != self.dimensions:
             self.resize(event.width, event.height)
@@ -134,11 +197,11 @@ class Draw:
     def resize(self, width, height):
         self.dimensions = width, height
         view = profile(self.root.winfo_screenwidth(), self.root.winfo_screenheight(), self.dpi)
-        self.scale = min(view.scale, width / 310, max(.83, height / 308))
+        self.scale = min(view.scale, width / 310, max(.71, height / 308))
         px = self.px
         w, h = width / self.scale, height / self.scale
         self.narrow = w < 420
-        self.short = h < 330
+        self.short = h < 400
         top, footer = (40, 98) if self.short else (64, 176)
 
         def place(widget, x, y, width, height):
@@ -151,18 +214,40 @@ class Draw:
             self.mode.place_forget()
             self.label.place_forget()
         else:
-            self.mode.configure(font=self.font(12), text="CPU   512 × 512   4ステップ" if self.narrow
-                                else "この端末で生成　CPU　512 × 512　4ステップ")
+            self.mode.configure(font=self.font(12))
             place(self.mode, 14, 32, w-154, 24)
             self.label.configure(font=self.font(13, "bold"), text="描きたい絵を英語で入力" if self.narrow
                                  else "描きたい絵を英語で入力　　　　Ctrl + Enter で生成")
-            place(self.label, 14, h-footer+3, w-28, 30)
+            place(self.label, 14, h-footer+3, w-120, 30)
+        self.paste.configure(font=self.font(12, "bold"))
+        place(self.paste, w-98, h-footer+(4 if self.short else 2), 84, 42 if self.short else 30)
         self.copy.configure(font=self.font(12, "bold"))
         place(self.copy, w-136, (top-34)/2, 122, 34)
+        # Use two touch-friendly rows on the cover screen, one when the
+        # keyboard cuts into the available height or the Fold opens wide.
+        stacked = w < 478 and not self.short
+        self.compact = not stacked and w < 478
+        row = 36 if self.short else 44
+        gap = 6 if self.compact else 14
+        group = w - 2 * gap if stacked else (w - 3 * gap) * .5
+        titles = ("CPU", "GPU", "比較" if self.compact else "速度比較",
+                  "高速 256" if self.compact else "高速プレビュー 256",
+                  "512" if self.compact else "標準 512")
+        for i, widget in enumerate(self.options.values()):
+            col = i if i < 3 else i - 3
+            cell = group / 3 if i < 3 else group * (.58 if col == 0 else .42)
+            x = gap if i < 3 or stacked else group + 2 * gap
+            x += col * (group/3 if i < 3 else group*.58)
+            y = top + (row if stacked and i >= 3 else 0)
+            widget.configure(text=titles[i], font=self.font(11 if self.compact else 12, "bold"))
+            place(widget, x, y+4, cell-2, row-6)
+        top += row * (2 if stacked else 1) + 3
+        self.option_state()
         self.area = (px(w), px(h-top-footer))
         place(self.canvas, 0, top, w, h-top-footer)
         self.editor.configure(font=self.font(14), padx=px(8), pady=px(4))
-        place(self.editor, 14, h-footer+(4 if self.short else 34), w-28, 42 if self.short else 74)
+        place(self.editor, 14, h-footer+(4 if self.short else 34), w-(120 if self.short else 28),
+              42 if self.short else 74)
         row, btn = (51, 94) if self.short else (67, 112 if self.narrow else 142)
         self.notice.configure(font=self.font(12), wraplength=px(w-btn-42))
         place(self.notice, 14, h-row, w-btn-38, row-2)
@@ -178,18 +263,114 @@ class Draw:
     def feedback(self, text, color=MUTED):
         self.notice.configure(text=text, fg=color)
 
+    @property
+    def needs_gpu(self):
+        return self.connected and self.processor != "cpu" and not self.gpu
+
+    def choose(self, key):
+        if self.action or not self.connected:
+            return
+        if key in RENDER:
+            self.processor, self.chosen = key, True
+        else:
+            self.size = key
+        self.hint()
+        self.controls()
+
+    def hint(self):
+        if self.needs_gpu:
+            self.feedback(self.gpu_message or "GPU の準備が必要です。CPU でも生成できます。")
+        elif self.processor == "compare":
+            self.feedback("同じ条件で CPU → GPU の順に測ります。")
+        elif self.size == 256:
+            self.feedback("高速プレビューは 256 × 256 で保存します。")
+        else:
+            self.feedback("Termux の ~/Pictures/Aurora/ に自動保存")
+
+    def option_state(self):
+        name = {"cpu": "CPU", "gpu": "Vulkan GPU", "compare": "CPU / GPU"}[self.processor]
+        info = f"{name}　{self.size} × {self.size}"
+        self.mode.configure(text=info if self.narrow else f"この端末で生成　{info}　4ステップ")
+        self.options["gpu"].configure(text="GPU 設定" if self.connected and not self.gpu
+                                      and not self.compact else "GPU")
+        for key, widget in self.options.items():
+            active = key in (self.processor, self.size)
+            bg = (BLUE if key in RENDER else TEAL) if active else "#dce6fa"
+            widget.configure(bg=bg, fg="white" if active else NAVY, highlightbackground=bg,
+                             disabledforeground="white" if active else MUTED,
+                             state="normal" if self.connected and not self.action else "disabled")
+
     def controls(self):
-        generating = self.action in ("ask", "cancel")
-        caption = "中止" if generating else ("画像を生成" if self.connected else "再確認")
+        self.option_state()
+        generating = self.action in JOBS or self.action == "cancel"
+        caption = ("中止" if generating else "再確認" if not self.connected or self.needs_gpu
+                   else "比較開始" if self.processor == "compare"
+                   else "高速生成" if self.size == 256 else "画像を生成")
         bg = RED if generating else BLUE
         self.primary.configure(text=caption, bg=bg, highlightbackground=bg,
                                state="disabled" if self.action in ("status", "cancel") else "normal")
-        self.copy.configure(text="コマンドをコピー" if self.missing else
+        setup = self.missing or self.needs_gpu
+        self.copy.configure(text="コマンドをコピー" if setup else
                             ("保存済み" if self.copied else "Auroraにも保存"),
-                            state="normal" if self.missing or (self.png and not self.copied
-                                                               and not self.action) else "disabled")
+                            state="normal" if not self.action and
+                            (setup or (self.png and not self.copied)) else "disabled")
         self.editor.configure(state="disabled" if self.action or not self.connected else "normal")
+        self.paste.configure(state="disabled" if self.action or not self.connected else "normal")
         self.render()
+
+    def render_progress(self, w, h):
+        c, px, event = self.canvas, self.px, self.progress
+        now = monotonic()
+        self.seconds = max(0, int(now - self.started))
+        compare = self.processor == "compare"
+        leg = 2 if event.get("run") == 2 else 1
+        gpu = self.processor == "gpu" or (compare and leg == 2)
+        title = "GPU (Vulkan)" if gpu else "CPU"
+        title = f"比較  {leg} / 2　{title}" if compare else f"{title} で生成中"
+        if self.action == "cancel":
+            title = "中止しています…"
+        percent = event.get("percent")
+        known = number(percent) and percent <= 100
+        value = f"{int(percent)}%" if known else "計測中"
+        eta = event.get("eta")
+        time_left = "残り時間を計測中"
+        if number(eta):
+            remaining = ceil(eta - (now - self.updated))
+            time_left = f"残り 約 {clock(remaining)}" if remaining > 0 else "残り時間を再計算中"
+        times = f"経過 {clock(self.seconds)}　　 {time_left}"
+        cpu = event.get("cpu_seconds")
+        extra = compare and leg == 2 and number(cpu) and h > px(158)
+        y = h / 2 - (px(12) if extra else 0)
+        unit = min(px(44), h / 3)
+        big = h >= px(110)
+        width = min(w - px(40), px(376))
+        left, right = (w - width) / 2, (w + width) / 2
+        c.create_text(left, y-unit, text=title, fill=NAVY, font=self.font(16 if big else 12, "bold"), anchor="w")
+        c.create_text(right, y-unit, text=value, fill=BLUE, font=self.font(18 if big else 12, "bold"), anchor="e")
+        c.create_line(left, y, right, y, width=px(8 if big else 4), fill="#dee7f9", capstyle="round")
+        if known and percent:
+            c.create_line(left, y, left+width*percent/100, y, width=px(8 if big else 4),
+                          fill=TEAL if gpu else BLUE, capstyle="round")
+        c.create_text(w/2, y+unit, text=times, fill=MUTED, font=self.font(14 if big else 11))
+        if extra:
+            c.create_text(w/2, y+unit+px(25), text=f"CPU 測定済み　{cpu:.1f} 秒",
+                          fill=TEAL, font=self.font(13, "bold"))
+
+    def render_result(self, w, h):
+        c, px = self.canvas, self.px
+        if self.measurement:
+            verdict, times = self.measurement
+            panel = min(h, px(66))
+            h -= panel
+            c.create_rectangle(0, h, w, h+panel, fill="#e4f6f4", outline="")
+            c.create_text(w/2, h+panel*.32, text=verdict, fill=TEAL, font=self.font(16, "bold"))
+            c.create_text(w/2, h+panel*.72, text=times, fill=INK, font=self.font(13))
+        if h > px(32):
+            try:
+                self.photo = preview(self.png, min(w, h, 1024))
+                c.create_image(w/2, h/2, image=self.photo)
+            except (ImportError, ValueError, tk.TclError):
+                c.create_text(w/2, h/2, text="プレビューを表示できません。", fill=MUTED, font=self.font(13))
 
     def render(self):
         if self.redraw:
@@ -207,22 +388,16 @@ class Draw:
 
         if self.action == "status":
             line("準備を確認中…")
-        elif self.missing:
+        elif self.missing or self.needs_gpu:
             line("Termux の別タブで実行してください", -1)
-            line(COMMAND, 0, 17, BLUE, "bold")
+            line(GPU_COMMAND if self.needs_gpu else COMMAND, 0, 15, BLUE, "bold")
             line("完了後に「再確認」を押してください。", 1)
-        elif self.action in ("ask", "cancel"):
-            self.seconds = int(monotonic() - self.started)
-            line("画像を生成中" if self.action == "ask" else "中止しています…", -.6, 17, NAVY, "bold")
-            line(f"{self.seconds//60:02d} 分  {self.seconds%60:02d} 秒", .6, 15, BLUE)
+        elif self.action in JOBS or self.action == "cancel":
+            self.render_progress(w, h)
         elif not self.connected:
             line("Termux との接続を確認してください。")
         elif self.png:
-            try:
-                self.photo = preview(self.png, min(w, h, 1024))
-                c.create_image(w/2, mid, image=self.photo)
-            except (ImportError, ValueError, tk.TclError):
-                line("プレビューを表示できません。")
+            self.render_result(w, h)
         else:
             if h > self.px(165):
                 # Small landscape glyph for the empty preview.
@@ -230,9 +405,11 @@ class Draw:
                 c.create_oval(x, y-p, x+2*p, y+p, fill="#ffb873", outline="")
                 c.create_polygon(x-3*p, y+2*p, x-p, y-p, x+1.5*p, y+2*p, fill="#8965d8")
                 c.create_polygon(x-p, y+2*p, x+p, y+.3*p, x+3*p, y+2*p, fill="#405bb5")
-            line("画像のプレビュー", .2, 17, NAVY, "bold")
+            compare = self.processor == "compare"
+            line("CPU と GPU の速度比較" if compare else "画像のプレビュー", .2, 17, NAVY, "bold")
             if h > self.px(110):
-                line("下の例文で、朝の湖を描いてみましょう。", 1)
+                line("同じシードと解像度で各1枚を生成します。" if compare else
+                     "下の例文で、朝の湖を描いてみましょう。", 1, 13)
 
     def send(self, action, text=""):
         sent = self.client.send(action, text) if text else self.client.send(action)
@@ -249,30 +426,31 @@ class Draw:
         return sent
 
     def go(self):
-        if self.action == "ask":
+        if self.action in JOBS:
             if self.send("cancel"):
                 self.feedback("中止を待っています…")
         elif not self.action:
-            if self.connected:
+            if self.connected and not self.needs_gpu:
                 self.submit()
             else:
                 self.send("status")
 
     def submit(self, _=None):
-        if self.connected and not self.action:
+        if self.connected and not self.needs_gpu and not self.action:
             text = self.editor.get("1.0", "end-1c").strip()
             if not text or "\0" in text or len(text.encode()) > LIMIT:
                 self.feedback("英語で1～1,200バイト以内にしてください。", RED)
             else:
-                self.started = monotonic()
-                if self.send("ask", text):
+                self.started = self.updated = monotonic()
+                self.progress, self.measurement = {}, None
+                if self.send(RENDER[self.processor][self.size], text):
                     self.feedback("生成には数分かかる場合があります。")
         return "break"
 
     def copy_action(self):
-        if self.missing:
+        if self.missing or self.needs_gpu:
             self.root.clipboard_clear()
-            self.root.clipboard_append(COMMAND)
+            self.root.clipboard_append(GPU_COMMAND if self.needs_gpu else COMMAND)
             self.feedback("コマンドをコピーしました。", TEAL)
         elif self.png and not self.copied and not self.action:
             try:
@@ -298,17 +476,25 @@ class Draw:
         elif kind == "error":
             if self.action == "status":
                 self.connected = False
-            self.feedback(message or "画像を生成できませんでした。", RED)
+            cpu = event.get("cpu_seconds")
+            detail = f"CPU  {cpu:.1f} 秒\n" if number(cpu) else ""
+            self.feedback(detail + (message or "画像を生成できませんでした。"), RED)
         elif self.action == "status" and kind == "ready":
             self.connected = True
             self.missing = False
-            self.feedback("Termux の ~/Pictures/Aurora/ に自動保存")
-        elif self.action not in ("ask", "cancel"):
+            self.gpu = event.get("gpu") is True
+            self.gpu_message = event.get("gpu_message")
+            if not self.chosen:
+                self.processor = "gpu" if self.gpu else "cpu"
+            self.hint()
+        elif self.action not in JOBS and self.action != "cancel":
             return
         elif kind in ("loading", "progress"):
-            if self.action == "ask":
+            if self.action in JOBS:
                 self.feedback(message or "モデルを読み込んでいます…")
-                self.deadline = monotonic() + TIMEOUT["ask"]
+                self.updated = monotonic()
+                self.progress = event
+                self.render()
             return
         elif kind == "cancelled":
             self.feedback("生成を中止しました。")
@@ -318,8 +504,16 @@ class Draw:
                 self.png, self.filename = png, event["filename"]
                 self.copied = False
                 elapsed, seed = event.get("elapsed"), event.get("seed")
-                details = f"{elapsed:.1f} 秒　シード {seed}\n" if isinstance(elapsed, (int, float)) else ""
-                self.feedback(details + "Termux の ~/Pictures/Aurora/ に保存", TEAL)
+                backend = "CPU" if event.get("backend", self.processor) == "cpu" else "GPU"
+                details = f"{backend}  {elapsed:.1f} 秒　シード {seed}\n" if number(elapsed) else ""
+                device = event.get("device")
+                if not isinstance(device, str):
+                    device = ""
+                self.measurement = comparison(event) if self.processor == "compare" else None
+                if self.processor == "compare" and not self.measurement:
+                    self.feedback("比較結果を確認できません。", RED)
+                else:
+                    self.feedback(details + (device or "Termux の ~/Pictures/Aurora/ に保存"), TEAL)
             else:
                 self.feedback("画像を受け取れませんでした。", RED)
         else:
@@ -334,19 +528,19 @@ class Draw:
         for event in self.client.poll():
             self.receive(event)
         if self.action and monotonic() >= self.deadline:
-            if self.action == "ask":
+            if self.action in JOBS:
                 self.client.send("cancel")
             self.action = None
             self.connected = False
             self.feedback(DISCONNECTED, RED)
             self.controls()
-        if self.action in ("ask", "cancel") and int(monotonic() - self.started) != self.seconds:
+        if (self.action in JOBS or self.action == "cancel") and int(monotonic() - self.started) != self.seconds:
             self.render()
         if self.action:
             self.timer = self.root.after(120, self.poll)
 
     def escape(self, _):
-        if self.action == "ask":
+        if self.action in JOBS:
             self.go()
         elif not self.action:
             self.close()

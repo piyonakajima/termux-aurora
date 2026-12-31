@@ -291,6 +291,24 @@ PREVIEW
     xdotool mousemove --window "$draw" "$((WIDTH-80))" 31 click 1
     for _ in {1..40}; do [[ -s $HOME/Pictures/Aurora/$name ]] && break; sleep .1; done
     cmp "$fixture" "$HOME/Pictures/Aurora/$name"
+    # Exercise GPU setup retry, 256px comparison and cancellation over the
+    # actual private pipes. These events are UI fixtures, not a benchmark.
+    xdotool mousemove --window "$draw" "$((WIDTH*40/100))" 86 click 1
+    sleep .3
+    xdotool mousemove --window "$draw" "$((WIDTH-85))" "$((HEIGHT-38))" click 1
+    draw_request 'status '
+    printf '{"session":"%s","status":"ready","gpu":true}\n' "$sid" >&6
+    sleep .5
+    xdotool mousemove --window "$draw" "$((WIDTH*65/100))" 86 click 1
+    xdotool mousemove --window "$draw" "$((WIDTH-85))" "$((HEIGHT-38))" click 1
+    draw_request 'mini A quiet mountain lake at sunrise, pine trees, warm light, anime landscape'
+    printf '{"session":"%s","status":"progress","message":"表示テスト","run":2,"runs":2,"backend":"gpu","size":256,"cpu_seconds":90,"percent":55,"eta":34}\n' "$sid" >&6
+    sleep .5
+    scrot -o .screens/draw-progress-fixture.png
+    xdotool mousemove --window "$draw" "$((WIDTH-85))" "$((HEIGHT-38))" click 1
+    draw_request 'cancel '
+    printf '{"session":"%s","status":"cancelled"}\n' "$sid" >&6
+    sleep .4
     xdotool key ctrl+w
     draw_request 'close '
     if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi

@@ -8,6 +8,8 @@ import stat
 
 
 class PromptClient:
+    text_actions = ("ask",)
+
     def __init__(self, app, limit):
         self.limit = limit
         self.reader = self.writer = None
@@ -37,8 +39,8 @@ class PromptClient:
             self.close()
 
     def send(self, action, text=""):
-        if (self.writer is None or action not in ("ask", "cancel", "clear", "close", "status")
-                or not isinstance(text, str) or "\0" in text or (action != "ask" and text)):
+        if (self.writer is None or action not in (*self.text_actions, "cancel", "clear", "close", "status")
+                or not isinstance(text, str) or "\0" in text or (action not in self.text_actions and text)):
             return False
         try:
             body = text.replace("\n", "\0").encode()

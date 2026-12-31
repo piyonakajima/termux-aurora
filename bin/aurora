@@ -17,9 +17,10 @@ aurora [--lite] [--legacy] [--manual] [--safe] [--stock] [--hidpi] [--android] [
   --bgra     赤と青が入れ替わる場合の色補正
   --dpi      表示の密度を指定（標準は 110）
 aurora cast [home]  画面全体をテレビに映す設定を開く（home で Google Home）
-aurora draw setup  Aurora Draw をセットアップし、風景画を1枚生成
+aurora draw setup [--gpu]  Aurora Draw の準備と動作確認。--gpu で Vulkan を追加
 aurora draw  Aurora Draw でオフライン画像生成
-aurora draw generate "mountain lake"  Termux で画像を生成
+aurora draw generate [--gpu] [--preview] "mountain lake"  Termux で画像を生成
+aurora draw bench [--preview]  同じ絵で CPU と GPU の生成時間を比較
 aurora draw status  画像生成モデルを検証
 aurora llm setup  ローカル AI を導入してテスト（Qwen、初回約1.28 GB）
 aurora llm  デスクトップで Qwen と会話
@@ -209,12 +210,18 @@ TEXT
 通信が中断したときは同じコマンドでモデルの取得を再開できます。
 
   aurora draw                      左上の山 → Aurora Draw（画像生成）
-  aurora draw generate "sea at dawn, anime landscape"    Termux で直接生成
-  aurora draw status               モデルの検証と保存先の確認
+  aurora draw setup --gpu          CPU を残して Vulkan 版を追加。256 × 256 で動作確認
+  aurora draw generate "mountain lake"         CPU で 512 × 512 の画像を生成
+  aurora draw generate --gpu --preview "mountain lake"    GPU で 256 × 256 の下描き
+  aurora draw bench --preview      下描きで CPU と GPU を比較
+  aurora draw bench                512 × 512 で比較。末尾に英語の文章を指定できます
+  aurora draw status               モデルの検証、GPU の検出、前回の比較結果
 
 成人向けの表現を含む場合があります。英語の短い説明を入力してください。
-512 × 512、4ステップ、CPU で動作し、Termux の ~/Pictures/Aurora に
-PNG を保存します。初回の導入後はオフラインで使えます。
+どちらのサイズも4ステップです。Termux の ~/Pictures/Aurora に PNG を保存します。
+比較時は CPU → GPU の順に同じシードで生成し、GPU の画像だけを保存します。
+モデル読込を含む各時間と速度比（CPU 秒数 ÷ GPU 秒数）を表示します。
+GPU での描画を確認できなければ比較を中止します。準備後はオフラインで使えます。
 TEXT
             ;;
         llm) cat <<'TEXT'
@@ -353,12 +360,13 @@ case ${1:-} in
                 lite=1
                 guest_options+=(AURORA_OPEN_DRAW=1) ;;
             help|-h|--help) troubleshoot draw; exit ;;
-            setup|status|generate)
-                if [[ $1 == generate ]]; then
-                    [[ $# == 2 && -n $2 ]] || { troubleshoot draw >&2; exit 2; }
-                else
-                    (( $# == 1 )) || { troubleshoot draw >&2; exit 2; }
-                fi
+            setup|status|generate|bench)
+                case $1 in
+                    setup) [[ $# == 1 || ( $# == 2 && $2 == --gpu ) ]] || { troubleshoot draw >&2; exit 2; } ;;
+                    status) (( $# == 1 )) || { troubleshoot draw >&2; exit 2; } ;;
+                    generate) [[ $# -ge 2 && $# -le 4 && -n ${!#} ]] || { troubleshoot draw >&2; exit 2; } ;;
+                    bench) (( $# <= 3 )) || { troubleshoot draw >&2; exit 2; } ;;
+                esac
                 mode=drawcli
                 draw_args=("$@")
                 shift "$#" ;;
@@ -539,6 +547,9 @@ if [[ $mode == drawcli ]]; then
         echo '[1/3] 画像生成エンジンを準備します。初回は Wi-Fi と 5 GB 以上の空きを推奨します。'
         command -v python3 >/dev/null || pkg install -y python
         bash "${draw_runner%/*}/aurora_sd_install.sh"
+        if [[ ${draw_args[1]:-} == --gpu ]]; then
+            bash "${draw_runner%/*}/aurora_sd_install.sh" --gpu
+        fi
     fi
     command -v python3 >/dev/null || die 'Termux で aurora draw setup を実行してください。'
     exec python3 -I -B "$draw_runner" "${draw_args[@]}"

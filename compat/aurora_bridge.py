@@ -42,6 +42,7 @@ class PromptBridge:
         self.session = session
         self.status = status
         self.limit = limit
+        self.text_actions = getattr(session, "text_actions", ("ask",))
         self.sid = None
         self.thread = None
         self.stop = threading.Event()
@@ -59,9 +60,10 @@ class PromptBridge:
         self.thread = self.sid = None
         self.session.clear()
 
-    def generate(self, text):
+    def generate(self, text, action):
         try:
-            result = self.session.reply(text, self.send, self.stop)
+            options = {} if action == "ask" else {"action": action}
+            result = self.session.reply(text, self.send, self.stop, **options)
         except Exception:
             self.session.release()
             result = fail("ローカル処理が中断されました。もう一度お試しください。")
@@ -78,7 +80,7 @@ class PromptBridge:
             sid, action, body = line.decode().split(" ", 2)
         except ValueError:
             return
-        if not re.fullmatch("[a-f0-9]{24}", sid) or (action != "ask" and body):
+        if not re.fullmatch("[a-f0-9]{24}", sid) or (action not in self.text_actions and body):
             return
         if action == "status" and sid != self.sid:
             self.disconnect()
@@ -96,10 +98,10 @@ class PromptBridge:
         elif action == "clear":
             self.session.clear()
             self.send(dict(status="cleared"))
-        elif action == "ask":
+        elif action in self.text_actions:
             self.stop.clear()
             self.thread = threading.Thread(target=self.generate,
-                                           args=(body.replace("\0", "\n"),), daemon=True)
+                                           args=(body.replace("\0", "\n"), action), daemon=True)
             self.thread.start()
 
 
