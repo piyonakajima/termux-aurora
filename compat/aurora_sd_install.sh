@@ -72,7 +72,8 @@ if [[ $mode == termux ]]; then
         pkg install -y git clang cmake ninja util-linux libandroid-spawn ||
             die 'ビルド用パッケージを導入できません。Termux で pkg update 後に再試行してください。'
     fi
-    if (( gpu )) && [[ ! -f $PREFIX/include/vulkan/vulkan.hpp ||
+    if (( gpu )) && [[ ! -x $PREFIX/bin/glslc ||
+                       ! -f $PREFIX/include/vulkan/vulkan.hpp ||
                        ! -f $PREFIX/include/spirv/unified1/spirv.hpp ||
                        ! -f $PREFIX/include/shaderc/shaderc.hpp ||
                        ! -f $PREFIX/lib/libshaderc_shared.so ]]; then
@@ -112,7 +113,8 @@ if (( gpu )); then
         # Shaderc, glslang and SPIRV-Tools. Link the Termux release instead.
         # Use Android's system loader, not a Mesa or SDK stub in the search path.
         [[ -f /system/lib64/libvulkan.so ]] || die 'Android の Vulkan ライブラリがありません。'
-        flags+=("-DVulkan_INCLUDE_DIR=$PREFIX/include" -DVulkan_LIBRARY=/system/lib64/libvulkan.so)
+        flags+=("-DVulkan_INCLUDE_DIR=$PREFIX/include" -DVulkan_LIBRARY=/system/lib64/libvulkan.so
+                "-DVulkan_GLSLC_EXECUTABLE=$PREFIX/bin/glslc")
         cat >"$src/ggml/src/ggml-vulkan/cmake/shaderc.cmake" <<'CMAKE'
 function(ggml_vk_add_shaderc)
     find_library(AURORA_SHADERC NAMES shaderc_shared PATHS "$ENV{PREFIX}/lib" NO_DEFAULT_PATH REQUIRED)
@@ -132,7 +134,10 @@ CMAKE
         echo "836b7b577972bbc7b263a0f42471dae3763f73b1c9936c07995abf53daaaa182  $work/vk.tar.gz" | sha256sum -c -
         tar -xzf "$work/vk.tar.gz" --strip-components=1 -C "$work/vk"
         sysroot=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot
+        glslc=$ANDROID_NDK_HOME/shader-tools/linux-x86_64/glslc
+        "$glslc" --version
         flags+=("-DVulkan_INCLUDE_DIR=$work/vk/include"
+                "-DVulkan_GLSLC_EXECUTABLE=$glslc"
                 "-DVulkan_LIBRARY=$sysroot/usr/lib/aarch64-linux-android/28/libvulkan.so")
     fi
     # The top-level --parallel does not control nested ExternalProject builds.
