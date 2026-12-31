@@ -18,5 +18,24 @@ export PATH="${server%/*}:$PATH" LD_LIBRARY_PATH="${server%/*}"
 llama-server --version
 llm=(python3 -I -B compat/aurora_llm.py)
 "${llm[@]}" setup
+# Recreate the previous Termux failure immediately after verification.
+# This HOME belongs only to the test. No second download or copy is allowed.
+python3 -I -B - <<'RECOVER'
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, str(Path("compat").resolve()))
+import aurora_model as model
+before = model.MODEL.stat()
+partial = model.MODEL.with_name(f".{model.SHA256}.part")
+model.MODEL.rename(partial)
+for name in ("link", "pread"):
+    vars(os).pop(name, None)
+with patch.object(model, "HTTPSConnection", side_effect=AssertionError("unexpected download")):
+    model.install()
+assert not partial.exists() and os.path.samestat(before, model.MODEL.stat())
+print("Recovered verified GGUF without os.link, copying or downloading.")
+RECOVER
 "${llm[@]}" status
 printf '日本の首都の名前だけを教えて。\n/exit\n' | "${llm[@]}" chat

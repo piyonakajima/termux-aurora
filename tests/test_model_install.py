@@ -7,6 +7,7 @@ import ssl
 import stat
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -89,6 +90,30 @@ class Installation(unittest.TestCase):
         self.assertTrue(model.verify())
         self.assertEqual(self.tls.call_count, 1)
 
+    def test_termux_recovers_verified_partial_without_network_or_copy(self):
+        self.target.parent.mkdir()
+        self.part.write_bytes(self.data)
+        before = self.part.stat()
+        termux = SimpleNamespace(**vars(os))
+        for name in ("link", "pread"):
+            vars(termux).pop(name, None)
+        with patch.object(model, "os", termux), patch("shutil.disk_usage", return_value=Mock(free=0)):
+            self.assertEqual(model.install(), self.target)
+            self.assertTrue(model.verify())
+        self.tls.assert_not_called()
+        self.assertFalse(self.part.exists())
+        self.assertTrue(os.path.samestat(before, self.target.stat()))
+
+    def test_failed_move_is_retryable_without_downloading_again(self):
+        self.responses.append(Response(self.data))
+        with patch.object(model.subprocess, "run", return_value=Mock(returncode=1)):
+            with self.assertRaises(model.ModelError):
+                model.install()
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.part.read_bytes(), self.data)
+        self.assertEqual(model.install(), self.target)
+        self.assertEqual(self.tls.call_count, 1)
+
     def test_wrong_range_or_size_keeps_partial_and_does_not_publish(self):
         self.target.parent.mkdir()
         self.part.write_bytes(self.data[:10])
@@ -130,8 +155,10 @@ class Installation(unittest.TestCase):
         other = self.target.parent / "notes"
         other.write_text("original")
         for dest in (self.target, self.part):
-            for link in (lambda: dest.symlink_to(other), lambda: os.link(other, dest),
-                         lambda: os.mkfifo(dest)):
+            fixtures = [lambda: dest.symlink_to(other), lambda: os.mkfifo(dest)]
+            if hasattr(os, "link"):
+                fixtures.append(lambda: os.link(other, dest))
+            for link in fixtures:
                 link()
                 with self.assertRaises(model.ModelError):
                     model.install()

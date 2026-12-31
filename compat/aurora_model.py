@@ -10,6 +10,7 @@ import re
 import shutil
 import ssl
 import stat
+import subprocess
 from urllib.parse import urljoin, urlsplit
 
 
@@ -107,8 +108,11 @@ def _download(out, progress):
     offset = out.seek(0, os.SEEK_END)
     if offset > SIZE:
         raise ModelError("途中ファイルの大きさが不正です。保存先を確認してください。")
-    if offset and os.pread(out.fileno(), 4, 0) != b"GGUF":
-        raise ModelError("途中ファイルが GGUF ではありません。保存先を確認してください。")
+    if offset:
+        out.seek(0)
+        if out.read(4) != b"GGUF":
+            raise ModelError("途中ファイルが GGUF ではありません。保存先を確認してください。")
+        out.seek(0, os.SEEK_END)
     if offset == SIZE:
         return
     if shutil.disk_usage(MODEL.parent).free < SIZE - offset + RESERVE:
@@ -167,9 +171,14 @@ def _install(progress):
         if not valid:
             partial.unlink()
             raise ModelError("モデルの SHA-256 が一致しません。再実行してダウンロードし直してください。")
-        # Atomic publish without replacing a file created during download.
-        os.link(partial, MODEL, follow_symlinks=False)
-        partial.unlink()
+        # Termux Python omits os.link. Use the same coreutils mv as the
+        # launcher, in the same directory, with no replacement or directory
+        # traversal. Some versions report success when -n skips a move.
+        moved = subprocess.run(["mv", "-nT", "--", partial, MODEL],
+                               stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if (moved.returncode or os.path.lexists(partial)
+                or not os.path.samestat(os.fstat(fd), MODEL.lstat())):
+            raise ModelError("モデルを保存できません。保存先を確認し、aurora llm setup を再実行してください。")
 
 
 def install(progress=lambda percent, message: None):
