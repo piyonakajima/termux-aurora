@@ -299,6 +299,8 @@ class Desktop:
                 self.root.after(500, self.launch, BY_ICON["dev"])
             elif os.environ.pop("AURORA_OPEN_CLUSTER", None) == "1":
                 self.root.after(500, self.launch, BY_ICON["cluster"])
+            elif os.environ.pop("AURORA_OPEN_QWEN", None) == "1":
+                self.root.after(500, self.launch, BY_ICON["qwen"])
         print(f"X11   {self.w} × {self.h}", flush=True)
         self.paint_timer = self.root.after(120, self.paint)
 
@@ -447,7 +449,7 @@ class Desktop:
             return self.open_android("chrome")
         return self.launch(app)
 
-    def focus_cluster(self):
+    def focus_existing(self, app):
         # Read the live stack even if a second tap precedes the next Dock poll.
         if self.screen:
             try:
@@ -457,14 +459,14 @@ class Desktop:
                     win = self.screen.connection.create_resource_object("window", xid)
                     try:
                         names = win.get_wm_class() or ()
-                        if any(app_for(name) == BY_ICON["cluster"] for name in names):
+                        if any(app_for(name) == app for name in names):
                             self.screen._activate(win)
                             return True
                     except error.BadWindow:
                         continue
             except Exception as exc:
                 # The application also enforces a single instance without Xlib.
-                print(f"クラスタ管理のウインドウを確認できません。{exc}")
+                print(f"{app.name}のウインドウを確認できません。{exc}")
         return False
 
     def launch(self, app):
@@ -477,7 +479,7 @@ class Desktop:
         if app.icon == "calendar":
             now = datetime.now()
             return messagebox.showinfo("カレンダー", calendar.month(now.year, now.month), parent=self.bar.master)
-        if app.icon == "cluster" and self.focus_cluster():
+        if app.icon in ("cluster", "qwen") and self.focus_existing(app):
             return
         argv = XTERM if app.icon == "terminal" else ("dbus-run-session", "--", *app.command)
         try:

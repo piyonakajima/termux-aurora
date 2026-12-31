@@ -66,9 +66,10 @@ bash install.sh && aurora
 | [`aurora dev`](#开发工具) | 在安全模式下选择项目和开发工具 |
 | [`aurora auto`](#codex-任务队列) | 让 Codex 按顺序生成修改草稿，无需打开桌面 |
 | [`aurora cluster`](#本机-gpu-测试) | 测试本机 GPU 性能，对比单机和多机耗时 |
+| [`aurora llm`](#本地-qwen-对话) | 在本机与 Qwen 离线对话 |
 
 <details>
-<summary>查看全部 15 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
+<summary>查看全部 16 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
 
 在 Termux 里运行这条命令，输入编号选择功能。输入 0 退出菜单。
 
@@ -93,6 +94,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 13 | 通过 Android 版 Chrome 登录 Codex | `bash start.sh dev phone` |
 | 14 | Codex 任务队列 | `aurora auto` |
 | 15 | [GPU 测试和集群管理](#本机-gpu-测试) | `aurora cluster` |
+| 16 | [本地 Qwen 对话](#本地-qwen-对话) | `aurora llm` |
 
 选择 2、3、4、11 或 12 时，等到出现 `[4/4]` 再手动切换到 Termux:X11。使用 11 或 12 前，先查看 [Firefox 故障排查](#常见问题)。
 
@@ -196,6 +198,19 @@ aurora auto review
 
 </details>
 
+## 本地 Qwen 对话
+
+退出 Aurora，关闭 Debian 终端，然后在 64 位 Termux 中运行以下命令，更新并打开聊天窗口。首次运行 `aurora llm setup` 时，Termux 会补装缺少的 `python` 和 `llama-cpp`，下载并校验 [Qwen3.5-2B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/blob/802854bfd388ed92748de119df31327962811548/Qwen3.5-2B-Q4_K_M.gguf)（约 1.28 GB），然后测试一次回复。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora llm setup && aurora llm
+```
+
+以后运行 `aurora llm` 或选择启动菜单第 16 项「ローカルAI（Qwen）」即可。模型只在本机离线运行，不保存聊天记录。用 `aurora llm chat` 在终端对话，输入 `/clear` 重置对话，`/exit` 退出。未安装 Debian 时，可在仓库目录中依次运行 `bash start.sh llm setup` 和 `bash start.sh llm chat`。
+
+运行 `aurora llm status` 校验模型的 SHA-256，运行 `aurora llm bench` 测量默认 CPU 模式下的生成速度（token/秒）。如需试用实验性的 GPU 推理，先运行 `pkg install llama-cpp-backend-vulkan`，再运行 `aurora llm bench --gpu` 或 `aurora llm chat --gpu`。
+
 ## 本机 GPU 测试
 
 连续运算 30 秒后，手机的 GPU 还能保持最初的速度吗？运行 `aurora cluster`，或在桌面上搜索 `gpu`。保持屏幕常亮，点「30秒テスト」对比开始和结束时的速度。只想快速看一下平均速度，可以选「5秒テスト」。
@@ -279,7 +294,7 @@ cd "$HOME/termux-aurora" && bash firefox.sh --enable && aurora
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
-只更新桌面、GPU 测试和 Firefox 设置，在命令末尾加上 `--desktop-only`。只更新开发环境和任务队列，加上 `--dev-only`。两种方式都会跳过软件包升级。如果 Aurora 提示需要完整安装，直接运行上面的原始命令。
+只更新桌面、本地 Qwen 对话、GPU 测试和 Firefox 设置，在命令末尾加上 `--desktop-only`。只更新开发环境和任务队列，加上 `--dev-only`。两种方式都会跳过软件包升级。如果 Aurora 提示需要完整安装，直接运行上面的原始命令。
 
 ## 工作原理
 

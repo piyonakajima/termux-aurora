@@ -36,7 +36,9 @@ CAST = App("cast", "テレビに映す", ("python3", "/opt/aurora/cast.py"), ("a
            "aurora cast tv smart view google home chromecast miracast キャスト ミラーリング 画面共有")
 CLUSTER = App("cluster", "クラスタ管理", ("python3", "/opt/aurora/cluster.py"), ("auroracluster",),
               "aurora cluster gpu クラスター ノード")
-SEARCH_APPS = (*APPS, DEV, CAST, CLUSTER)
+QWEN = App("qwen", "ローカルAI（Qwen）", ("python3", "/opt/aurora/qwen.py"), ("auroraqwen",),
+           "aurora llm qwen チャット ローカルLLM オフライン")
+SEARCH_APPS = (*APPS, DEV, CAST, CLUSTER, QWEN)
 BY_ICON = {a.icon: a for a in SEARCH_APPS}
 
 

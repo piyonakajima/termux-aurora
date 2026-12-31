@@ -66,9 +66,10 @@ Termux を手前に出したまま `[4/4]` を待ちます。画面が切り替�
 | [`aurora dev`](#ai-開発) | セーフモードで作業フォルダーと開発ツールを選ぶ画面 |
 | [`aurora auto`](#24時間ai自律稼働) | デスクトップを開かずに Codex に依頼するメニュー |
 | [`aurora cluster`](#クラスタ管理) | GPU の測定と複数台での分散比較 |
+| [`aurora llm`](#ローカルaiで会話する) | Qwen とのオフラインチャット |
 
 <details>
-<summary>起動メニューの全15項目。Firefox の復旧、テレビへの画面共有など</summary>
+<summary>起動メニューの全16項目。Firefox の復旧、テレビへの画面共有など</summary>
 
 Termux で次を実行して番号を入力します。0 で終了します。
 
@@ -93,6 +94,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 13 | Android 版 Chrome で Codex にログイン | `bash start.sh dev phone` |
 | 14 | 24時間AI自律稼働 | `aurora auto` |
 | 15 | [クラスタ管理](#クラスタ管理) | `aurora cluster` |
+| 16 | [ローカルAI（Qwen）](#ローカルaiで会話する) | `aurora llm` |
 
 2、3、4、11、12 では `[4/4]` が出たら自分で Termux:X11 を開きます。11 と 12 は [Firefox の描画検査](#困ったとき) で問題が出た場合に使います。
 
@@ -202,6 +204,21 @@ aurora auto review
 
 </details>
 
+## ローカルAIで会話する
+
+Aurora からログアウトし、Debian のシェルを閉じてから、64 ビット版の Termux で実行します。更新後、`aurora llm setup` が必要に応じて `python` と `llama-cpp` をインストールし、[Qwen3.5-2B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/blob/802854bfd388ed92748de119df31327962811548/Qwen3.5-2B-Q4_K_M.gguf)（約1.28 GB）をダウンロードします。モデルを検証し、応答をテストしてからチャット画面を開きます。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora llm setup && aurora llm
+```
+
+次回からは `aurora llm` か起動メニューの「16 ローカルAI（Qwen）」で開けます。推論に使うのはこの端末1台だけです。オフラインで会話でき、履歴は保存しません。
+
+Termux で話すには `aurora llm chat` を使います。 `/clear` で会話をリセットし、 `/exit` で終了します。Debian を入れずに使う場合は、リポジトリ内で `bash start.sh llm setup` に続けて `bash start.sh llm chat` を実行します。
+
+`aurora llm status` でモデルの SHA-256 を検証し、`aurora llm bench` で生成速度（トークン/秒）を測れます。標準では CPU を使います。GPU 推論を試すには、 `pkg install llama-cpp-backend-vulkan` の後に `aurora llm bench --gpu` または `aurora llm chat --gpu` を実行します（試験対応）。
+
 ## クラスタ管理
 
 スマホの GPU は、30秒後も同じ速さで計算できるのか。Termux で `aurora cluster` を実行するか、デスクトップで `gpu` を検索します。画面を点けたまま「30秒テスト」を押すと、序盤と終盤の速度を比べられます。まず平均速度だけ知りたいなら「5秒テスト」を選んでください。
@@ -287,7 +304,7 @@ cd "$HOME/termux-aurora" && bash firefox.sh --enable && aurora
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
-デスクトップ、GPU 測定、Firefox の設定だけなら末尾に `--desktop-only` 、AI 開発と依頼メニューなら `--dev-only` を付けます。どちらもパッケージの更新を省きます。「先に bash install.sh を実行してください」と出たら、上のコマンドをそのまま使ってください。
+デスクトップ、ローカルAI、GPU 測定、Firefox の設定だけなら末尾に `--desktop-only` 、AI 開発と依頼メニューなら `--dev-only` を付けます。どちらもパッケージの更新を省きます。「先に bash install.sh を実行してください」と出たら、上のコマンドをそのまま使ってください。
 
 ## 仕組み
 

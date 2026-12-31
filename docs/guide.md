@@ -348,6 +348,39 @@ Termux で `aurora doctor` を実行すると、Debian 側の依存パッケー�
 
 `aurora --lite --legacy --dpi 120` のように引数をまとめても使えます。Android で Termux:X11 だけ閉じると、Linux 側のプロセスが残ることがあります。基本は Aurora のログアウトを使ってください。反応がない場合は、未保存の変更が失われる可能性を確認して、起動した Termux で Ctrl + C を押します。
 
+## Qwen と端末内で会話する
+
+初回は Wi-Fi と 2 GB 以上の空き容量をおすすめします。すでに Aurora を使っている場合はログアウトし、Debian シェルを閉じてから 64 ビット版の Termux で実行します。
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora llm setup && aurora llm
+```
+
+`setup` は Termux 側に Python と llama.cpp を用意し、[Qwen3.5-2B の4ビット版](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/blob/802854bfd388ed92748de119df31327962811548/Qwen3.5-2B-Q4_K_M.gguf)（約1.28 GB）をダウンロードします。SHA-256 を照合し、端末で短い質問に回答できるか確認します。途中で通信が切れたら `aurora llm setup` をもう一度実行してください。モデルは `~/.local/share/aurora/models/` に保存します。通常のデスクトップ更新でモデルを取得することはありません。
+
+次からは `aurora llm`、起動メニューの16番、またはデスクトップ左上の山から「ローカルAI（Qwen）」を選びます。初回の質問でモデルを読み込みます。Enter で送信、Shift と Enter で改行します。「中止」で回答を止め、「新しい会話」で履歴を消せます。画面を閉じたときも履歴を消します。5分間操作がないとデスクトップ側のモデルを解放し、次の質問で読み込み直します。
+
+日常の質問や短い文章の要約を試せます。質問は1回につき UTF-8 で 3,072 バイト（日本語で約1,000文字）、回答は最大512トークンです。文脈には直近の最大8往復から長さに収まる分を使います。会話はテキストだけで、ファイル操作やコマンド実行、クラスタへの送信は行いません。llama.cpp は端末内のループバックだけで待ち受け、起動ごとに認証キーを変更します。
+
+### Termux だけで使う
+
+`aurora llm chat` で会話を開始し、`/clear` で履歴を消し、`/exit` で終了します。Debian の導入前でもリポジトリ内で `bash start.sh llm setup` と `bash start.sh llm chat` を実行できます。モデルを二重に読み込まないよう、会話と測定は同時に1つまでです。
+
+`aurora llm status` は保存したファイルを再検証します。検証に失敗した場合、表示されたファイルを別名に移動してから `aurora llm setup` を実行してください。
+
+### CPU と GPU の生成速度を比べる
+
+チャットを閉じて Termux で実行します。最初のコマンドは CPU で固定の質問を処理します。残りの2行は Vulkan に対応した端末で GPU を試す場合だけ実行してください。
+
+```bash
+aurora llm bench
+pkg install llama-cpp-backend-vulkan
+aurora llm bench --gpu
+```
+
+比較するのは回答の生成速度（トークン/秒）です。計測時間にはモデルの起動時間を含みません。GPU の指定は実験用で、計算の一部が CPU に残る場合があります。検出できないときは `llama-server --list-devices` を確認してください。GPU で会話を試すコマンドは `aurora llm chat --gpu` です。デスクトップでは CPU を使います。
+
 ## この端末の GPU を測る
 
 Termux で `aurora cluster` を実行するか、Aurora 左上の山から「クラスタ管理」を選びます。メニューにない場合は [デスクトップを更新](README.ja.md#更新) してください。5秒・30秒の単体テストはオフラインで実行できます。
@@ -611,6 +644,8 @@ bash compat/build-traffic.sh | cmp - compat/traffic.dex.b64
 ```
 
 `bash tests/start.sh` は仮想端末で番号メニューの全項目と管理外コマンドの起動拒否を検証します。`bash tests/host.sh` は Termux と PRoot のコマンドを模擬し、再インストール、起動引数、競合の検出、終了処理を確認します。`python3 tests/preview.py` は [デザインの参考図](preview.svg)を生成します。README の画像は仮想ディスプレイ上で撮影しています。
+
+[Qwen の実モデルテスト](../tests/qwen-live.sh) は Linux ARM64 の一時ディレクトリに約1.3 GB をダウンロードし、モデルの検証と日本語での応答を試します。通常の単体テストと画面操作テストでは模擬応答を使います。
 
 [開発ツールのテスト](../tests/agents-smoke.sh) は Linux ARM64 で PRoot 5.5.0 をビルドします。PRoot 内の一般ユーザーで Bash の起動、公開パッケージの導入、バージョン表示、Claude Code と Codex の初期画面を検査します。途中で失敗するとテストは通りません。Codex の App Server からファイルツールを呼び出し、一時ファイルの値が一致することも必須です。Docker が Codex のサンドボックス起動を制限した場合は、コマンド実行の未確認を警告として記録します。スマホでは Termux が配布する PRoot を使います。Android 実機とログイン後の動作は [Fold での動作確認](#fold-での動作確認) で確かめます。
 

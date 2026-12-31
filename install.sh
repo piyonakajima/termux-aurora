@@ -64,10 +64,11 @@ if (( ! browser_only && ! selective )); then
 fi
 
 staging=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX")
-gpu_modules=(aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py)
+host_modules=(aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py
+              aurora_model.py aurora_inference.py aurora_llm.py)
 cleanup() {
     rm -f -- "$staging/owner" "$staging/launcher" "$staging/firefox" "$staging/traffic.dex"
-    rm -f -- "${gpu_modules[@]/#/$staging/}"
+    rm -f -- "${host_modules[@]/#/$staging/}"
     rmdir -- "$staging"
 }
 trap cleanup EXIT
@@ -80,7 +81,7 @@ base64 -d <"$src/compat/traffic.dex.b64" >"$staging/traffic.dex"
     die '通信速度メーターのファイルを確認できません。リポジトリを更新してください。'
 chmod 400 "$staging/traffic.dex"
 step='クラスタ管理の準備'
-for module in "${gpu_modules[@]}"; do install -m 644 "$src/compat/$module" "$staging/$module"; done
+for module in "${host_modules[@]}"; do install -m 644 "$src/compat/$module" "$staging/$module"; done
 
 # Check ownership without executing a single command inside an unknown container.
 marker=aurora:/etc/aurora-termux-v1
@@ -153,7 +154,7 @@ chmod 755 "$staging/launcher"
 check_launcher
 mkdir -p "$PREFIX/libexec"
 mv -fT -- "$staging/traffic.dex" "$PREFIX/libexec/aurora-traffic.dex"
-for module in "${gpu_modules[@]}"; do
+for module in "${host_modules[@]}"; do
     mv -fT -- "$staging/$module" "$PREFIX/libexec/$module"
 done
 mv -fT -- "$staging/launcher" "$launcher"
@@ -164,7 +165,7 @@ if (( browser_only )); then
 fi
 if (( selective )); then
     if [[ $1 == --desktop-only ]]; then
-        echo 'Firefox とデスクトップを更新しました。GPU の測定は aurora cluster で開きます。'
+        echo 'Firefox とデスクトップを更新しました。GPU 測定は aurora cluster、Qwen の初回導入は aurora llm setup です。'
         command -v python3 >/dev/null || echo 'GPU の測定には Termux で pkg install python を実行してください。'
     else
         echo 'AI 開発を更新しました。Termux で aurora dev を実行してください。'

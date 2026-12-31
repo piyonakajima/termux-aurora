@@ -21,7 +21,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser cast audio dev auto server cluster; do
+for topic in "" black install fold browser cast audio dev auto server cluster llm; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -58,6 +58,17 @@ for option in "$@"; do
             IFS= read -t 8 -r -u 5 event
             [[ $event == *'"status":"ready"'* && $event == *'DemoGPU'* ]]
             echo 'gpu received' >>"$PREFIX/log"
+        fi
+    elif [[ $option == AURORA_QWEN=* ]]; then
+        dir=$PREFIX/tmp/${option#AURORA_QWEN=/tmp/}
+        [[ $dir == "${cast%/*}" && -p $dir/qwen-in && -p $dir/qwen-out &&
+           $(stat -c %a -- "$dir/qwen-in") == 600 && $(stat -c %a -- "$dir/qwen-out") == 600 ]]
+        if [[ ${MOCK_QWEN:-} == yes ]]; then
+            exec 4<>"$dir/qwen-out"
+            printf '0123456789abcdef01234567 status \n' >"$dir/qwen-in"
+            IFS= read -t 8 -r -u 4 event
+            [[ $event == *'"status":"missing"'* ]]
+            echo 'qwen received' >>"$PREFIX/log"
         fi
     elif [[ $option == AURORA_TRAFFIC=* ]]; then
         meter=$PREFIX/tmp/${option#AURORA_TRAFFIC=/tmp/}
@@ -862,7 +873,7 @@ MOCK
     rm "$PREFIX/bin/app_process"
 )
 (
-    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py; do
+    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py aurora_llm.py aurora_model.py aurora_inference.py; do
         cmp "compat/$file" "$PREFIX/libexec/$file"
     done
     aurora cluster nodes | grep -F '0台'
@@ -892,6 +903,20 @@ MOCK
     logged 'gpu received'
     grep -q 'AURORA_OPEN_CLUSTER=1' "$PREFIX/log"
     [[ -z $(find "$PREFIX/tmp/.X11-unix" -name request -o -name reply) ]]
+)
+(
+    expect_failure aurora llm _serve "$tmp"
+    expect_failure aurora llm setup bad
+    expect_failure aurora llm status --gpu
+    expect_failure aurora llm chat --host
+    expect_failure aurora llm status
+    grep -Fq 'aurora llm setup' "$tmp/output"
+    MOCK_QWEN=yes aurora llm --manual
+    logged 'qwen received'
+    grep -q 'AURORA_OPEN_QWEN=1' "$PREFIX/log"
+    [[ -z $(find "$PREFIX/tmp/.X11-unix" -name qwen-in -o -name qwen-out) ]]
+    expect_failure aurora llm setup
+    logged 'pkg install -y python llama-cpp'
 )
 echo 'unrelated' >"$PREFIX/owner"
 expect_failure aurora

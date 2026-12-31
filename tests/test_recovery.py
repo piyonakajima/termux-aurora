@@ -9,7 +9,7 @@ from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 from browser import Browsers
-from model import APPS, CLUSTER, SEARCH_APPS, app_for, results
+from model import APPS, CLUSTER, QWEN, SEARCH_APPS, app_for, results
 from popover import Menu
 from recovery import Desktop
 
@@ -242,12 +242,20 @@ class TestRecovery(unittest.TestCase):
         self.assertEqual(d.launch.call_args.args[0].command, ("python3", "/opt/aurora/cast.py"))
 
     def test_cluster_search_and_menu(self):
-        self.assertNotIn(CLUSTER, APPS)
         self.assertEqual(app_for("AuroraCluster"), CLUSTER)
         self.assertEqual(CLUSTER.name, "クラスタ管理")
+        self.check_search_and_menu(CLUSTER, ("GPU", "cluster", "クラスタ管理", "クラスター"), 2)
+
+    def test_qwen_search_and_menu(self):
+        self.assertEqual(app_for("AuroraQwen"), QWEN)
+        self.assertEqual(QWEN.name, "ローカルAI（Qwen）")
+        self.check_search_and_menu(QWEN, ("Qwen", "LLM", "ローカルAI", "チャット"), 1)
+
+    def check_search_and_menu(self, app, queries, steps_from_end):
+        self.assertNotIn(app, APPS)
         entries = [(a.name, f"{a.name} {a.icon} {a.keywords}".casefold(), a) for a in SEARCH_APPS]
-        for query in ("GPU", "cluster", "クラスタ管理", "クラスター"):
-            self.assertEqual(results(entries, query)[0][2], CLUSTER)
+        for query in queries:
+            self.assertEqual(results(entries, query)[0][2], app)
         d = self.desktop
         d.launch = Mock()
         for dims, android in [((1280, 800), False), ((420, 860), True), ((640, 180), True)]:
@@ -258,29 +266,38 @@ class TestRecovery(unittest.TestCase):
                 d.menu = menu = Menu(d, Mock(), controls=False)
             menu.canvas.canvasy.side_effect = lambda y: y
             menu.key(Mock(keysym="End"))
-            menu.key(Mock(keysym="Up"))
+            for _ in range(steps_from_end):
+                menu.key(Mock(keysym="Up"))
             menu.key(Mock(keysym="Return"))
-            d.launch.assert_called_once_with(CLUSTER)
+            d.launch.assert_called_once_with(app)
             d.launch.reset_mock()
 
     def test_cluster_starts_once_and_raises_existing_window(self):
+        self.check_single_instance(CLUSTER, "CLUSTER", "AuroraCluster", "/opt/aurora/cluster.py")
+
+    def test_qwen_starts_once_and_raises_existing_window(self):
+        self.check_single_instance(QWEN, "QWEN", "AuroraQwen", "/opt/aurora/qwen.py")
+
+    def check_single_instance(self, app, key, wm_class, script):
         d = self.desktop
-        with patch.dict(os.environ, {"AURORA_OPEN_CLUSTER": "1", "AURORA_CLUSTER": "/tmp/test"}):
+        flag, bridge = f"AURORA_OPEN_{key}", f"AURORA_{key}"
+        with patch.dict(os.environ, {flag: "1", bridge: "/tmp/test"}):
             for dims in ((420, 860), (1080, 2400)):
                 d.dimensions = dims
                 d.layout()
-            self.assertEqual(d.root.after.call_args_list.count(call(500, d.launch, CLUSTER)), 1)
-            self.assertNotIn("AURORA_OPEN_CLUSTER", os.environ)
-            self.assertEqual(os.environ["AURORA_CLUSTER"], "/tmp/test")
+            self.assertEqual(d.root.after.call_args_list.count(call(500, d.launch, app)), 1)
+            self.assertNotIn(flag, os.environ)
+            self.assertEqual(os.environ[bridge], "/tmp/test")
         with patch("recovery.subprocess.Popen") as start, patch.dict(sys.modules, {"Xlib": Mock()}):
-            d.launch(CLUSTER)
-            start.assert_called_once()
-            self.assertEqual(start.call_args.args[0][-2:], ("python3", "/opt/aurora/cluster.py"))
             d.screen = Mock()
             d.screen.root.get_full_property.return_value.value = [123]
             win = d.screen.connection.create_resource_object.return_value
-            win.get_wm_class.return_value = ("auroraCluster", "AuroraCluster")
-            d.launch(CLUSTER)
+            win.get_wm_class.return_value = ("AuroraQwen" if app == CLUSTER else "AuroraCluster",)
+            d.launch(app)
+            start.assert_called_once()
+            self.assertEqual(start.call_args.args[0][-2:], ("python3", script))
+            win.get_wm_class.return_value = ("tk", wm_class)
+            d.launch(app)
             d.screen._activate.assert_called_once_with(win)
             start.assert_called_once()
 

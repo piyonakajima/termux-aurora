@@ -67,7 +67,7 @@ prefix = Path(os.environ["PREFIX"])
 log = prefix / "log"
 for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                                ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"],
-                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"], ["cluster"])):
+                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"], ["cluster"], ["llm"])):
     master, slave = pty.openpty()
     try:
         os.write(master, f"bad\n{choice}\n".encode())
@@ -82,7 +82,7 @@ for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                 assert Path(words[0]) == Path(sys.argv[1]).with_name("firefox.sh")
             if choice in (9, 10, 13):
                 assert Path(words[0]) == Path(sys.argv[1]).parent / "bin/aurora"
-            if choice in (14, 15):
+            if choice in (14, 15, 16):
                 assert Path(words[0]) == prefix / "bin/aurora"
             log.unlink()
     finally:
@@ -101,6 +101,11 @@ echo '# newer checkout' >>"$repo/bin/aurora"
 refused --lite
 refused auto
 grep -Fq 'bash install.sh --dev-only' "$t/output"
+refused llm
+bash "$entry" llm setup
+expect_args "$repo/bin/aurora" llm setup
+bash "$entry" llm chat --gpu
+expect_args "$repo/bin/aurora" llm chat --gpu
 refused cluster
 grep -Fq 'bash install.sh --desktop-only' "$t/output"
 bash "$entry" cluster bench 30

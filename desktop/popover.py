@@ -81,6 +81,7 @@ class Menu:
             ("photos", "昼の壁紙に変更" if desktop.night else "夜の壁紙に変更", desktop.toggle),
             ("cast", "テレビに映す…", launch("cast")),
             ("cluster", BY_ICON["cluster"].name, launch("cluster")),
+            ("qwen", BY_ICON["qwen"].name, launch("qwen")),
             (None, "ログアウト…", desktop.logout),
         ]
         if controls:
@@ -91,7 +92,7 @@ class Menu:
                 ("cast", "テレビに映す…", launch("cast")),
             ]
         elif getattr(desktop, "android_available", False):
-            actions[-3:-3] = [
+            actions[-4:-4] = [
                 ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
                 ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
             ]
@@ -112,8 +113,8 @@ class Menu:
             inset = 13
         # A keyboard can leave less space than even the smallest readable
         # rows. Allow scrolling instead of clipping the last actions.
-        # At 320px high the 13 main actions still fit with 20px rows.
-        minimum = 22 if controls else 20
+        # At 320px high the 14 main actions still fit with 18px rows.
+        minimum = 22 if controls else 18
         row = self.row = max(minimum, min(round((56 if controls else 44) * scale),
                                          (available - header - inset) // len(actions)))
         content = self.content = header + row * len(actions) + inset

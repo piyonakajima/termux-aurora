@@ -9,9 +9,9 @@ rm -f /opt/aurora/auto*.py
 bash /mnt/provision.sh --dev-only | grep -Fx aurora-dev-ready
 for file in auto.py auto_codex.py auto_hermes.py auto_telegram.py; do cmp "/mnt/$file" "/opt/aurora/$file"; done
 runuser -u aurora -- /usr/bin/python3 -I /opt/aurora/auto.py status | grep -F 停止中
-rm -f /opt/aurora/{cluster_client.py,cluster_compare.py,cluster.py,icons/cluster.svg}
+rm -f /opt/aurora/{cluster_client.py,cluster_compare.py,cluster.py,icons/cluster.svg,qwen.py,qwen_client.py,icons/qwen.svg}
 bash /mnt/provision.sh --desktop-only | grep -Fx aurora-desktop-ready
-for file in traffic.py browser.py cluster_client.py cluster_compare.py cluster.py icons/cluster.svg model.py popover.py recovery.py shell.py; do
+for file in traffic.py browser.py cluster_client.py cluster_compare.py cluster.py icons/cluster.svg qwen_client.py qwen.py icons/qwen.svg model.py popover.py recovery.py shell.py; do
     cmp "/mnt/$file" "/opt/aurora/$file"
 done
 apt-get install -y --no-install-recommends xvfb xdotool scrot x11-xserver-utils ffmpeg pulseaudio libegl1 libgles2 libgl1-mesa-dri openssl
@@ -20,6 +20,7 @@ cd /src
 /usr/bin/python3 -m unittest discover -s tests -p "test_*.py"
 runuser -u aurora -- bash /src/tests/upgrade.sh
 runuser -u aurora -- bash /src/tests/dev.sh
+runuser -u aurora -- bash /src/tests/x11.sh qwen
 runuser -u aurora -- bash /src/tests/x11.sh cluster
 runuser -u aurora -- bash /src/tests/x11.sh dev
 runuser -u aurora -- bash /src/tests/sound.sh

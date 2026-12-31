@@ -1,0 +1,23 @@
+name: Local Qwen smoke test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'compat/aurora_model.py'
+      - 'compat/aurora_inference.py'
+      - 'compat/aurora_llm.py'
+      - 'tests/qwen-live.sh'
+      - '.github/workflows/qwen.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qwen-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify pinned GGUF and run offline chat on ARM64
+        run: bash tests/qwen-live.sh

@@ -70,9 +70,10 @@ Save your work and choose **ログアウト** (Log out) from the mountain menu a
 | [`aurora dev`](#coding-tools) | Project picker and coding tools in safe mode |
 | [`aurora auto`](#codex-queue) | A queue for Codex drafts, no desktop required |
 | [`aurora cluster`](#local-gpu-benchmark) | GPU tests and [multi-phone comparisons](#compare-phones) |
+| [`aurora llm`](#local-qwen-chat) | Offline Qwen chat on this phone |
 
 <details>
-<summary>All 15 launch options, including Firefox recovery and TV mirroring</summary>
+<summary>All 16 launch options, including Firefox recovery and TV mirroring</summary>
 
 Run this in Termux and enter a number. Enter 0 to quit.
 
@@ -97,6 +98,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 13 | Codex sign-in via Android Chrome | `bash start.sh dev phone` |
 | 14 | Codex queue | `aurora auto` |
 | 15 | [GPU tests and cluster management](#local-gpu-benchmark) | `aurora cluster` |
+| 16 | [Local Qwen chat](#local-qwen-chat) | `aurora llm` |
 
 For 2, 3, 4, 11 and 12, switch to Termux:X11 yourself after `[4/4]`. See [Firefox recovery](#troubleshooting) before using 11 or 12.
 
@@ -208,6 +210,19 @@ The worker checks for a task on startup and at five-minute intervals while idle.
 
 </details>
 
+## Local Qwen chat
+
+Log out of Aurora, close Debian shells and run this in 64-bit Termux. After the desktop update, `aurora llm setup` installs `python` and `llama-cpp` if needed, downloads and verifies [Qwen3.5-2B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/blob/802854bfd388ed92748de119df31327962811548/Qwen3.5-2B-Q4_K_M.gguf) (1.28 GB) and tests a reply before the chat window opens.
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora llm setup && aurora llm
+```
+
+Next time, run `aurora llm` or choose option 16 (ローカルAI（Qwen）). Chat runs offline on one phone and saves no transcript. For terminal chat, use `aurora llm chat`, `/clear` to reset and `/exit` to quit. Without Debian, run `bash start.sh llm setup` then `bash start.sh llm chat` from the checkout.
+
+Use `aurora llm status` to verify the model’s SHA-256 and `aurora llm bench` to measure generation speed in tokens per second on the CPU (default). To try experimental GPU inference, run `pkg install llama-cpp-backend-vulkan`, then `aurora llm bench --gpu` or `aurora llm chat --gpu`.
+
 <a name="クラスタ管理"></a>
 
 ## Local GPU benchmark
@@ -299,7 +314,7 @@ Stop any running queue with `aurora auto stop`. Save your work, log out and clos
 cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh
 ```
 
-For a smaller update, append `--desktop-only` for the desktop, GPU benchmark and Firefox settings or `--dev-only` for Aurora Dev and the queue. Both skip package upgrades. If Aurora asks for a full install, use the command above.
+For a smaller update, append `--desktop-only` for the desktop, Qwen chat, GPU benchmark and Firefox settings or `--dev-only` for Aurora Dev and the queue. Both skip package upgrades. If Aurora asks for a full install, use the command above.
 
 <a name="仕組み"></a>
 

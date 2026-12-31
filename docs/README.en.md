@@ -34,7 +34,7 @@ To end a session, save your work and choose **ログアウト** (Log out) from t
 
 ## Startup and troubleshooting
 
-Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well. Option 13 opens Codex sign-in in Android Chrome. Option 14 opens the [Codex queue](#headless-codex-queue) and 15 opens the [local GPU benchmark](#local-gpu-benchmark).
+Run `bash start.sh` from the checkout to choose normal, safe, developer, YouTube or shell mode. Options 6 and 7 run diagnostics and offline help. Choose 8 for TV mirroring settings or 9 to test HTTPS from Debian. Option 10 checks Firefox text rendering under the system PRoot. If both checks report `FONT` on ARM64 with PRoot 5.1.107.80, choose 11 to start the desktop with a private PRoot or 12 to open YouTube as well. Option 13 opens Codex sign-in in Android Chrome. Option 14 opens the [Codex queue](#headless-codex-queue) and 15 opens the [local GPU benchmark](#local-gpu-benchmark). Option 16 opens [local Qwen chat](#local-qwen-chat).
 
 Open a second Termux tab and run `aurora doctor` to see the current screen size, window manager and audio output. For symptoms use `aurora help black`, `fold`, `cast`, `browser`, `audio`, `dev`, `server` or `install`. When the launcher is missing, run `bash start.sh help install` from the checkout.
 
@@ -54,6 +54,19 @@ Open a second Termux tab and run `aurora doctor` to see the current screen size,
 | Toggle the on-screen keyboard | Use Android's Back gesture in Termux:X11 |
 
 When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora restores floating windows it had moved or shrunk. Moving or resizing a window yourself cancels its restoration.
+
+## Local Qwen chat
+
+Log out of Aurora, close Debian shells and run this in 64-bit Termux. After the desktop update, `aurora llm setup` installs `python` and `llama-cpp` if needed, downloads and verifies [Qwen3.5-2B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/blob/802854bfd388ed92748de119df31327962811548/Qwen3.5-2B-Q4_K_M.gguf) (1.28 GB) and tests a reply before the chat window opens.
+
+```bash
+cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only &&
+aurora llm setup && aurora llm
+```
+
+Next time, run `aurora llm` or choose option 16 (ローカルAI（Qwen）). Chat runs offline on one phone and saves no transcript. For terminal chat, use `aurora llm chat`, `/clear` to reset and `/exit` to quit. Without Debian, run `bash start.sh llm setup` then `bash start.sh llm chat` from the checkout.
+
+Use `aurora llm status` to verify the model’s SHA-256 and `aurora llm bench` to measure generation speed in tokens per second on the CPU (default). To try experimental GPU inference, run `pkg install llama-cpp-backend-vulkan`, then `aurora llm bench --gpu` or `aurora llm chat --gpu`.
 
 ## Local GPU benchmark
 
@@ -241,7 +254,7 @@ Stop any running queue with `aurora auto stop`, log out and close any Debian she
 proot-distro backup aurora --output "$HOME/aurora-$(date +%Y%m%d-%H%M%S).tar.gz"
 ```
 
-To update the GPU benchmark, Firefox settings and network meter, run this in Termux after logging out and closing any Debian shells. It keeps your saved PRoot selection, browser data and installed packages in place.
+To update Qwen chat, the GPU benchmark, Firefox settings and network meter, run this in Termux after logging out and closing any Debian shells. It keeps your saved PRoot selection, browser data and installed packages in place.
 
 ```bash
 cd ~/termux-aurora && git pull --ff-only && bash install.sh --desktop-only && aurora

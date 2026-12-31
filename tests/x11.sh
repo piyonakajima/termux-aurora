@@ -12,6 +12,12 @@ elif [[ ${1:-} == safe ]]; then
     mkfifo "$AURORA_CAST"
     exec 6<>"$AURORA_CAST"
     geometry=1280x800
+elif [[ ${1:-} == qwen ]]; then
+    export DISPLAY=:103 AURORA_LITE=1 AURORA_OPEN_QWEN=1 AURORA_QWEN="$HOME/test-qwen"
+    mkdir -m 700 "$AURORA_QWEN"
+    mkfifo -m 600 "$AURORA_QWEN"/{qwen-in,qwen-out}
+    exec 5<>"$AURORA_QWEN/qwen-in"
+    exec 6<>"$AURORA_QWEN/qwen-out"
 elif [[ ${1:-} == cluster ]]; then
     export DISPLAY=:102 AURORA_LITE=1 AURORA_OPEN_CLUSTER=1 AURORA_CLUSTER="$HOME/test-cluster"
     mkdir -m 700 "$AURORA_CLUSTER"
@@ -227,6 +233,43 @@ if [[ -n ${AURORA_READY_DIR:-} ]]; then
     rmdir "$AURORA_READY_DIR/ready" "$AURORA_READY_DIR"
 fi
 xprop -root _NET_WORKAREA
+if [[ ${1:-} == qwen ]]; then
+    qwen=$(wait_window '^Aurora Qwen$')
+    IFS= read -r -t 8 -u 5 line
+    sid=${line%% *}
+    [[ $sid =~ ^[a-f0-9]{24}$ && $line == "$sid status " ]]
+    qwen_request() {
+        local line
+        IFS= read -r -t 8 -u 5 line
+        [[ $line == "$sid $1" ]] || { echo "Expected Qwen $1"; exit 1; }
+    }
+    printf '{"session":"%s","status":"missing"}\n' "$sid" >&6
+    sleep .5
+    eval "$(xdotool getwindowgeometry --shell "$qwen")"
+    scrot -o .screens/qwen-setup.png
+    xdotool mousemove --window "$qwen" "$((WIDTH-56))" "$((HEIGHT-46))" click 1
+    qwen_request 'status '
+    printf '{"session":"%s","status":"ready","model":"Qwen3.5-2B","backend":"CPU"}\n' "$sid" >&6
+    sleep .5
+    xdotool mousemove --window "$qwen" "$((WIDTH/3))" "$((HEIGHT-46))" click 1
+    xdotool type --delay 40 hello
+    xdotool key Return
+    qwen_request 'ask hello'
+    printf '{"session":"%s","status":"delta","text":"こんにちは。"}\n' "$sid" >&6
+    printf '{"session":"%s","status":"delta","text":"今日はどんなお手伝いをしましょうか？"}\n' "$sid" >&6
+    printf '{"session":"%s","status":"done","tokens":24,"tps":8.5}\n' "$sid" >&6
+    sleep .6
+    scrot -o .screens/qwen.png
+    xdotool mousemove --window "$qwen" "$((WIDTH-70))" 34 click 1
+    qwen_request 'clear '
+    printf '{"session":"%s","status":"cleared"}\n' "$sid" >&6
+    sleep .4
+    xdotool key ctrl+w
+    qwen_request 'close '
+    if grep -Eq 'Traceback|Exception in Tkinter' .screens/"$geometry".log; then exit 1; fi
+    echo 'Qwen setup, chat and clear passed with simulated model responses.'
+    exit 0
+fi
 if [[ ${1:-} == cluster ]]; then
     cluster=$(wait_window '^Aurora Cluster$')
     cluster_request() {
