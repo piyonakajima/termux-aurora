@@ -52,7 +52,17 @@ if sys.argv[1:] == ["--list-devices"]:
         print("Vulkan0\tllvmpipe (LLVM 18)")
     sys.exit(0)
 gpu = "vulkan" in sys.argv[0]
-assert value("--backend") == ("vulkan0" if gpu else "cpu")
+mixed = value("--backend") == "diffusion=vulkan0,te=cpu,vae=cpu"
+if mixed:
+    assert gpu and value("--attn-type") == "off" and value("--conv-direct") == "off"
+    assert os.environ["GGML_VK_DISABLE_FUSION"] == "1"
+else:
+    assert value("--backend") == ("vulkan0" if gpu else "cpu")
+if gpu:
+    assert os.environ["GGML_VK_MAX_NODES_PER_SUBMIT"] == "8"
+    assert os.environ["GGML_VK_SERIALIZE_SUBMISSIONS"] == "1"
+else:
+    assert not any(key.startswith("GGML_VK_") for key in os.environ)
 assert value("--auto-fit") == "off" and value("--log-level") == "verbose"
 assert value("--sampling-method") == "lcm"
 assert value("-W") == value("-H") and value("-W") in ("256", "512") and value("--steps") == "4"
@@ -74,6 +84,10 @@ if mode.startswith("test_"):
         print("[V] unet compute buffer size: 90.32 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:1303")
     for n in range(1, 5):
         print(f"\r |=====>  | {n}/4 -  1.05s/it\x1b[K", end="", flush=True)
+        if n == 1 and gpu and (mode == "test_both_fail" or (mode == "test_stop" and not mixed)):
+            out.write_bytes(b"partial")
+            print("\n[E] generate failed: unet graph execution failed on Vulkan0: VK_ERROR_DEVICE_LOST PRIVATE")
+            sys.exit(1)
         time.sleep(.01)
     print("[I] sample completed in 0.04 s --- executor.cpp:22")
     if gpu and mode == "test_fallback":
@@ -204,6 +218,66 @@ class DrawTests(unittest.TestCase):
             self.assertNotIn("speedup", result)
             self.assertFalse((draw.state_dir() / "last-comparison.txt").exists())
             self.assertFalse(list(draw.pictures().iterdir()))
+
+    def test_fold_setup_recovers_after_first_step_then_reuses_same_profile(self):
+        self.add_gpu("test_stop")
+        events = []
+        complete = self.session.reply(draw.DEMO, events.append, threading.Event(),
+                                      action="glow", seed=42, setup=True)
+        self.assertEqual(complete["status"], "done", complete)
+        self.assertEqual(complete["profile"], "mixed")
+        self.assertIn("DEVICE_LOST", str(events))
+        self.assertIn("描画 1/4", str(events))
+        self.assertNotIn("PRIVATE", str(events))
+        self.assertEqual(len(list(draw.pictures().iterdir())), 1)
+        card = draw.device(threading.Event())
+        self.assertEqual(draw.gpu_profile(card), "mixed")
+        self.assertEqual(draw.gpu_profile(dict(card, device="Mali-G720")), "default")
+        self.assertEqual(draw.gpu_profile(dict(card, selector="vulkan1")), "adreno")
+        self.assertEqual(draw.gpu_profile(card, setup=True), "adreno")
+        self.assertEqual((draw.pictures() / complete["filename"]).read_bytes(), self.fixture.read_bytes())
+        # A new session must plan its GPU leg before timing it.
+        result = draw.DrawSession().reply("lake", events.append, threading.Event(), action="mini")
+        self.assertEqual(result["profile"], "mixed")
+        self.assertGreater(result["speedup"], 0)
+        self.assertIn("GPU＋CPU", (draw.state_dir() / "last-comparison.txt").read_text())
+        calls = [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]
+        mixed = "diffusion=vulkan0,te=cpu,vae=cpu"
+        self.assertEqual([row[0] for row in calls], ["vulkan0", mixed, "cpu", mixed])
+        self.assertEqual(calls[0][1:], calls[1][1:])
+        self.assertEqual(calls[2][1:], calls[3][1:])
+        # A later successful setup restores the GPU-only preference.
+        self.mode.write_text("test_ok")
+        retry = self.session.reply(draw.DEMO, events.append, threading.Event(), action="glow", setup=True)
+        self.assertEqual(retry["profile"], "adreno")
+        self.assertEqual(draw.gpu_profile(card), "adreno")
+
+    def test_no_retry_during_bench_and_no_published_output_on_two_setup_failures(self):
+        self.add_gpu("test_both_fail")
+        events = []
+        for action in ("mini", "glow"):
+            result = self.session.reply("lake", events.append, threading.Event(),
+                                        action=action, setup=action == "glow")
+            self.assertEqual(result["status"], "error")
+            self.assertEqual(result["returncode"], 1)
+            self.assertIn("DEVICE_LOST", result["message"])
+            self.assertNotIn("PRIVATE", str(result))
+            self.assertNotIn("speedup", result)
+        self.assertEqual(len((self.home / "calls").read_text().splitlines()), 4)
+        self.assertFalse(list(draw.pictures().iterdir()))
+        self.assertFalse(list(draw.state_dir().glob("gpu-profile-*")))
+        self.assertFalse((draw.state_dir() / "last-comparison.txt").exists())
+
+    def test_vulkan_environment_is_private_and_cpu_is_unchanged(self):
+        with patch.dict(os.environ, GGML_VK_DISABLE_FUSION="99", GGML_VK_VISIBLE_DEVICES="3"):
+            normal = draw.environment()
+            safe = draw.environment("adreno")
+            hybrid = draw.environment("mixed")
+            self.assertFalse(any(k.startswith("GGML_VK_") for k in normal))
+            self.assertNotIn("GGML_VK_DISABLE_FUSION", safe)
+            self.assertNotIn("GGML_VK_VISIBLE_DEVICES", hybrid)
+            self.assertEqual(hybrid["GGML_VK_DISABLE_INTEGER_DOT_PRODUCT"], "1")
+            self.assertEqual(os.environ["GGML_VK_DISABLE_FUSION"], "99")
 
     def test_full_size_eta_measures_actual_decode_tiles(self):
         events = []

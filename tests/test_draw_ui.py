@@ -173,6 +173,8 @@ class DrawingUI(unittest.TestCase):
         self.assertIn("0.50 倍速", verdict)
         self.assertIn("42.0 秒", times)
         self.assertIn("84.0 秒", times)
+        for line in draw.comparison(dict(event, profile="mixed")):
+            self.assertIn("GPU＋CPU", line)
         for key, value in (("speedup", 2), ("gpu_seconds", 0), ("cpu_seconds", float("nan")),
                            ("gpu_seconds", None), ("speedup", float("inf"))):
             self.assertIsNone(draw.comparison(dict(event, **{key: value})))

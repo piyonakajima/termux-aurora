@@ -39,6 +39,55 @@ class DeviceListTests(unittest.TestCase):
 
 
 class RenderLogTests(unittest.TestCase):
+    def test_diagnostic_keeps_specific_cause_and_discards_private_payload(self):
+        log = RenderLog("vulkan0")
+        for line in (START, GPU, bar(1), "[E] unet compute failed: PRIVATE --- execution_engine.cpp:769"):
+            log.feed(line)
+        self.assertFalse(log.gpu_confirmed)
+        self.assertEqual(log.step, 1)
+        self.assertEqual(log.diagnostic(), "描画計算に失敗しました（COMPUTE・execution_engine.cpp:769）")
+        log.feed("\033[31mggml_vulkan: device lost on PRIVATE waiting for submission (nodes 0 to 77):\033[0m")
+        log.feed("[E] generate failed: unet graph execution failed on PRIVATE --- main.cpp:841")
+        log.feed("[E] out of memory")
+        self.assertEqual(log.diagnostic(), "GPU との接続が切れました（DEVICE_LOST）")
+        self.assertNotIn("PRIVATE", repr(vars(log)))
+
+    def test_known_renderer_errors(self):
+        for text, expected in (
+            ("[E] generate failed: unet graph execution failed on Vulkan0: vk::DeviceLostError", "DEVICE_LOST"),
+            ("ggml_vulkan: error VK_ERROR_DEVICE_LOST at /PRIVATE:21", "DEVICE_LOST"),
+            ("[E] unet compute failed: eErrorOutOfDeviceMemory", "MEMORY"),
+            ("VK_ERROR_OUT_OF_HOST_MEMORY", "MEMORY"),
+            ("[E] unet graph allocation failed", "MEMORY"),
+            ("ggml_vulkan: Failed ggml_vk_create_buffer (PRIVATE)", "MEMORY"),
+            ("ggml_vulkan: compute pipeline creation failed for PRIVATE", "SHADER"),
+            ("Shaderc failed to compile PRIVATE", "SHADER"),
+            ("[E] generate failed: non-finite tensor PRIVATE", "NAN"),
+            ("[E] NaN detected in PRIVATE", "NAN"),
+            ("[E] unet graph execution failed on PRIVATE", "GRAPH"),
+            ("[E] Diffusion prediction failed", "COMPUTE"),
+            ("ggml_vulkan: error VK_ERROR_UNKNOWN at /PRIVATE:42", "VULKAN"),
+        ):
+            with self.subTest(text=text):
+                log = RenderLog("vulkan0")
+                log.feed(text)
+                self.assertIn("（" + expected + "）", log.diagnostic())
+                self.assertNotIn("PRIVATE", log.diagnostic())
+
+    def test_diagnostic_ignores_prompt_and_unrecognized_locations(self):
+        log = RenderLog("vulkan0")
+        for line in ("[V] prompt: ggml_vulkan: device lost on PRIVATE", "ggml_vulkan: Found 1 Vulkan devices:",
+                     "[E] generate failed: PRIVATE --- PRIVATE.cpp:42",
+                     "[E] PRIVATE --- /PRIVATE/main.cpp:42", "[E] PRIVATE --- main.cpp:2 PRIVATE",
+                     "[E] PRIVATE --- main.cpp:1234567", "[E] PRIVATE\nVK_ERROR_DEVICE_LOST",
+                     "unknown error PRIVATE", "[E] PRIVATE"):
+            log.feed(line)
+            self.assertEqual(log.diagnostic(), "")
+        log.feed("[E] PRIVATE --- dit.cpp:445")
+        self.assertEqual(log.diagnostic(), "エンジンエラー（dit.cpp:445）")
+        log.feed("[E] sampling failed")
+        self.assertIn("COMPUTE", log.diagnostic())
+
     def test_progress_is_monotonic_and_never_declares_a_saved_file(self):
         log = RenderLog("cpu")
         self.assertEqual(log.feed("[I] Detected model family: SD1 (file.gguf) --- generation.cpp:141"),

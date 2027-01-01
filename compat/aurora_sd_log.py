@@ -42,6 +42,25 @@ _END = re.compile(r"(?:\[I\] )?(sample|vae_decode|DGL execution) completed in [0
                   r"--- executor\.cpp:\d+")
 _FALLBACK = re.compile(r"(?:fall(?:ing)? ?back|switch(?:ed|ing)?) to (?:the )?cpu\b", re.I)
 
+# sd-cli can wrap a driver error in several more generic messages. Keep the
+# first specific cause, never the original text (it may include the prompt).
+_ERROR = re.compile(r"^(?:\[E\] |ggml_vulkan: |generate failed: |Shaderc failed |"
+                    r"(?:what\(\): +)?(?:vk::|VK_ERROR_|eError))", re.ASCII | re.I)
+_SOURCE = re.compile(r" --- ((?:execution_engine|ggml_extend_backend|ggml-vulkan|sampling|"
+                     r"generation|model_runtime|executor|dit|predictor|main)\.cpp:[1-9][0-9]{0,5})$")
+_CAUSES = (
+    (3, "DEVICE_LOST", "GPU との接続が切れました", r"device[ _]?(?:lost|fault)"),
+    (3, "MEMORY", "メモリを確保できません", r"out[ _]?of[ _]?(?:(?:host|device|pool)[ _]?)?memory|"
+     r"failed to (?:allocate|reserve memory)|allocation failed|memory allocation of size|"
+     r"failed ggml_vk_create_buffer|bad_alloc"),
+    (3, "SHADER", "GPU のシェーダー準備に失敗しました", r"shaderc failed|(?:shader module|"
+     r"compute pipeline|pipeline layout) creation failed|vkCreateComputePipelines"),
+    (3, "NAN", "計算結果に異常値があります", r"\bnan\b|non-finite"),
+    (2, "GRAPH", "計算グラフの実行に失敗しました", r"graph execution failed"),
+    (1, "COMPUTE", "描画計算に失敗しました", r"compute failed|diffusion prediction failed|sampling failed"),
+    (1, "VULKAN", "Vulkan でエラーが発生しました", r"VK_ERROR_|vk::\w+Error|eError\w+|ggml_vulkan: error"),
+)
+
 
 class RenderLog:
     """One four-step run. Percent is stage-weighted, not an elapsed-time clock."""
@@ -55,6 +74,25 @@ class RenderLog:
         self.tiles_done = self.tiles_total = 0
         self.stage = "loading"
         self.percent = 0
+        self._priority = -1
+        self._diagnosis = ""
+
+    def _diagnose(self, line):
+        source = _SOURCE.search(line)
+        for priority, code, message, pattern in _CAUSES:
+            if priority <= self._priority:
+                return
+            if re.search(pattern, line, re.ASCII | re.I):
+                location = "・" + source[1] if source else ""
+                self._diagnosis = f"{message}（{code}{location}）"
+                self._priority = priority
+                return
+        if source and self._priority < 0:
+            self._diagnosis = f"エンジンエラー（{source[1]}）"
+            self._priority = 0
+
+    def diagnostic(self):
+        return self._diagnosis
 
     def _update(self, stage, percent):
         if percent > self.percent:
@@ -67,6 +105,8 @@ class RenderLog:
         line = _ANSI.sub("", line).strip()
         if "\n" in line or "\r" in line or "\x00" in line:
             return None
+        if _ERROR.match(line):
+            self._diagnose(line)
         if line.startswith("[E] ") or _FALLBACK.search(line):
             self.failed = True
             self.gpu_confirmed = False

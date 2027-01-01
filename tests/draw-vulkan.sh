@@ -30,44 +30,55 @@ sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-grou
     env -i "HOME=$HOME" PATH=/usr/bin:/bin "LD_LIBRARY_PATH=$temp/bin" \
     "VK_DRIVER_FILES=${icd[0]}" "VK_ICD_FILENAMES=${icd[0]}" "XDG_RUNTIME_DIR=$HOME" \
     GGML_VK_VISIBLE_DEVICES=0 LP_NUM_THREADS=4 python3 -I -B -u - <<'PY'
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import threading
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path("compat").resolve()))
-from aurora_sd_log import parse_devices, RenderLog
-from aurora_sd_model import MODEL
+import aurora_draw as draw
 
 home = Path.home()
 cli = home.parent / "bin/sd-cli"
 listing = subprocess.run([cli, "--list-devices"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, timeout=90, check=True).stdout
 assert re.search(r"^vulkan0\t.*(?:llvmpipe|lavapipe)", listing, re.I | re.M), "Lavapipe missing"
-assert not parse_devices(listing), "Software Vulkan must never count as hardware"
+assert not draw.parse_devices(listing), "Software Vulkan must never count as hardware"
 print("Verified software adapter exclusion. Starting isolated Vulkan API check.")
-(home / "prompt.txt").write_text("mountain lake at sunrise, pine trees, landscape, no people")
-args = [cli, "-m", MODEL, "--prompt-file", "prompt.txt", "-o", "image.png",
-        "--backend", "vulkan0", "--auto-fit", "off", "--rng", "cpu", "--threads", "4",
-        "-W", "256", "-H", "256", "--steps", "4", "--cfg-scale", "1", "--sampling-method", "lcm",
-        "--clip-skip", "2", "--seed", "42", "--vae-tiling", "--disable-image-metadata", "--log-level", "verbose"]
-log = RenderLog("vulkan0")
-steps = set()
-with subprocess.Popen(args, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                      text=True, errors="replace") as proc:
-    for line in proc.stdout:
-        # Only fixed renderer diagnostics are eligible for CI output. No user
-        # prompt, image or raw log is published as a workflow artifact.
-        if re.match(r"^\[[VI]\] (unet compute buffer size: |sampling started: )", line):
-            print(line.strip()[:180])
-        if event := log.feed(line):
-            steps.add(log.step)
-            print("Progress", *event, "step", log.step)
-    assert proc.wait() == 0, "Vulkan render failed"
-assert steps.issuperset({1, 2, 3, 4}), "Missing sample steps"
-assert log.gpu_confirmed and log.stage == "saving", "Missing compute or output event"
-image = (home / "image.png").read_bytes()
-assert image[:8] == b"\x89PNG\r\n\x1a\n" and image[16:24] == bytes.fromhex("0000010000000100")
-assert len(image) > 4096 and image.endswith(bytes.fromhex("0000000049454e44ae426082"))
-print("Validated 256 x 256 offline render and all four steps. No hardware performance was measured.")
+
+# Use production arguments, GPU settings, pipe reader and progress parser.
+# Only the executable location and isolated test driver differ from the phone.
+environment = draw.environment
+def lavapipe(profile="default"):
+    env = environment(profile)
+    for key in ("VK_DRIVER_FILES", "VK_ICD_FILENAMES", "XDG_RUNTIME_DIR",
+                "LD_LIBRARY_PATH", "GGML_VK_VISIBLE_DEVICES", "LP_NUM_THREADS"):
+        env[key] = os.environ[key]
+    return env
+
+def check(profile):
+    steps = set()
+    def emit(event):
+        steps.add(tracker.log.step)
+        print(profile, event["percent"], "step", tracker.log.step)
+
+    tracker = draw.Progress(emit, "vulkan0", None, size=256, backend="gpu", run=1, runs=1)
+    with tempfile.TemporaryDirectory(dir=home) as folder:
+        image = draw.run_engine(Path(folder), draw.DEMO, 42, threading.Event(), tracker,
+                                "vulkan0", 256, profile=profile)
+    assert isinstance(image, bytes), (profile, tracker.log.diagnostic())
+    assert steps.issuperset({1, 2, 3, 4}), "Missing sample steps"
+    assert tracker.log.gpu_confirmed and tracker.log.stage == "saving", "Missing compute or output event"
+    assert image[:8] == b"\x89PNG\r\n\x1a\n" and image[16:24] == bytes.fromhex("0000010000000100")
+    assert len(image) > 4096 and image.endswith(bytes.fromhex("0000000049454e44ae426082"))
+    print(profile, "validated 256 x 256 offline render and all four steps.")
+
+with patch.object(draw, "engine", return_value=cli), patch.object(draw, "environment", lavapipe):
+    for profile in ("default", "adreno", "mixed"):
+        check(profile)
+print("No hardware performance was measured.")
 PY
