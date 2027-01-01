@@ -175,9 +175,25 @@ class DrawingUI(unittest.TestCase):
         self.assertIn("84.0 秒", times)
         for line in draw.comparison(dict(event, profile="mixed")):
             self.assertIn("GPU＋CPU", line)
+        self.assertIn("CPU描画＋GPU復元", draw.comparison(dict(event, profile="decode"))[1])
         for key, value in (("speedup", 2), ("gpu_seconds", 0), ("cpu_seconds", float("nan")),
                            ("gpu_seconds", None), ("speedup", float("inf"))):
             self.assertIsNone(draw.comparison(dict(event, **{key: value})))
+
+    def test_512_render_retry_labels_gpu_decoding_and_total_time(self):
+        self.feed(dict(status="ready", gpu=True))
+        self.app.primary.invoke()
+        before = self.app.deadline
+        self.now.return_value += 56
+        self.feed(dict(status="loading", profile="decode", retry=True, message="再試行"))
+        self.assertGreater(self.app.deadline, before)
+        title = self.app.canvas.create_text.call_args_list[-3].kwargs["text"]
+        self.assertIn("CPU描画＋GPU復元", title)
+        self.feed(dict(status="done", backend="gpu", profile="decode", retried=True,
+                       filename=NAME, png=PNG, elapsed=123.4, seed=42, device="Adreno"))
+        notice = self.app.notice.configure.call_args.kwargs["text"]
+        self.assertIn("再試行込み 123.4 秒", notice)
+        self.assertIn("CPU描画＋GPU復元", notice)
 
     def test_prompt_boundaries_and_one_request_at_a_time(self):
         self.ready()

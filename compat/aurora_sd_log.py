@@ -32,11 +32,12 @@ def parse_devices(text):
 _BAR = re.compile(r"\|[=> ]{1,50}\| +(\d{1,5})/(\d{1,5}) - +[0-9.]+(?:s/it|it/s)"
                   r"(?: - ETA [0-9:]+)?", re.ASCII)
 # This is emitted *after* compute, unlike the list of devices or the placement
-# plan. Dry runs lower log levels to debug. Only accept the SD1 denoiser (UNet),
-# not text encoding, parameter storage, or a VAE running alone on the GPU.
-_COMPUTE = re.compile(r"(?:\[V\] )?unet compute buffer size: (\d{1,9}\.\d{2}) MB\(VRAM\) "
+# plan. Dry runs lower log levels to debug. A VAE event is proof only for a
+# run explicitly requesting GPU decoding, never for GPU denoising.
+_COMPUTE_STAGE = {"unet": "sampling", "vae": "decoding"}
+_COMPUTE = re.compile(r"\[V\] (unet|vae) compute buffer size: (\d{1,9}\.\d{2}) MB\(VRAM\) "
                       r"on (Vulkan\d{1,3}) \(peak across [1-9]\d* segments?\) "
-                      r"--- execution_engine\.cpp:\d+", re.ASCII | re.I)
+                      r"--- execution_engine\.cpp:[1-9]\d*", re.ASCII)
 _START = re.compile(r"(?:\[I\] )?sampling started: method=lcm, steps=4 --- sampling\.cpp:\d+", re.I)
 _END = re.compile(r"(?:\[I\] )?(sample|vae_decode|DGL execution) completed in [0-9.]+ m?s "
                   r"--- executor\.cpp:\d+")
@@ -44,12 +45,19 @@ _FALLBACK = re.compile(r"(?:fall(?:ing)? ?back|switch(?:ed|ing)?) to (?:the )?cp
 
 # sd-cli can wrap a driver error in several more generic messages. Keep the
 # first specific cause, never the original text (it may include the prompt).
-_ERROR = re.compile(r"^(?:\[E\] |ggml_vulkan: |generate failed: |Shaderc failed |"
+_ERROR = re.compile(r"^(?:\[E\] |(?:\[[WIV]\] )?ggml_vulkan: |generate failed: |Shaderc failed |"
                     r"(?:what\(\): +)?(?:vk::|VK_ERROR_|eError))", re.ASCII | re.I)
+# The driver may list nodes in the lost submission. Tensor names may contain
+# private data. Keep only a bounded index and a known operation, never the name.
+_NODE = re.compile(r"node ([0-9]{1,6}): [^\x00-\x1f]{0,128} \(([A-Z0-9_]{2,32})\)"
+                   r"(?: \[[0-9]{1,7}\.[0-9]{2} GFLOP\])?")
+_OPS = {"MUL_MAT", "MUL_MAT_ID", "CONV_2D", "CONV_3D", "FLASH_ATTN_EXT", "IM2COL",
+        "SOFT_MAX", "GROUP_NORM", "NORM", "RMS_NORM", "UPSCALE", "ROPE", "UNARY",
+        "ADD", "MUL", "SCALE", "CPY", "CONT", "GET_ROWS"}
 _SOURCE = re.compile(r" --- ((?:execution_engine|ggml_extend_backend|ggml-vulkan|sampling|"
                      r"generation|model_runtime|executor|dit|predictor|main)\.cpp:[1-9][0-9]{0,5})$")
 _CAUSES = (
-    (3, "DEVICE_LOST", "GPU との接続が切れました", r"device[ _]?(?:lost|fault)"),
+    (4, "DEVICE_LOST", "GPU との接続が切れました", r"device[ _]?lost|device fault on"),
     (3, "MEMORY", "メモリを確保できません", r"out[ _]?of[ _]?(?:(?:host|device|pool)[ _]?)?memory|"
      r"failed to (?:allocate|reserve memory)|allocation failed|memory allocation of size|"
      r"failed ggml_vk_create_buffer|bad_alloc"),
@@ -65,10 +73,14 @@ _CAUSES = (
 class RenderLog:
     """One four-step run. Percent is stage-weighted, not an elapsed-time clock."""
 
-    def __init__(self, backend):
+    def __init__(self, backend, component="unet"):
+        if component not in _COMPUTE_STAGE:
+            raise ValueError("unsupported GPU component")
+        self.component = component
         self.backend = backend.lower()
         self.gpu_confirmed = False
         self.failed = False
+        self.error_code = ""
         self.step = 0
         self.total = 4
         self.tiles_done = self.tiles_total = 0
@@ -76,6 +88,7 @@ class RenderLog:
         self.percent = 0
         self._priority = -1
         self._diagnosis = ""
+        self._node = ""
 
     def _diagnose(self, line):
         source = _SOURCE.search(line)
@@ -85,6 +98,7 @@ class RenderLog:
             if re.search(pattern, line, re.ASCII | re.I):
                 location = "・" + source[1] if source else ""
                 self._diagnosis = f"{message}（{code}{location}）"
+                self.error_code = code
                 self._priority = priority
                 return
         if source and self._priority < 0:
@@ -92,7 +106,7 @@ class RenderLog:
             self._priority = 0
 
     def diagnostic(self):
-        return self._diagnosis
+        return self._diagnosis + self._node
 
     def _update(self, stage, percent):
         if percent > self.percent:
@@ -107,6 +121,13 @@ class RenderLog:
             return None
         if _ERROR.match(line):
             self._diagnose(line)
+        if self.error_code == "DEVICE_LOST":
+            self.failed = True
+            self.gpu_confirmed = False
+            node = _NODE.fullmatch(line)
+            if not self._node and node and node[2] in _OPS:
+                self._node = f" 送信内 #{int(node[1])} {node[2]}"
+            return None
         if line.startswith("[E] ") or _FALLBACK.search(line):
             self.failed = True
             self.gpu_confirmed = False
@@ -117,9 +138,10 @@ class RenderLog:
             return self._update("encoding", 6)
         if _START.fullmatch(line):
             return self._update("sampling", 10)
-        if self.stage == "sampling" and not self.failed:
+        if self.stage == _COMPUTE_STAGE[self.component] and not self.failed:
             match = _COMPUTE.fullmatch(line)
-            if match and match[2].lower() == self.backend and float(match[1]) > 0:
+            if (match and match[1] == self.component and match[3].lower() == self.backend
+                    and float(match[2]) > 0):
                 self.gpu_confirmed = True
         match = _END.fullmatch(line)
         if match:

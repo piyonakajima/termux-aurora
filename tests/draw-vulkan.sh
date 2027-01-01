@@ -29,7 +29,7 @@ PY
 sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups \
     env -i "HOME=$HOME" PATH=/usr/bin:/bin "LD_LIBRARY_PATH=$temp/bin" \
     "VK_DRIVER_FILES=${icd[0]}" "VK_ICD_FILENAMES=${icd[0]}" "XDG_RUNTIME_DIR=$HOME" \
-    GGML_VK_VISIBLE_DEVICES=0 LP_NUM_THREADS=4 python3 -I -B -u - <<'PY'
+    GGML_VK_VISIBLE_DEVICES=0 LP_NUM_THREADS=4 python3 -I -B -u - "${1:-preview256}" <<'PY'
 import os
 from pathlib import Path
 import re
@@ -60,25 +60,50 @@ def lavapipe(profile="default"):
         env[key] = os.environ[key]
     return env
 
-def check(profile):
+# Record only the pinned renderer's component and buffer fields. Never print
+# raw renderer output, which may include a prompt or a model path.
+buffer_event = re.compile(
+    r"(?:\[V\] )?(unet|vae) compute buffer size: (\d{1,9}\.\d{2}) MB\((V?RAM)\) "
+    r"on (CPU|Vulkan0) \(peak across ([1-9]\d*) segments?\) --- execution_engine\.cpp:\d+",
+    re.ASCII | re.I)
+
+class Probe(draw.Progress):
+    def feed(self, line):
+        match = buffer_event.fullmatch(re.sub(r"\x1b\[[0-9;?]*[mKhl]", "", line).strip())
+        if match:
+            component, mb, memory, device, segments = match.groups()
+            print(component, mb, "MB", memory, "on", device, "segments", segments)
+            if device.lower() == "vulkan0" and float(mb) > 0:
+                self.components.add(component.lower())
+        super().feed(line)
+
+def check(profile, size):
     steps = set()
     def emit(event):
         steps.add(tracker.log.step)
         print(profile, event["percent"], "step", tracker.log.step)
 
-    tracker = draw.Progress(emit, "vulkan0", None, size=256, backend="gpu", run=1, runs=1)
+    tracker = Probe(emit, "vulkan0", None, size=size, backend="gpu", run=1, runs=1, profile=profile)
+    tracker.components = set()
     with tempfile.TemporaryDirectory(dir=home) as folder:
         image = draw.run_engine(Path(folder), draw.DEMO, 42, threading.Event(), tracker,
-                                "vulkan0", 256, profile=profile)
+                                "vulkan0", size, profile=profile)
     assert isinstance(image, bytes), (profile, tracker.log.diagnostic())
     assert steps.issuperset({1, 2, 3, 4}), "Missing sample steps"
     assert tracker.log.gpu_confirmed and tracker.log.stage == "saving", "Missing compute or output event"
-    assert image[:8] == b"\x89PNG\r\n\x1a\n" and image[16:24] == bytes.fromhex("0000010000000100")
+    if profile == "decode":
+        assert tracker.components == {"vae"}, "Expected only VAE on Vulkan"
+    else:
+        assert "unet" in tracker.components, "Missing UNet on Vulkan"
+    assert image[:8] == b"\x89PNG\r\n\x1a\n" and image[16:24] == size.to_bytes(4, "big") * 2
     assert len(image) > 4096 and image.endswith(bytes.fromhex("0000000049454e44ae426082"))
-    print(profile, "validated 256 x 256 offline render and all four steps.")
+    print(profile, f"validated {size} x {size} offline render and all four steps.")
 
+suites = {"preview256": (256, ("default", "adreno", "mixed")),
+          "segmented512": (512, ("segmented",)), "decode512": (512, ("decode",))}
+size, profiles = suites[sys.argv[1]]
 with patch.object(draw, "engine", return_value=cli), patch.object(draw, "environment", lavapipe):
-    for profile in ("default", "adreno", "mixed"):
-        check(profile)
+    for profile in profiles:
+        check(profile, size)
 print("No hardware performance was measured.")
 PY

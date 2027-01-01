@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'compat/aurora_draw.py'
       - 'compat/aurora_sd_log.py'
       - 'tests/test_sd_log.py'
       - 'tests/draw-vulkan.sh'
@@ -14,6 +15,10 @@ jobs:
   lavapipe:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [preview256, segmented512, decode512]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -25,4 +30,4 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
       - name: Verify offline renderer events with Lavapipe (not a hardware benchmark)
-        run: bash tests/draw-vulkan.sh
+        run: bash tests/draw-vulkan.sh "${{ matrix.suite }}"

@@ -35,14 +35,21 @@ def clock(seconds):
     return f"{minutes:02d}:{seconds:02d}"
 
 
+def gpu_name(event):
+    if event.get("profile") == "decode":
+        return "CPU描画＋GPU復元"
+    return "GPU＋CPU" if event.get("profile") == "mixed" else "GPU"
+
+
 def comparison(event):
     """Only show an acceleration claim if both measured times back it up."""
     cpu, gpu, ratio = (event.get(k) for k in ("cpu_seconds", "gpu_seconds", "speedup"))
     if not (all(number(n) and n > 0 for n in (cpu, gpu, ratio))
             and isclose(cpu / gpu, ratio, abs_tol=.005)):
         return None
-    device = "GPU＋CPU" if event.get("profile") == "mixed" else "GPU"
+    device = gpu_name(event)
     label = ("ほぼ同速" if round(ratio, 2) == 1 else
+             f"CPU 単体との比較　{ratio:.2f} 倍速" if event.get("profile") == "decode" else
              f"{device} は CPU の {ratio:.2f} 倍速" if ratio > 1 else
              f"CPU が速い　{device} は {ratio:.2f} 倍速")
     return label, f"CPU  {cpu:.1f} 秒　　 {device}  {gpu:.1f} 秒"
@@ -326,10 +333,12 @@ class Draw:
         compare = self.processor == "compare"
         leg = 2 if event.get("run") == 2 else 1
         gpu = self.processor == "gpu" or (compare and leg == 2)
-        title = "GPU (Vulkan)" if gpu else "CPU"
-        if gpu and event.get("profile") == "mixed":
-            title = "GPU＋CPU"
+        title = gpu_name(event) if gpu else "CPU"
+        if title == "GPU":
+            title = "GPU（分割）" if event.get("profile") == "segmented" else "GPU (Vulkan)"
         title = f"比較  {leg} / 2　{title}" if compare else f"{title} で生成中"
+        if event.get("retry"):
+            title = "再試行　" + gpu_name(event)
         if self.action == "cancel":
             title = "中止しています…"
         percent = event.get("percent")
@@ -494,6 +503,8 @@ class Draw:
             return
         elif kind in ("loading", "progress"):
             if self.action in JOBS:
+                if (self.action == "gpu" and event.get("retry") and not self.progress.get("retry")):
+                    self.deadline = monotonic() + TIMEOUT["gpu"]
                 self.feedback(message or "モデルを読み込んでいます…")
                 self.updated = monotonic()
                 self.progress = event
@@ -508,9 +519,11 @@ class Draw:
                 self.copied = False
                 elapsed, seed = event.get("elapsed"), event.get("seed")
                 backend = "CPU" if event.get("backend", self.processor) == "cpu" else "GPU"
-                if backend == "GPU" and event.get("profile") == "mixed":
-                    backend = "GPU＋CPU"
+                if backend == "GPU":
+                    backend = gpu_name(event)
                 details = f"{backend}  {elapsed:.1f} 秒　シード {seed}\n" if number(elapsed) else ""
+                if event.get("retried") and number(elapsed):
+                    details = f"{backend}　再試行込み {elapsed:.1f} 秒\nシード {seed}　"
                 device = event.get("device")
                 if not isinstance(device, str):
                     device = ""

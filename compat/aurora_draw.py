@@ -81,10 +81,11 @@ def environment(profile="default"):
     env.update(HF_HUB_OFFLINE="1", OMP_NUM_THREADS="4")
     # Set these only in a Vulkan renderer, never on the CPU, device probe or
     # other Termux processes. Keep the installed CLI and Q8 weights unchanged.
-    if profile in ("adreno", "mixed"):
-        env.update(GGML_VK_MAX_NODES_PER_SUBMIT="8", GGML_VK_SERIALIZE_SUBMISSIONS="1",
+    if profile in ("adreno", "mixed", "segmented", "decode"):
+        nodes = "1" if profile in ("segmented", "decode") else "8"
+        env.update(GGML_VK_MAX_NODES_PER_SUBMIT=nodes, GGML_VK_SERIALIZE_SUBMISSIONS="1",
                    GGML_VK_DISABLE_ASYNC="1")
-    if profile == "mixed":
+    if profile in ("mixed", "decode"):
         env.update(GGML_VK_DISABLE_FUSION="1", GGML_VK_DISABLE_GRAPH_OPTIMIZE="1",
                    GGML_VK_DISABLE_INTEGER_DOT_PRODUCT="1")
     return env
@@ -158,7 +159,7 @@ class Progress:
     """Use renderer milestones, never the passage of time, to move the bar."""
     def __init__(self, send, selector, previous, **info):
         self.send, self.info = send, info
-        self.log = RenderLog(selector)
+        self.log = RenderLog(selector, component="vae" if info.get("profile") == "decode" else "unet")
         self.previous = previous
         self.start = monotonic()
         self.sampling = self.decoding = self.per_step = None
@@ -222,6 +223,15 @@ def run_engine(folder, prompt, seed, cancelled, progress, selector, size, profil
     if gpu and profile == "mixed":
         placement = f"diffusion={selector},te=cpu,vae=cpu"
         options = ["--conv-direct", "off", "--attn-type", "off"]
+    elif gpu and profile == "segmented":
+        # 512 has a much larger UNet attention graph than the setup preview.
+        # Split it at model block boundaries as well as limiting submissions.
+        options = ["--segmented-compute", "on", "--attn-type", "diffusion=flash", "--conv-direct", "off"]
+    elif gpu and profile == "decode":
+        # Keep the original latent resolution and all four sampling steps.
+        # Only the tiled VAE runs on the GPU, in a fresh renderer process.
+        placement = f"diffusion=cpu,te=cpu,vae={selector}"
+        options = ["--conv-direct", "off", "--attn-type", "vae=off"]
     args = [engine("gpu" if gpu else "cpu"), "-m", model.MODEL,
             "--prompt-file", "prompt.txt", "-o", "image.png",
             "--backend", placement, "--auto-fit", "off", "--threads", "4", *options,
@@ -230,6 +240,8 @@ def run_engine(folder, prompt, seed, cancelled, progress, selector, size, profil
             "--vae-tiling", "--disable-image-metadata", "--log-level", "verbose"]
     result = capture(args, folder, cancelled, TIMEOUT, progress.feed,
                      profile=profile if gpu else "default")
+    if gpu and not result and progress.log.error_code == "DEVICE_LOST":
+        result = fail("GPU との接続が切れました。")
     if result:
         if result["status"] == "error" and gpu:
             log = progress.log
@@ -238,7 +250,9 @@ def run_engine(folder, prompt, seed, cancelled, progress, selector, size, profil
             reason = log.diagnostic()
             if reason and "returncode" in result:
                 reason += f"（終了コード {result['returncode']}）"
-            result["message"] = f"GPU {stage}　{reason or result['message']}"
+            result["message"] = f"{stage}　{reason or result['message']}"
+            result["error_code"] = log.error_code
+            result["stage"] = log.stage
         return result
     if gpu and not progress.log.gpu_confirmed:
         return fail("Vulkan での描画を確認できません。GPU の速度は記録しません。CPU を選べます。")
@@ -274,33 +288,40 @@ def record(path, data):
     return True
 
 
-GPU_LABEL = {"default": "GPU", "adreno": "GPU（分割実行）", "mixed": "GPU＋CPU"}
+GPU_LABEL = {"default": "GPU", "adreno": "GPU（分割実行）", "mixed": "GPU＋CPU",
+             "segmented": "GPU（ブロック分割）", "decode": "CPU描画＋GPU復元"}
 
 
-def profile_path(adapter):
+def profile_path(adapter, size=256):
     key = adapter["selector"] + ":" + adapter["device"]
+    if size == 512:
+        key += ":512"
     return state_dir() / ("gpu-profile-" + hashlib.sha256(key.encode()).hexdigest()[:16])
 
 
-def gpu_profile(adapter, setup=False):
-    # Setup retests the preferred path. A previous result is tied to the
-    # adapter and can only enable the built-in mixed profile.
+def gpu_profile(adapter, setup=False, size=256):
+    # Keep the existing 256px choice without treating it as proof for 512.
+    fold = re.search(r"\bAdreno\b.*\b840\b", adapter["device"], re.I)
+    if size == 512 and not fold:
+        # Older setup could choose CPU text/decoding for non-Adreno phones.
+        return gpu_profile(adapter, setup=setup, size=256)
     if not setup:
-        path = profile_path(adapter)
+        path = profile_path(adapter, size)
+        alternate = "decode" if size == 512 else "mixed"
         try:
-            if (not path.is_symlink() and path.is_file() and path.stat().st_size == 6
-                    and path.read_bytes() == b"mixed\n"):
-                return "mixed"
+            if (not path.is_symlink() and path.is_file() and path.stat().st_size <= 16
+                    and path.read_bytes() == (alternate + "\n").encode()):
+                return alternate
         except OSError:
             pass
-    if re.search(r"\bAdreno\b.*\b840\b", adapter["device"], re.I):
-        return "adreno"
+    if fold:
+        return "segmented" if size == 512 else "adreno"
     return "default"
 
 
-def comparison_text(cpu, gpu, mixed=False):
+def comparison_text(cpu, gpu, profile="default"):
     ratio = cpu / gpu
-    label = "GPU＋CPU" if mixed else "GPU"
+    label = GPU_LABEL[profile] if profile in ("mixed", "decode") else "GPU"
     winner = "ほぼ同速" if round(ratio, 2) == 1 else (f"{label} が高速" if ratio > 1 else "CPU が高速")
     return f"CPU {cpu:.1f} 秒　{label} {gpu:.1f} 秒　{label} は CPU の {ratio:.2f} 倍速（{winner}）"
 
@@ -368,34 +389,57 @@ class DrawSession:
                 if run == 2:
                     meta["cpu_seconds"] = result["cpu_seconds"]
                 probe = setup and action == "glow"
-                profile = gpu_profile(adapter, probe) if backend == "gpu" else "default"
-                # Only setup's fixed 256px landscape can retry. Never silently
-                # change settings or count a failed attempt in a benchmark.
-                for mode in ((profile, "mixed") if probe else (profile,)):
+                profile = gpu_profile(adapter, setup=probe, size=size) if backend == "gpu" else "default"
+                # Each retry uses a new process and directory. A comparison
+                # must time one attempt on each backend, never a recovery.
+                modes = [profile]
+                if probe:
+                    modes.append("mixed")
+                elif not bench and profile == "segmented":
+                    modes.append("decode")
+                prior = 0
+                for attempt, mode in enumerate(modes):
                     if cancel.is_set():
                         return dict(status="cancelled")
                     key = backend if mode == "default" else mode
                     timing = root / f"render-{key}-{size}.seconds"
-                    tracker = Progress(emit, selector, previous_duration(timing), **meta, profile=mode)
-                    tracker.report("loading", "モデルを読込中", 0)
+                    tracker = Progress(emit, selector, previous_duration(timing), **meta,
+                                       profile=mode, retry=bool(attempt))
+                    loading = "GPU 切断のため CPU で描画を再開します" if attempt and mode == "decode" else "モデルを読込中"
+                    tracker.report("loading", loading, 0)
                     with tempfile.TemporaryDirectory(prefix="draw-", dir=root) as tmp:
                         started = monotonic()
                         image = run_engine(Path(tmp), prompt, seed, cancel, tracker, selector, size, profile=mode)
                         elapsed = monotonic() - started
-                    if (not probe or mode == "mixed" or cancel.is_set() or not isinstance(image, dict)
-                            or image.get("returncode") != 1):
+                    if cancel.is_set() or not isinstance(image, dict) or attempt + 1 >= len(modes):
                         break
-                    emit(dict(meta, status="loading", message=image["message"] +
-                              "\n描画は GPU、文章解析と画像復元は CPU でもう一度試します。"))
+                    if image["status"] != "error":
+                        break
+                    if probe:
+                        if image.get("returncode") != 1:
+                            break
+                        retry = "描画は GPU、文章解析と画像復元は CPU でもう一度試します。"
+                    else:
+                        if (image.get("error_code") != "DEVICE_LOST"
+                                or image.get("stage") not in ("loading", "encoding", "sampling")
+                                or image.get("returncode") == -signal.SIGKILL):
+                            break
+                        retry = "同じ 512 × 512 で CPU 描画と GPU 復元を試します。"
+                    prior = elapsed
+                    emit(dict(meta, status="loading", profile=mode, message=image["message"] + "\n" + retry))
                 if cancel.is_set():
                     return dict(status="cancelled")
                 if isinstance(image, dict):
                     if run == 2:
                         image["cpu_seconds"] = result["cpu_seconds"]
+                        if profile == "segmented" and image.get("error_code") == "DEVICE_LOST":
+                            image["message"] = "DEVICE_LOST　通常の GPU 生成で復元設定を試してください。"
                     return image
                 if elapsed <= 0:
                     return fail("処理時間を計測できませんでした。")
-                result.update(backend=backend, elapsed=elapsed)
+                result.update(backend=backend, elapsed=prior + elapsed)
+                if prior:
+                    result["retried"] = True
                 if backend == "gpu":
                     result["profile"] = mode
                 result[backend + "_seconds"] = elapsed
@@ -409,14 +453,15 @@ class DrawSession:
             # publishes only the final, verified Vulkan output.
             name = f"Aurora-{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(4)}.png"
             save_new(pictures() / name, image)
-            if setup and action == "glow" and not record(profile_path(adapter), result["profile"] + "\n"):
-                return fail("生成できましたが、GPU 設定を保存できませんでした。空き容量を確認してください。")
+            if (setup and action == "glow") or (result.get("retried") and result.get("profile") == "decode"):
+                if not record(profile_path(adapter, size), result["profile"] + "\n"):
+                    return fail("生成できましたが、GPU 設定を保存できませんでした。空き容量を確認してください。")
             if bench:
                 cpu, gpu = result["cpu_seconds"], result["gpu_seconds"]
                 result["speedup"] = cpu / gpu
                 record(root / "last-comparison.txt",
                        f"{datetime.now():%Y-%m-%d %H:%M}  {size} × {size}  4ステップ  "
-                       f"{result['device']}\n{comparison_text(cpu, gpu, result['profile'] == 'mixed')}\n")
+                       f"{result['device']}\n{comparison_text(cpu, gpu, result['profile'])}\n")
             if self.preview:
                 try:
                     self.clear()
@@ -457,12 +502,14 @@ def terminal(command, prompt, action="ask"):
         print(f"Hassaku LCM Q8  SHA-256 検証済み\n{model.MODEL}\n{engine()}\n保存先  {pictures()}")
         adapter = device(threading.Event())
         if adapter.get("device"):
-            print("Vulkan  " + adapter["device"] + "  " + GPU_LABEL[gpu_profile(adapter)])
+            print("Vulkan  " + adapter["device"])
+            for size in (256, 512):
+                print(f"{size} × {size}  " + GPU_LABEL[gpu_profile(adapter, size=size)])
         else:
             print("Vulkan  " + adapter["message"])
         last = state_dir() / "last-comparison.txt"
         if not last.is_symlink() and last.is_file() and last.stat().st_size < 1024:
-            print("前回の速度比較", "".join(c for c in last.read_text() if c.isprintable() or c == "\n").strip())
+            print("前回の速度比較", "".join(c for c in last.read_text() if c.isprintable() or c in "\n　").strip())
         return 0
     result = DrawSession().reply(prompt, show_progress, threading.Event(), action=action,
                                  seed=42 if command == "setup" else None, setup=command == "setup")
@@ -477,7 +524,7 @@ def terminal(command, prompt, action="ask"):
     label = GPU_LABEL[result["profile"]] if result["backend"] == "gpu" else "CPU"
     print(f'{size} × {size}  {label}  4ステップ  {result["elapsed"]:.1f} 秒  seed {result["seed"]}')
     if command == "bench":
-        print(comparison_text(result["cpu_seconds"], result["gpu_seconds"], result["profile"] == "mixed"))
+        print(comparison_text(result["cpu_seconds"], result["gpu_seconds"], result["profile"]))
     print(pictures() / result["filename"])
     return 0
 

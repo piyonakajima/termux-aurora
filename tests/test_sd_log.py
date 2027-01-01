@@ -10,7 +10,9 @@ from aurora_sd_log import RenderLog, parse_devices
 START = "[I] sampling started: method=lcm, steps=4 --- sampling.cpp:59"
 GPU = ("[V] unet compute buffer size: 123.45 MB(VRAM) on Vulkan0 "
        "(peak across 1 segment) --- execution_engine.cpp:1303")
+VAE = GPU.replace("unet", "vae")
 SAMPLE_DONE = "[I] sample completed in 29.02 s --- executor.cpp:22"
+LOST = "ggml_vulkan: device lost on Vulkan0 waiting for submission (nodes 123 to 126):"
 
 
 def bar(n, total=4, speed="12.00s/it", eta=""):
@@ -71,6 +73,7 @@ class RenderLogTests(unittest.TestCase):
             with self.subTest(text=text):
                 log = RenderLog("vulkan0")
                 log.feed(text)
+                self.assertEqual(log.error_code, expected)
                 self.assertIn("（" + expected + "）", log.diagnostic())
                 self.assertNotIn("PRIVATE", log.diagnostic())
 
@@ -84,6 +87,7 @@ class RenderLogTests(unittest.TestCase):
             log.feed(line)
             self.assertEqual(log.diagnostic(), "")
         log.feed("[E] PRIVATE --- dit.cpp:445")
+        self.assertEqual(log.error_code, "")
         self.assertEqual(log.diagnostic(), "エンジンエラー（dit.cpp:445）")
         log.feed("[E] sampling failed")
         self.assertIn("COMPUTE", log.diagnostic())
@@ -147,3 +151,62 @@ class RenderLogTests(unittest.TestCase):
         log.feed(START)
         log.feed(GPU)
         self.assertFalse(log.gpu_confirmed)
+
+    def test_gpu_vae_requires_decoding_on_selected_device(self):
+        with self.assertRaises(ValueError):
+            RenderLog("vulkan0", component="clip")
+        for done in (bar(4), SAMPLE_DONE):
+            log = RenderLog("vulkan0", component="vae")
+            for line in (VAE, START, GPU, bar(1), VAE, done, GPU,
+                         VAE.replace("Vulkan0", "Vulkan1"), VAE.replace("VRAM", "RAM"),
+                         VAE.replace("[V] ", ""), VAE.replace("[V]", "[D]"),
+                         VAE.replace("123.45", "0.00"), VAE.replace("vae", "clip"),
+                         VAE.replace("execution_engine.cpp", "prompt.cpp"),
+                         VAE + " trailing info", "[V] prompt: " + VAE):
+                log.feed(line)
+                self.assertFalse(log.gpu_confirmed, line)
+            log.feed(VAE.replace("1 segment", "2 segments"))
+            self.assertTrue(log.gpu_confirmed)
+            log.feed("[W] Falling back to CPU")
+            log.feed(VAE)
+            self.assertFalse(log.gpu_confirmed)
+
+        for component, event in (("unet", VAE), ("vae", "[W] fallback to CPU backend"),
+                                 ("vae", "[I] vae_decode completed in 1.0 s --- executor.cpp:22")):
+            log = RenderLog("vulkan0", component=component)
+            for line in (START, SAMPLE_DONE, event, VAE):
+                log.feed(line)
+            self.assertFalse(log.gpu_confirmed)
+
+    def test_device_loss_permanently_revokes_proof_even_without_error_prefix(self):
+        for component, events in (("unet", (START, GPU)), ("vae", (START, SAMPLE_DONE, VAE))):
+            for fault in (LOST, "VK_ERROR_DEVICE_LOST", "vk::DeviceLostError", "[W] " + LOST):
+                log = RenderLog("vulkan0", component)
+                for line in events:
+                    log.feed(line)
+                self.assertTrue(log.gpu_confirmed)
+                for line in (fault, *events, "[E] sampling failed"):
+                    log.feed(line)
+                    self.assertTrue(log.failed)
+                    self.assertEqual(log.error_code, "DEVICE_LOST")
+                    self.assertFalse(log.gpu_confirmed)
+
+        log = RenderLog("vulkan0")
+        for line in (START, "[E] out of memory", LOST, GPU):
+            log.feed(line)
+        self.assertEqual(log.error_code, "DEVICE_LOST")
+        self.assertEqual(log.step, 0)
+        self.assertFalse(log.gpu_confirmed)
+
+    def test_device_loss_reports_only_one_allowlisted_operation(self):
+        log = RenderLog("vulkan0")
+        log.feed("node 4: PRIVATE (ADD)")
+        log.feed(LOST)
+        for line in ("node 123: PRIVATE (SECRET)", "node 123: PRIVATE (MUL_MAT) [PRIVATE]",
+                     "node 123456789: PRIVATE (MUL_MAT)", "[V] prompt: node 123: PRIVATE (ADD)"):
+            log.feed(line)
+        self.assertNotIn("#", log.diagnostic())
+        log.feed("  node 123: PRIVATE (MUL_MAT) [1.25 GFLOP]")
+        log.feed("  node 124: PRIVATE (ADD)")
+        self.assertEqual(log.diagnostic(), "GPU との接続が切れました（DEVICE_LOST） 送信内 #123 MUL_MAT")
+        self.assertNotIn("PRIVATE", repr(vars(log)))

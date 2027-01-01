@@ -53,13 +53,18 @@ if sys.argv[1:] == ["--list-devices"]:
     sys.exit(0)
 gpu = "vulkan" in sys.argv[0]
 mixed = value("--backend") == "diffusion=vulkan0,te=cpu,vae=cpu"
+decode = value("--backend") == "diffusion=cpu,te=cpu,vae=vulkan0"
 if mixed:
     assert gpu and value("--attn-type") == "off" and value("--conv-direct") == "off"
     assert os.environ["GGML_VK_DISABLE_FUSION"] == "1"
+elif decode:
+    assert gpu and value("--attn-type") == "vae=off" and "--vae-tiling" in sys.argv
 else:
     assert value("--backend") == ("vulkan0" if gpu else "cpu")
+    if gpu and value("-W") == "512":
+        assert value("--segmented-compute") == "on" and value("--attn-type") == "diffusion=flash"
 if gpu:
-    assert os.environ["GGML_VK_MAX_NODES_PER_SUBMIT"] == "8"
+    assert os.environ["GGML_VK_MAX_NODES_PER_SUBMIT"] == ("1" if value("-W") == "512" else "8")
     assert os.environ["GGML_VK_SERIALIZE_SUBMISSIONS"] == "1"
 else:
     assert not any(key.startswith("GGML_VK_") for key in os.environ)
@@ -80,7 +85,12 @@ if mode.startswith("test_"):
         print(json.dumps([value("--backend"), value("-W"), value("--seed"), hashlib.sha256(prompt).hexdigest()]), file=log)
     print("PRIVATE" * 3000)
     print("[I] sampling started: method=lcm, steps=4 --- sampling.cpp:59")
-    if gpu and mode != "test_cpu_only":
+    if gpu and not decode and mode.startswith("test_lost"):
+        out.write_bytes(b"partial")
+        print("ggml_vulkan: device lost on Vulkan0 waiting for submission (nodes 2 to 3):")
+        print("  node 2: PRIVATE (MUL_MAT) [1.03 GFLOP]")
+        sys.exit(1)
+    if gpu and not decode and mode != "test_cpu_only":
         print("[V] unet compute buffer size: 90.32 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:1303")
     for n in range(1, 5):
         print(f"\r |=====>  | {n}/4 -  1.05s/it\x1b[K", end="", flush=True)
@@ -90,6 +100,11 @@ if mode.startswith("test_"):
             sys.exit(1)
         time.sleep(.01)
     print("[I] sample completed in 0.04 s --- executor.cpp:22")
+    if decode and mode != "test_lost_no_proof":
+        print("[V] vae compute buffer size: 23.45 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:1303")
+        if mode == "test_lost_twice":
+            print("ggml_vulkan: device lost on Vulkan0")
+            sys.exit(1)
     if gpu and mode == "test_fallback":
         print("[W] falling back to CPU")
     if gpu and mode == "test_error":
@@ -278,6 +293,59 @@ class DrawTests(unittest.TestCase):
             self.assertNotIn("GGML_VK_VISIBLE_DEVICES", hybrid)
             self.assertEqual(hybrid["GGML_VK_DISABLE_INTEGER_DOT_PRODUCT"], "1")
             self.assertEqual(os.environ["GGML_VK_DISABLE_FUSION"], "99")
+
+    def test_512_device_loss_recovers_at_full_size_and_uses_verified_gpu_decode(self):
+        self.add_gpu("test_lost", size=512)
+        events = []
+        result = self.session.reply("PRIVATE morning", events.append, threading.Event(), action="gpu")
+        self.assertEqual(result["status"], "done", result)
+        self.assertEqual(result["profile"], "decode")
+        self.assertEqual(result["size"], 512)
+        self.assertTrue(result["retried"])
+        self.assertGreater(result["elapsed"], result["gpu_seconds"])
+        self.assertIn("DEVICE_LOST", str(events))
+        self.assertIn("描画 0/4", str(events))
+        self.assertNotIn("PRIVATE", str(events))
+        self.assertTrue(any(e.get("retry") and e["profile"] == "decode" for e in events))
+        self.assertEqual(len(list(draw.pictures().glob("*.png"))), 1)
+        self.assertEqual((draw.pictures() / result["filename"]).read_bytes(), self.fixture.read_bytes())
+        card = draw.device(threading.Event())
+        self.assertEqual(draw.gpu_profile(card, size=256), "adreno")
+        self.assertEqual(draw.gpu_profile(card, size=512), "decode")
+        self.assertEqual(draw.gpu_profile(dict(card, device="Adreno 830"), size=512), "default")
+        bench = draw.DrawSession().reply("lake", events.append, threading.Event(), action="bench")
+        self.assertEqual(bench["profile"], "decode")
+        self.assertFalse(bench.get("retried"))
+        self.assertAlmostEqual(bench["speedup"], bench["cpu_seconds"] / bench["gpu_seconds"])
+        self.assertIn("CPU描画＋GPU復元", (draw.state_dir() / "last-comparison.txt").read_text())
+        calls = [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]
+        recovery = "diffusion=cpu,te=cpu,vae=vulkan0"
+        self.assertEqual([row[0] for row in calls], ["vulkan0", recovery, "cpu", recovery])
+        self.assertEqual(calls[0][1:], calls[1][1:])
+        self.assertEqual(calls[2][1:], calls[3][1:])
+        self.assertTrue(all(row[1] == "512" for row in calls))
+
+    def test_512_recovery_is_bounded_cancellable_and_never_counts_cpu_only(self):
+        self.add_gpu("test_lost", size=512)
+        cancel = threading.Event()
+        def stop(event):
+            if "DEVICE_LOST" in event["message"]:
+                cancel.set()
+        result = self.session.reply("lake", stop, cancel, action="gpu")
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(len((self.home / "calls").read_text().splitlines()), 1)
+        for mode, action in (("test_lost", "bench"), ("test_lost_twice", "gpu"),
+                            ("test_lost_no_proof", "gpu"), ("test_error", "gpu")):
+            self.mode.write_text(mode)
+            result = self.session.reply("lake", lambda e: None, threading.Event(), action=action)
+            self.assertEqual(result["status"], "error")
+            self.assertNotIn("speedup", result)
+            if action == "bench":
+                self.assertIn("cpu_seconds", result)
+        self.assertEqual(len((self.home / "calls").read_text().splitlines()), 8)
+        self.assertFalse(list(draw.pictures().iterdir()))
+        self.assertFalse(list(draw.state_dir().glob("gpu-profile-*")))
+        self.assertFalse((draw.state_dir() / "last-comparison.txt").exists())
 
     def test_full_size_eta_measures_actual_decode_tiles(self):
         events = []
