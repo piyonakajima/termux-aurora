@@ -15,13 +15,15 @@ BG, INK, MUTED = "#f1f4fb", "#182745", "#506587"
 BLUE, NAVY, TEAL, RED = "#2859ce", "#152c59", "#076a68", "#ad2e3a"
 COMMAND = "aurora draw setup"
 GPU_COMMAND = COMMAND + " --gpu"
-RENDER = {"cpu": {512: "ask", 256: "low"}, "gpu": {512: "gpu", 256: "glow"},
-          "compare": {512: "bench", 256: "mini"}}
+FAST_COMMAND = COMMAND + " --fast"
+RENDER = {"cpu": {512: "ask", 256: "low", "fast": "fast"},
+          "gpu": {512: "gpu", 256: "glow", "fast": "fgpu"},
+          "compare": {512: "bench", 256: "mini", "fast": "fbench"}}
 JOBS = {command for sizes in RENDER.values() for command in sizes.values()}
 EXAMPLE = "A quiet mountain lake at sunrise, pine trees, warm light, anime landscape"
 LIMIT = 1200
 # Let the host stop the renderer and report its own timeout first.
-TIMEOUT = {job: (32 if job in ("bench", "mini") else 16) * 60 for job in JOBS}
+TIMEOUT = {job: (32 if job in RENDER["compare"].values() else 16) * 60 for job in JOBS}
 TIMEOUT.update(status=30, cancel=45)
 DISCONNECTED = "Termux に接続できません。Aurora を起動し直してください。"
 
@@ -115,7 +117,9 @@ class Draw:
         self.png = self.photo = None
         self.connected = self.copied = self.missing = False
         self.gpu = self.chosen = False
-        self.processor, self.size = "cpu", 512
+        self.processor, self.preset = "cpu", 512
+        self.fast_steps = None
+        self.fast_gpu = self.initialized = False
         self.gpu_message = ""
         self.progress, self.measurement = {}, None
         self.filename = ""
@@ -146,7 +150,7 @@ class Draw:
         self.mode = tk.Label(root, bg=NAVY, fg="#acfae0", anchor="w")
         self.copy = button(self.copy_action, "#29447e")
         self.options = {key: button(lambda key=key: self.choose(key), BLUE)
-                        for key in (*RENDER, 256, 512)}
+                        for key in (*RENDER, 256, "fast", 512)}
         self.canvas = tk.Canvas(root, bg="white", bd=0, highlightthickness=0, takefocus=0)
         self.label = tk.Label(root, bg=BG, fg=INK, anchor="w")
         self.paste = button(self.paste_prompt, TEAL)
@@ -238,17 +242,17 @@ class Draw:
         row = 36 if self.short else 44
         gap = 6 if self.compact else 14
         group = w - 2 * gap if stacked else (w - 3 * gap) * .5
-        titles = ("CPU", "GPU", "比較" if self.compact else "速度比較",
-                  "高速 256" if self.compact else "高速プレビュー 256",
-                  "512" if self.compact else "標準 512")
+        titles = (("CPU", "GPU", "比較", "256", "高速512", "標準512") if self.compact else
+                  ("CPU", "GPU", "速度比較", "プレビュー 256", "高速 512", "標準 512"))
         for i, widget in enumerate(self.options.values()):
-            col = i if i < 3 else i - 3
-            cell = group / 3 if i < 3 else group * (.58 if col == 0 else .42)
+            col = i % 3
+            widths = (1/3, 1/3, 1/3) if i < 3 or self.compact else (.4, .3, .3)
             x = gap if i < 3 or stacked else group + 2 * gap
-            x += col * (group/3 if i < 3 else group*.58)
+            x += group * sum(widths[:col])
             y = top + (row if stacked and i >= 3 else 0)
-            widget.configure(text=titles[i], font=self.font(11 if self.compact else 12, "bold"))
-            place(widget, x, y+4, cell-2, row-6)
+            size = 10 if self.compact else 11 if group < 245 else 12
+            widget.configure(text=titles[i], font=self.font(size, "bold"))
+            place(widget, x, y+4, group * widths[col]-2, row-6)
         top += row * (2 if stacked else 1) + 3
         self.option_state()
         self.area = (px(w), px(h-top-footer))
@@ -275,21 +279,44 @@ class Draw:
     def needs_gpu(self):
         return self.connected and self.processor != "cpu" and not self.gpu
 
+    @property
+    def size(self):
+        return 256 if self.preset == 256 else 512
+
+    @property
+    def setup_command(self):
+        if self.missing:
+            return COMMAND
+        if self.connected and self.preset == "fast" and not self.fast_steps:
+            return FAST_COMMAND
+        if self.needs_gpu:
+            return GPU_COMMAND
+
+    def default_processor(self):
+        if not self.chosen:
+            use_gpu = self.gpu and (self.preset != "fast" or self.fast_gpu)
+            self.processor = "gpu" if use_gpu else "cpu"
+
     def choose(self, key):
         if self.action or not self.connected:
             return
         if key in RENDER:
             self.processor, self.chosen = key, True
         else:
-            self.size = key
+            self.preset = key
+            self.default_processor()
         self.hint()
         self.controls()
 
     def hint(self):
-        if self.needs_gpu:
+        if self.setup_command == FAST_COMMAND:
+            self.feedback("1～2ステップで30秒以内を目指します。標準より細部が粗くなります。")
+        elif self.needs_gpu:
             self.feedback(self.gpu_message or "GPU の準備が必要です。CPU でも生成できます。")
         elif self.processor == "compare":
             self.feedback("同じ条件で CPU → GPU の順に測ります。")
+        elif self.preset == "fast":
+            self.feedback("30秒以内が目標です。標準より細部が粗くなります。")
         elif self.size == 256:
             self.feedback("高速プレビューは 256 × 256 で保存します。")
         else:
@@ -298,11 +325,18 @@ class Draw:
     def option_state(self):
         name = {"cpu": "CPU", "gpu": "Vulkan GPU", "compare": "CPU / GPU"}[self.processor]
         info = f"{name}　{self.size} × {self.size}"
-        self.mode.configure(text=info if self.narrow else f"この端末で生成　{info}　4ステップ")
+        if self.preset == "fast":
+            steps = self.fast_steps or "1～2"
+            if self.processor == "gpu":
+                name = "CPU描画＋GPU復元"
+            info = f"512 × 512　{steps}ステップ"
+            self.mode.configure(text=info if self.narrow else f"{name}　{info}")
+        else:
+            self.mode.configure(text=info if self.narrow else f"この端末で生成　{info}　4ステップ")
         self.options["gpu"].configure(text="GPU 設定" if self.connected and not self.gpu
                                       and not self.compact else "GPU")
         for key, widget in self.options.items():
-            active = key in (self.processor, self.size)
+            active = key in (self.processor, self.preset)
             bg = (BLUE if key in RENDER else TEAL) if active else "#dce6fa"
             widget.configure(bg=bg, fg="white" if active else NAVY, highlightbackground=bg,
                              disabledforeground="white" if active else MUTED,
@@ -311,13 +345,13 @@ class Draw:
     def controls(self):
         self.option_state()
         generating = self.action in JOBS or self.action == "cancel"
-        caption = ("中止" if generating else "再確認" if not self.connected or self.needs_gpu
+        setup = self.setup_command
+        caption = ("中止" if generating else "再確認" if not self.connected or setup
                    else "比較開始" if self.processor == "compare"
-                   else "高速生成" if self.size == 256 else "画像を生成")
+                   else "画像を生成" if self.preset == 512 else "高速生成")
         bg = RED if generating else BLUE
         self.primary.configure(text=caption, bg=bg, highlightbackground=bg,
                                state="disabled" if self.action in ("status", "cancel") else "normal")
-        setup = self.missing or self.needs_gpu
         self.copy.configure(text="コマンドをコピー" if setup else
                             ("保存済み" if self.copied else "Auroraにも保存"),
                             state="normal" if not self.action and
@@ -334,6 +368,8 @@ class Draw:
         leg = 2 if event.get("run") == 2 else 1
         gpu = self.processor == "gpu" or (compare and leg == 2)
         title = gpu_name(event) if gpu else "CPU"
+        if gpu and self.preset == "fast":
+            title = "CPU描画＋GPU復元"
         if title == "GPU":
             title = "GPU（分割）" if event.get("profile") == "segmented" else "GPU (Vulkan)"
         title = f"比較  {leg} / 2　{title}" if compare else f"{title} で生成中"
@@ -400,9 +436,9 @@ class Draw:
 
         if self.action == "status":
             line("準備を確認中…")
-        elif self.missing or self.needs_gpu:
+        elif self.setup_command:
             line("Termux の別タブで実行してください", -1)
-            line(GPU_COMMAND if self.needs_gpu else COMMAND, 0, 15, BLUE, "bold")
+            line(self.setup_command, 0, 15, BLUE, "bold")
             line("完了後に「再確認」を押してください。", 1)
         elif self.action in JOBS or self.action == "cancel":
             self.render_progress(w, h)
@@ -442,27 +478,28 @@ class Draw:
             if self.send("cancel"):
                 self.feedback("中止を待っています…")
         elif not self.action:
-            if self.connected and not self.needs_gpu:
+            if self.connected and not self.setup_command:
                 self.submit()
             else:
                 self.send("status")
 
     def submit(self, _=None):
-        if self.connected and not self.needs_gpu and not self.action:
+        if self.connected and not self.setup_command and not self.action:
             text = self.editor.get("1.0", "end-1c").strip()
             if not text or "\0" in text or len(text.encode()) > LIMIT:
                 self.feedback("英語で1～1,200バイト以内にしてください。", RED)
             else:
                 self.started = self.updated = monotonic()
                 self.progress, self.measurement = {}, None
-                if self.send(RENDER[self.processor][self.size], text):
-                    self.feedback("生成には数分かかる場合があります。")
+                if self.send(RENDER[self.processor][self.preset], text):
+                    self.feedback("保存までの時間を測っています。" if self.preset == "fast"
+                                  and self.processor != "compare" else "生成には数分かかる場合があります。")
         return "break"
 
     def copy_action(self):
-        if self.missing or self.needs_gpu:
+        if self.setup_command:
             self.root.clipboard_clear()
-            self.root.clipboard_append(GPU_COMMAND if self.needs_gpu else COMMAND)
+            self.root.clipboard_append(self.setup_command)
             self.feedback("コマンドをコピーしました。", TEAL)
         elif self.png and not self.copied and not self.action:
             try:
@@ -496,8 +533,14 @@ class Draw:
             self.missing = False
             self.gpu = event.get("gpu") is True
             self.gpu_message = event.get("gpu_message")
-            if not self.chosen:
-                self.processor = "gpu" if self.gpu else "cpu"
+            steps = event.get("fast_steps")
+            self.fast_steps = (steps if event.get("fast") is True and type(steps) is int
+                               and steps in (1, 2) else None)
+            self.fast_gpu = event.get("fast_gpu") is True
+            if not self.initialized:
+                self.preset = "fast" if self.fast_steps else 512
+                self.initialized = True
+            self.default_processor()
             self.hint()
         elif self.action not in JOBS and self.action != "cancel":
             return
@@ -530,6 +573,14 @@ class Draw:
                 self.measurement = comparison(event) if self.processor == "compare" else None
                 if self.processor == "compare" and not self.measurement:
                     self.feedback("比較結果を確認できません。", RED)
+                elif self.preset == "fast" and not self.measurement and number(elapsed):
+                    steps = event.get("steps", self.fast_steps)
+                    result = f"{elapsed:.2f}秒 {steps}ステップ"
+                    if event.get("target_met") is True and elapsed <= 30:
+                        result += " 30秒以内"
+                    elif event.get("target_met") is False:
+                        result += " 30秒超過"
+                    self.feedback(f"{result}\nシード {seed}", TEAL)
                 else:
                     self.feedback(details + (device or "Termux の ~/Pictures/Aurora/ に保存"), TEAL)
             else:

@@ -400,6 +400,10 @@ aurora draw setup && aurora draw
 2. [Hassaku LCM Q8](https://huggingface.co/mzwing/Hassaku-LCM-GGUF/blob/dee21bae6ec0886f18244e9562e74a17a8d03bf5/hassakuHentaiModel_v13-LCM.q8_0.gguf)（約1.76 GB）を取得し、SHA-256 を照合します。保存先は Termux の `~/.local/share/aurora/models/` です。途中で通信が切れたら `aurora draw setup` を再実行してください。
 3. 動作確認用に朝の湖を描き、所要時間と PNG の保存先を表示します。デスクトップの画面では次に描く絵の説明を編集できます。
 
+### 高速 512 の追加
+
+`aurora draw setup --fast` で [高速 512](draw.md#高速-512) を追加できます。初回は約 9.8 MB の復元モデルを取得し、端末で所要時間を測ります。512 × 512 のまま描画を 1〜2 ステップに減らすため、細部が粗くなる場合があります。
+
 ### GPU での生成と比較
 
 [GPU の準備と速度比較](draw.md#gpu-で下描きと速度比較)は追加機能です。既存の CPU 版とモデルを残して `aurora draw setup --gpu` を実行します。動作確認後、`aurora draw bench --preview` で短い比較を試し、`aurora draw bench` で標準サイズを測れます。デスクトップでは「速度比較」を選んでください。

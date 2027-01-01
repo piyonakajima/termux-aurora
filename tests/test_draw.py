@@ -52,13 +52,15 @@ if sys.argv[1:] == ["--list-devices"]:
         print("Vulkan0\tllvmpipe (LLVM 18)")
     sys.exit(0)
 gpu = "vulkan" in sys.argv[0]
+fast = "--taesd" in sys.argv
+steps = int(value("--steps"))
 mixed = value("--backend") == "diffusion=vulkan0,te=cpu,vae=cpu"
 decode = value("--backend") == "diffusion=cpu,te=cpu,vae=vulkan0"
 if mixed:
     assert gpu and value("--attn-type") == "off" and value("--conv-direct") == "off"
     assert os.environ["GGML_VK_DISABLE_FUSION"] == "1"
 elif decode:
-    assert gpu and value("--attn-type") == "vae=off" and "--vae-tiling" in sys.argv
+    assert gpu and value("--attn-type") == "vae=off"
 else:
     assert value("--backend") == ("vulkan0" if gpu else "cpu")
     if gpu and value("-W") == "512":
@@ -70,7 +72,15 @@ else:
     assert not any(key.startswith("GGML_VK_") for key in os.environ)
 assert value("--auto-fit") == "off" and value("--log-level") == "verbose"
 assert value("--sampling-method") == "lcm"
-assert value("-W") == value("-H") and value("-W") in ("256", "512") and value("--steps") == "4"
+assert value("-W") == value("-H") and value("-W") in ("256", "512")
+assert fast == mode.startswith("test_fast")
+if fast:
+    assert value("-W") == "512" and steps in (1, 2) and (not gpu or decode)
+    assert value("--scheduler") == "lcm" and "--mmap" in sys.argv
+    assert "--vae-tiling" not in sys.argv and "--taesd-preview-only" not in sys.argv
+    assert Path(value("--taesd")) == home / "tiny decoder.safetensors"
+else:
+    assert steps == 4 and "--vae-tiling" in sys.argv
 assert "--disable-image-metadata" in sys.argv and value("--cfg-scale") == "1"
 assert Path(value("-m")) == home / "tiny checkpoint.gguf"
 prompt = Path(value("--prompt-file")).read_bytes()
@@ -82,9 +92,10 @@ assert out == Path("image.png")
 if mode.startswith("test_"):
     import json
     with (home / "calls").open("a") as log:
-        print(json.dumps([value("--backend"), value("-W"), value("--seed"), hashlib.sha256(prompt).hexdigest()]), file=log)
+        call = [value("--backend"), value("-W"), value("--seed"), hashlib.sha256(prompt).hexdigest()]
+        print(json.dumps(call + ([steps] if fast else [])), file=log)
     print("PRIVATE" * 3000)
-    print("[I] sampling started: method=lcm, steps=4 --- sampling.cpp:59")
+    print(f"[I] sampling started: method=lcm, steps={steps} --- sampling.cpp:59")
     if gpu and not decode and mode.startswith("test_lost"):
         out.write_bytes(b"partial")
         print("ggml_vulkan: device lost on Vulkan0 waiting for submission (nodes 2 to 3):")
@@ -92,15 +103,19 @@ if mode.startswith("test_"):
         sys.exit(1)
     if gpu and not decode and mode != "test_cpu_only":
         print("[V] unet compute buffer size: 90.32 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:1303")
-    for n in range(1, 5):
-        print(f"\r |=====>  | {n}/4 -  1.05s/it\x1b[K", end="", flush=True)
+    for n in range(1, steps + 1):
+        print(f"\r |=====>  | {n}/{steps} -  1.05s/it\x1b[K", end="", flush=True)
         if n == 1 and gpu and (mode == "test_both_fail" or (mode == "test_stop" and not mixed)):
             out.write_bytes(b"partial")
             print("\n[E] generate failed: unet graph execution failed on Vulkan0: VK_ERROR_DEVICE_LOST PRIVATE")
             sys.exit(1)
         time.sleep(.01)
     print("[I] sample completed in 0.04 s --- executor.cpp:22")
-    if decode and mode != "test_lost_no_proof":
+    if fast:
+        name = "vae" if mode == "test_fast_no_tae" or (gpu and mode == "test_fast_vae") else "taesd"
+        place = "MB(VRAM) on Vulkan0" if gpu and mode != "test_fast_cpu" else "MB(RAM) on CPU"
+        print(f"[V] {name} compute buffer size: 23.45 {place} (peak across 1 segment) --- execution_engine.cpp:1303")
+    elif decode and mode != "test_lost_no_proof":
         print("[V] vae compute buffer size: 23.45 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:1303")
         if mode == "test_lost_twice":
             print("ggml_vulkan: device lost on Vulkan0")
@@ -138,6 +153,12 @@ class DrawTests(unittest.TestCase):
                                          SHA256=hashlib.sha256(data).hexdigest()))
         install = self.enterContext(patch.object(draw.model, "install", side_effect=AssertionError))
         self.addCleanup(install.assert_not_called)
+        self.decoder = self.home / "tiny decoder.safetensors"
+        self.weights = b"tiny decoder"
+        self.enterContext(patch.multiple(draw.tae, MODEL=self.decoder, SIZE=len(self.weights),
+                                         SHA256=hashlib.sha256(self.weights).hexdigest()))
+        tae_install = self.enterContext(patch.object(draw.tae, "install", side_effect=AssertionError))
+        self.addCleanup(tae_install.assert_not_called)
         self.fixture = self.home / "fixture"
         self.fixture.write_bytes(png_fixture())
         self.mode = self.home / "mode"
@@ -185,6 +206,90 @@ class DrawTests(unittest.TestCase):
         binary.chmod(0o700)
         self.mode.write_text(mode)
         self.fixture.write_bytes(png_fixture(size))
+
+    def test_fast_requires_verified_decoder_without_fetch_or_silent_fallback(self):
+        self.add_gpu("test_fast", 512)
+        for action in ("fast", "fgpu", "fbench"):
+            self.assertFalse(draw.status()["fast"])
+            result = self.session.reply("lake", lambda e: None, threading.Event(), action=action)
+            self.assertIn("setup --fast", result["message"])
+            self.assertNotIn("target_met", result)
+            self.decoder.write_bytes(self.weights[::-1])
+        self.assertFalse((self.home / "calls").exists())
+        self.assertFalse(list(draw.pictures().glob("*.png")))
+
+    def test_fast_desktop_at_native_512_and_matched_benchmark(self):
+        self.add_gpu("test_fast", 512)
+        self.decoder.write_bytes(self.weights)
+        self.assertTrue(draw.status()["fast"])
+        self.ready()
+        prompt = "PRIVATE sunrise"
+        for action in ("fast", "fgpu", "fbench"):
+            if action == "fbench":
+                (draw.state_dir() / "fast-512-v1.txt").write_text("cpu 2 1 18.000\n")
+            self.command(action, prompt)
+            result = self.result("done")
+            self.assertTrue(result["fast"])
+            self.assertEqual(result["size"], 512)
+            self.assertEqual(result["steps"], 2 if action == "fbench" else 1)
+            self.assertEqual(result["png"], self.fixture.read_bytes())
+            self.assertNotIn("PRIVATE", str(result))
+            if action != "fast":
+                self.assertEqual(result["profile"], "decode")
+            if action != "fbench":
+                self.assertIs(result["target_met"], True)
+                self.assertNotIn("speedup", result)
+        self.assertNotIn("target_met", result)
+        self.assertEqual(result["speedup"], result["cpu_seconds"] / result["gpu_seconds"])
+        calls = [json.loads(t) for t in (self.home / "calls").read_text().splitlines()]
+        decode = "diffusion=cpu,te=cpu,vae=vulkan0"
+        self.assertEqual([c[0] for c in calls], ["cpu", decode, "cpu", decode])
+        self.assertEqual(calls[2][1:], calls[3][1:])
+        self.assertEqual(calls[3][1:], ["512", str(draw.BENCH_SEED),
+                                        hashlib.sha256(prompt.encode()).hexdigest(), result["steps"]])
+        self.assertEqual(len(list(draw.pictures().glob("*.png"))), 3)
+
+    def test_fast_miss_counts_preview_write_and_still_saves(self):
+        self.mode.write_text("test_fast")
+        self.decoder.write_bytes(self.weights)
+        save = draw.save_new
+        offset = 0
+
+        def slow(path, data):
+            nonlocal offset
+            save(path, data)
+            if path == self.session.preview:
+                offset += 31
+
+        with patch.object(draw, "save_new", slow), patch.object(draw, "monotonic", lambda: time.monotonic() + offset):
+            result = self.session.reply("lake", lambda e: None, threading.Event(), action="fast")
+        self.assertEqual(result["status"], "done", result)
+        self.assertLess(result["cpu_seconds"], 30)
+        self.assertGreater(result["elapsed"], 30)
+        self.assertIs(result["target_met"], False)
+        self.assertEqual((draw.pictures() / result["filename"]).read_bytes(), self.fixture.read_bytes())
+
+    def test_fast_benchmark_requires_taesd_on_actual_gpu(self):
+        self.add_gpu(size=512)
+        self.decoder.write_bytes(self.weights)
+        for mode in ("test_fast_vae", "test_fast_cpu"):
+            self.mode.write_text(mode)
+            result = self.session.reply("lake", lambda e: None, threading.Event(), action="fbench")
+            self.assertEqual(result["status"], "error", result)
+            self.assertGreater(result["cpu_seconds"], 0)
+            self.assertNotIn("speedup", result)
+            self.assertFalse((draw.state_dir() / "last-comparison.txt").exists())
+            self.assertFalse(list(draw.pictures().glob("*.png")))
+
+    def test_fast_cpu_rejects_full_vae_and_wrong_size(self):
+        self.decoder.write_bytes(self.weights)
+        for mode, size in (("test_fast_no_tae", 512), ("test_fast", 256)):
+            self.mode.write_text(mode)
+            self.fixture.write_bytes(png_fixture(size))
+            result = self.session.reply("lake", lambda e: None, threading.Event(), action="fast")
+            self.assertEqual(result["status"], "error")
+            self.assertNotIn("target_met", result)
+            self.assertFalse(list(draw.pictures().glob("*.png")))
 
     def test_benchmark_checks_both_engines_same_request_and_live_progress(self):
         self.add_gpu()
@@ -374,10 +479,17 @@ class DrawTests(unittest.TestCase):
         self.assertEqual(image["backend"], "gpu")
         for argv, action in ((["generate", "--preview", "--gpu", "lake"], "glow"),
                              (["generate", "--preview", "lake"], "low"),
+                             (["generate", "--fast", "lake"], "fast"),
+                             (["generate", "--fast", "--gpu", "lake"], "fgpu"),
+                             (["bench", "--fast"], "fbench"),
                              (["bench"], "bench"), (["bench", "--preview"], "mini")):
             with patch.object(draw, "terminal") as term:
                 draw.main(argv)
                 self.assertEqual(term.call_args.args[-1], action)
+        with patch.object(draw, "terminal") as term:
+            self.assertEqual(draw.main(["generate", "--fast", "--preview", "lake"]), 2)
+            self.assertEqual(draw.main(["bench", "--preview", "--fast"]), 2)
+            term.assert_not_called()
         self.assertIn("CPU が高速", draw.comparison_text(1, 2))
         self.assertIn("GPU が高速", draw.comparison_text(2, 1))
 

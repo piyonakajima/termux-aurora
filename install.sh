@@ -66,7 +66,7 @@ fi
 staging=$(mktemp -d "$PREFIX/tmp/aurora.XXXXXXXX")
 host_modules=(aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py
               aurora_model.py aurora_inference.py aurora_bridge.py aurora_llm.py
-              aurora_sd_model.py aurora_sd_log.py aurora_sd_install.sh aurora_draw.py)
+              aurora_sd_model.py aurora_taesd.py aurora_sd_log.py aurora_sd_install.sh aurora_draw.py)
 cleanup() {
     rm -f -- "$staging/owner" "$staging/launcher" "$staging/firefox" "$staging/traffic.dex"
     rm -f -- "${host_modules[@]/#/$staging/}"

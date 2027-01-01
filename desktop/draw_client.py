@@ -8,7 +8,7 @@ from prompt_client import PromptClient
 
 
 class DrawClient(PromptClient):
-    text_actions = ("ask", "gpu", "low", "glow", "bench", "mini")
+    text_actions = ("ask", "gpu", "low", "glow", "bench", "mini", "fast", "fgpu", "fbench")
 
     def __init__(self):
         super().__init__("draw", 1200)

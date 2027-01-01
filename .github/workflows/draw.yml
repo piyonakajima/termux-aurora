@@ -4,7 +4,9 @@ on:
     branches: [main]
     paths:
       - 'compat/aurora_draw.py'
+      - 'compat/aurora_sd_log.py'
       - 'compat/aurora_sd_model.py'
+      - 'compat/aurora_taesd.py'
       - 'compat/aurora_model.py'
       - 'compat/aurora_bridge.py'
       - 'tests/draw-live.sh'
@@ -16,12 +18,12 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check installation recovery with a simulated compiler
         run: bash tests/test_sd_install.sh
-      - name: Verify the pinned model and render with networking disabled
+      - name: Verify the pinned models and render offline with both decoders
         run: bash tests/draw-live.sh

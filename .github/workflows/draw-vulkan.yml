@@ -5,6 +5,7 @@ on:
     paths:
       - 'compat/aurora_draw.py'
       - 'compat/aurora_sd_log.py'
+      - 'compat/aurora_taesd.py'
       - 'tests/test_sd_log.py'
       - 'tests/draw-vulkan.sh'
       - '.github/workflows/draw-vulkan.yml'
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [preview256, segmented512, decode512]
+        suite: [preview256, segmented512, decode512, fast512]
     steps:
       - uses: actions/checkout@v6
         with:

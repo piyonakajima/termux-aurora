@@ -231,7 +231,7 @@ Aurora Draw turns a short English prompt into an illustration on your phone. Try
 
 [Model details, content advisory, GPU setup and speed test](docs/draw.md#english) (1.76 GB model)
 
-Open Aurora Draw from option 17 or run `aurora draw`. Choose a quick 256 × 256 draft or a 512 × 512 image. Both use four steps. On supported phones, you can add Vulkan and compare it with the CPU using the same prompt and seed. Termux saves the PNG to `~/Pictures/Aurora/`. Choose **Auroraにも保存** to save a second copy in Debian.
+Open Aurora Draw from option 17 or run `aurora draw`. Choose a quick 256 × 256 draft or a 512 × 512 image. Both use four steps. For faster 512 × 512 images with less detail, run `aurora draw setup --fast` to time one or two steps on your phone. On supported phones, you can add Vulkan and compare it with the CPU using the same prompt and seed. Termux saves the PNG to `~/Pictures/Aurora/`. Choose **Auroraにも保存** to save a second copy in Debian.
 
 Run `aurora draw status` to verify the model. Without Debian, run `bash start.sh draw setup` then `bash start.sh draw generate "mountain lake at sunrise"` from the checkout.
 

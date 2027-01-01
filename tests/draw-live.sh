@@ -21,8 +21,10 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path("compat").resolve()))
 import aurora_sd_model
+import aurora_taesd
 aurora_sd_model.install()
-print("Verified the pinned Hassaku LCM model.")
+aurora_taesd.install()
+print("Verified the pinned Hassaku LCM model and TAESD decoder.")
 PY
 # Set up a fresh network namespace, then drop all elevated privileges before
 # running either Python or sd-cli. Generated test data never leaves this job.
@@ -34,12 +36,22 @@ offline=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --c
 grep -q '1 / 4' "$temp/preview.log"
 grep -q '残り約' "$temp/preview.log"
 grep -q '100%' "$temp/preview.log"
+# Calibration renders stay private. Only the explicit --fast request below
+# should add a third PNG. Runner wall times are not mobile benchmarks.
+TIMEFORMAT='Offline CPU fast calibration took %3R s'
+time "${offline[@]}" python3 -I -B compat/aurora_draw.py setup --fast
+images=("$HOME"/Pictures/Aurora/*.png)
+[[ ${#images[@]} == 2 ]]
+TIMEFORMAT='Offline CPU fast 512 x 512 render took %3R s'
+time "${offline[@]}" bash bin/aurora draw generate --fast "mountain lake, sunrise, no people" | tee "$temp/fast.log"
+grep -q '100%' "$temp/fast.log"
+grep -q '高速 512 × 512.*CPU.*[12]ステップ' "$temp/fast.log"
 python3 -I -B - <<'PY'
 from pathlib import Path
 import stat
 import zlib
 images = list((Path.home() / 'Pictures/Aurora').glob('*.png'))
-assert len(images) == 2
+assert len(images) == 3
 sizes = []
 for path in images:
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -60,5 +72,5 @@ for path in images:
     assert len(compressed) > 8192
     assert len(zlib.decompress(compressed)) in (size * (size * 3 + 1), size * (size * 4 + 1))
     print(f'Offline PNG passed: {size} x {size}, {len(data)} bytes')
-assert sorted(sizes) == [256, 512]
+assert sorted(sizes) == [256, 512, 512]
 PY

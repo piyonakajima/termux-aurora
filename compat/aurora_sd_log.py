@@ -34,11 +34,11 @@ _BAR = re.compile(r"\|[=> ]{1,50}\| +(\d{1,5})/(\d{1,5}) - +[0-9.]+(?:s/it|it/s)
 # This is emitted *after* compute, unlike the list of devices or the placement
 # plan. Dry runs lower log levels to debug. A VAE event is proof only for a
 # run explicitly requesting GPU decoding, never for GPU denoising.
-_COMPUTE_STAGE = {"unet": "sampling", "vae": "decoding"}
-_COMPUTE = re.compile(r"\[V\] (unet|vae) compute buffer size: (\d{1,9}\.\d{2}) MB\(VRAM\) "
-                      r"on (Vulkan\d{1,3}) \(peak across [1-9]\d* segments?\) "
+_COMPUTE_STAGE = {"unet": "sampling", "vae": "decoding", "taesd": "decoding"}
+_COMPUTE = re.compile(r"\[V\] (unet|vae|taesd) compute buffer size: (\d{1,9}\.\d{2}) MB"
+                      r"(?:\(VRAM\) on (Vulkan\d{1,3})|\(RAM\) on (CPU)) \(peak across [1-9]\d* segments?\) "
                       r"--- execution_engine\.cpp:[1-9]\d*", re.ASCII)
-_START = re.compile(r"(?:\[I\] )?sampling started: method=lcm, steps=4 --- sampling\.cpp:\d+", re.I)
+_START = re.compile(r"(?:\[I\] )?sampling started: method=lcm, steps=(1|2|4) --- sampling\.cpp:\d+", re.I)
 _END = re.compile(r"(?:\[I\] )?(sample|vae_decode|DGL execution) completed in [0-9.]+ m?s "
                   r"--- executor\.cpp:\d+")
 _FALLBACK = re.compile(r"(?:fall(?:ing)? ?back|switch(?:ed|ing)?) to (?:the )?cpu\b", re.I)
@@ -71,24 +71,29 @@ _CAUSES = (
 
 
 class RenderLog:
-    """One four-step run. Percent is stage-weighted, not an elapsed-time clock."""
+    """One run. Percent is stage-weighted, not an elapsed-time clock."""
 
-    def __init__(self, backend, component="unet"):
-        if component not in _COMPUTE_STAGE:
-            raise ValueError("unsupported GPU component")
+    def __init__(self, backend, component="unet", steps=4):
+        if component not in _COMPUTE_STAGE or steps not in (1, 2, 4):
+            raise ValueError("unsupported render settings")
         self.component = component
         self.backend = backend.lower()
-        self.gpu_confirmed = False
+        self.confirmed = False
+        self.started = False
         self.failed = False
         self.error_code = ""
         self.step = 0
-        self.total = 4
+        self.total = steps
         self.tiles_done = self.tiles_total = 0
         self.stage = "loading"
         self.percent = 0
         self._priority = -1
         self._diagnosis = ""
         self._node = ""
+
+    @property
+    def gpu_confirmed(self):
+        return self.backend != "cpu" and self.confirmed
 
     def _diagnose(self, line):
         source = _SOURCE.search(line)
@@ -123,26 +128,28 @@ class RenderLog:
             self._diagnose(line)
         if self.error_code == "DEVICE_LOST":
             self.failed = True
-            self.gpu_confirmed = False
+            self.confirmed = False
             node = _NODE.fullmatch(line)
             if not self._node and node and node[2] in _OPS:
                 self._node = f" 送信内 #{int(node[1])} {node[2]}"
             return None
         if line.startswith("[E] ") or _FALLBACK.search(line):
             self.failed = True
-            self.gpu_confirmed = False
+            self.confirmed = False
             return None
         if line.startswith("[I] Detected model family: "):
             return self._update("loading", 2)
         if line.startswith("[I] Conditioner model weights: "):
             return self._update("encoding", 6)
-        if _START.fullmatch(line):
+        start = _START.fullmatch(line)
+        if start and int(start[1]) == self.total:
+            self.started = True
             return self._update("sampling", 10)
-        if self.stage == _COMPUTE_STAGE[self.component] and not self.failed:
+        if self.started and self.stage == _COMPUTE_STAGE[self.component] and not self.failed:
             match = _COMPUTE.fullmatch(line)
-            if (match and match[1] == self.component and match[3].lower() == self.backend
+            if (match and match[1] == self.component and (match[3] or match[4]).lower() == self.backend
                     and float(match[2]) > 0):
-                self.gpu_confirmed = True
+                self.confirmed = True
         match = _END.fullmatch(line)
         if match:
             if match[1] == "sample":
@@ -156,7 +163,7 @@ class RenderLog:
                 return None
             if self.stage == "sampling" and count == self.total and done > self.step:
                 self.step = done
-                return self._update("sampling" if done < count else "decoding", 10 + 18 * done)
+                return self._update("sampling" if done < count else "decoding", 10 + 72 * done // count)
             if self.stage == "decoding":
                 self.tiles_done, self.tiles_total = done, count
                 return self._update("decoding", 82 + 16 * done // count)

@@ -131,6 +131,81 @@ class DrawingUI(unittest.TestCase):
                        elapsed=20, device="Adreno", seed=770))
         self.assertIn("Adreno", a.notice.configure.call_args.kwargs["text"])
 
+    def test_fast_setup_copy_recheck_and_gpu_choice(self):
+        self.feed(dict(status="ready", gpu=True, fast=False))
+        a = self.app
+        self.assertEqual((a.preset, a.processor), (512, "gpu"))
+        a.options["fast"].invoke()
+        self.assertEqual(a.size, 512)
+        a.submit()
+        self.client.send.assert_called_once_with("status")
+        self.assertEqual(a.primary.configure.call_args.kwargs["text"], "再確認")
+        self.assertIn("aurora draw setup --fast",
+                      [c.kwargs["text"] for c in a.canvas.create_text.call_args_list[-3:]])
+        a.copy.invoke()
+        self.root.clipboard_append.assert_called_once_with("aurora draw setup --fast")
+        a.primary.invoke()
+        self.client.send.assert_called_with("status")
+        self.feed(dict(status="ready", gpu=True, fast=True, fast_steps=2, fast_gpu=True))
+        self.assertIsNone(a.setup_command)
+        self.assertEqual((a.preset, a.processor), ("fast", "gpu"))
+        self.assertIn("CPU描画＋GPU復元", a.mode.configure.call_args.kwargs["text"])
+        self.assertIn("2ステップ", a.mode.configure.call_args.kwargs["text"])
+        a.primary.invoke()
+        self.client.send.assert_called_with("fgpu", draw.EXAMPLE)
+        self.assertIn("CPU描画＋GPU復元", a.canvas.create_text.call_args_list[-3].kwargs["text"])
+        self.feed(dict(status="done", backend="gpu", profile="decode", fast=True, steps=2,
+                       elapsed=31.03, target_met=False, png=PNG, filename=NAME, seed=123))
+        notice = a.notice.configure.call_args.kwargs["text"]
+        for text in ("31.03秒", "2ステップ", "30秒超過", "123"):
+            self.assertIn(text, notice)
+        self.assertNotIn("30秒以内", notice)
+
+    def test_fast_selects_measured_cpu_and_shows_end_to_end_result(self):
+        a = self.app
+        self.feed(dict(status="ready", gpu=True, fast=True, fast_steps=1, fast_gpu=False))
+        self.assertEqual((a.preset, a.size, a.processor), ("fast", 512, "cpu"))
+        self.assertIn("30秒以内が目標", a.notice.configure.call_args.kwargs["text"])
+        self.assertIn("標準より細部", a.notice.configure.call_args.kwargs["text"])
+        self.assertIn("1ステップ", a.mode.configure.call_args.kwargs["text"])
+        a.primary.invoke()
+        self.client.send.assert_called_with("fast", draw.EXAMPLE)
+        a.options[256].invoke()
+        self.assertEqual(a.preset, "fast")
+        self.feed(dict(status="done", backend="cpu", fast=True, steps=1, png=PNG,
+                       filename=NAME, elapsed=30, target_met=True, seed=42))
+        notice = a.notice.configure.call_args.kwargs["text"]
+        for text in ("30.00秒", "1ステップ", "30秒以内"):
+            self.assertIn(text, notice)
+        a.options[512].invoke()
+        self.assertIn("4ステップ", a.mode.configure.call_args.kwargs["text"])
+        a.primary.invoke()
+        self.client.send.assert_called_with("gpu", draw.EXAMPLE)
+
+    def test_fast_cpu_only_and_explicit_compare(self):
+        a = self.app
+        self.feed(dict(status="ready", gpu=False, fast=True, fast_steps=2, fast_gpu=False))
+        a.submit()
+        self.client.send.assert_called_with("fast", draw.EXAMPLE)
+        a.escape(None)
+        self.client.send.assert_called_with("cancel")
+        self.feed(dict(status="cancelled"))
+        a.options["compare"].invoke()
+        a.copy.invoke()
+        self.root.clipboard_append.assert_called_once_with("aurora draw setup --gpu")
+        a.primary.invoke()
+        self.feed(dict(status="ready", gpu=True, fast=True, fast_steps=2, fast_gpu=True))
+        a.primary.invoke()
+        self.client.send.assert_called_with("fbench", draw.EXAMPLE)
+        self.assertEqual(a.deadline, self.now.return_value + draw.TIMEOUT["bench"])
+        self.feed(dict(status="done", backend="gpu", profile="decode", fast=True, steps=2,
+                       png=PNG, filename=NAME, cpu_seconds=39, gpu_seconds=26, speedup=1.5,
+                       elapsed=26, seed=77))
+        self.assertIn("1.50 倍速", a.measurement[0])
+        self.assertIn("CPU描画＋GPU復元", a.measurement[1])
+        self.assertNotIn("30秒", a.notice.configure.call_args.kwargs["text"])
+        self.assertEqual(set(draw.DrawClient.text_actions), draw.JOBS)
+
     def test_progress_and_benchmark(self):
         a = self.app
         self.feed(dict(status="ready", gpu=True))
@@ -284,7 +359,9 @@ class DrawingUI(unittest.TestCase):
     def test_fold_and_keyboard_bounds(self):
         self.ready()
         a = self.app
-        for width, height in ((560, 788), (320, 540), (300, 164), (650, 320), (1120, 1240), (1050, 1790)):
+        a.options["fast"].invoke()
+        for width, height in ((560, 788), (320, 540), (300, 164), (478, 500),
+                              (650, 320), (1120, 1240), (1050, 1790)):
             with self.subTest(width=width, height=height):
                 self.root.winfo_screenwidth.return_value = width
                 self.root.winfo_screenheight.return_value = height
@@ -302,6 +379,9 @@ class DrawingUI(unittest.TestCase):
                 for button in a.options.values():
                     box = button.place.call_args.kwargs
                     self.assertLessEqual(box["y"] + box["height"], a.canvas.place.call_args.kwargs["y"])
+                sizes = [a.options[k].place.call_args.kwargs for k in (256, "fast", 512)]
+                for left, right in zip(sizes, sizes[1:]):
+                    self.assertLessEqual(left["x"] + left["width"], right["x"])
 
     def test_copy_rejects_untrusted_paths_and_collisions(self):
         with tempfile.TemporaryDirectory() as directory, patch("draw.Path.home", return_value=Path(directory)):

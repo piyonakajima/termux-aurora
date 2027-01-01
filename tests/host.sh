@@ -884,7 +884,7 @@ MOCK
     rm "$PREFIX/bin/app_process"
 )
 (
-    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py aurora_llm.py aurora_model.py aurora_inference.py aurora_bridge.py aurora_draw.py aurora_sd_model.py aurora_sd_log.py aurora_sd_install.sh; do
+    for file in aurora_gpu.py aurora_batch.py aurora_lan.py aurora_compare.py aurora_cluster.py aurora_llm.py aurora_model.py aurora_inference.py aurora_bridge.py aurora_draw.py aurora_sd_model.py aurora_taesd.py aurora_sd_log.py aurora_sd_install.sh; do
         cmp "compat/$file" "$PREFIX/libexec/$file"
     done
     aurora cluster nodes | grep -F '0台'
@@ -931,6 +931,10 @@ MOCK
 )
 (
     expect_failure aurora draw _serve "$tmp"
+    expect_failure aurora draw setup --fast
+    grep -Fq 'aurora draw setup' "$tmp/output"
+    expect_failure aurora draw generate --fast 'lake'
+    expect_failure aurora draw bench --fast
     expect_failure aurora draw setup bad
     expect_failure aurora draw setup --gpu bad
     expect_failure aurora draw status --gpu

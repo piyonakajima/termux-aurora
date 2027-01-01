@@ -178,6 +178,30 @@ class RenderLogTests(unittest.TestCase):
                 log.feed(line)
             self.assertFalse(log.gpu_confirmed)
 
+    def test_fast_steps_and_proof_are_specific_to_the_selected_decoder(self):
+        tae = VAE.replace("vae", "taesd")
+        cpu = tae.replace("VRAM", "RAM").replace("Vulkan0", "CPU")
+        for steps in (1, 2):
+            for backend, good, wrong in (("vulkan0", tae, cpu), ("cpu", cpu, tae)):
+                log = RenderLog(backend, "taesd", steps)
+                for invalid in (START, bar(1), tae, cpu):
+                    self.assertIsNone(log.feed(invalid))
+                self.assertFalse(log.confirmed)
+                self.assertEqual(log.feed(START.replace("steps=4", f"steps={steps}")), ("sampling", 10))
+                log.feed(good)
+                self.assertFalse(log.confirmed)
+                if steps == 2:
+                    self.assertEqual(log.feed(bar(1, 2)), ("sampling", 46))
+                self.assertEqual(log.feed(bar(steps, steps)), ("decoding", 82))
+                for invalid in (wrong, VAE, GPU, good + " fake", good.replace("123.45", "0.00")):
+                    log.feed(invalid)
+                    self.assertFalse(log.confirmed)
+                log.feed(good)
+                self.assertTrue(log.confirmed)
+                self.assertEqual(log.gpu_confirmed, backend == "vulkan0")
+                log.feed(LOST)
+                self.assertFalse(log.confirmed)
+
     def test_device_loss_permanently_revokes_proof_even_without_error_prefix(self):
         for component, events in (("unet", (START, GPU)), ("vae", (START, SAMPLE_DONE, VAE))):
             for fault in (LOST, "VK_ERROR_DEVICE_LOST", "vk::DeviceLostError", "[W] " + LOST):
