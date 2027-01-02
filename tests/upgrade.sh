@@ -6,8 +6,16 @@ t=$(mktemp -d)
 trap 'rm -rf -- "$t"' EXIT
 mkdir -p "$t"/{opt,mnt,usr/share,bin}
 cp -R "$src/desktop/." "$t/mnt/"
+# Exercise the same installer function without any network requests.
+cat >"$t/mnt/piyo-band-player" <<'PY'
+from pathlib import Path
+import sys
+assert sys.argv[1:] == ["--provision"]
+Path(__file__).with_name("PiyoBand-Player-test.zip").write_bytes(b"offline test")
+PY
 {
     echo 'set -euo pipefail'
+    sed -n '/^install_player() {/,/^}/p' "$src/desktop/provision.sh" | sed "s|/mnt/|$t/mnt/|g"
     sed -n '/^# Begin desktop transaction/,$p' "$src/desktop/provision.sh" |
         sed -e "s|/opt/|$t/opt/|g" -e "s|/usr/share|$t/usr/share|g" -e "s|/usr/local/bin|$t/usr/local/bin|g" -e "s|^cd /mnt|cd \"$t/mnt\"|"
 } >"$t/install"
@@ -31,6 +39,7 @@ if bash "$t/install" 2>/dev/null; then exit 1; fi
 mv "$live" "$t/foreign"
 
 bash "$t/install"
+[[ -x $live/piyo-band-player && -s $live/PiyoBand-Player-test.zip && -s $live/icons/piyoband.svg ]]
 [[ -x $t/usr/local/bin/aurora-dev && $(readlink "$t/usr/local/bin/aurora-dev") == "$live/dev.sh" ]]
 echo custom >"$live/icons/local.svg"
 css=$t/usr/share/themes/Aurora/gtk-3.0/gtk.css
