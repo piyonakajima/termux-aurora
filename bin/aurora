@@ -27,6 +27,7 @@ aurora llm setup  ローカル AI を導入してテスト（Qwen、初回約1.2
 aurora llm  デスクトップで Qwen と会話
 aurora llm chat|bench [--gpu]  Termux で会話、または速度測定
 aurora llm status  モデルの検証
+aurora world  AI ダンジョン・デスクトップ住人（オフライン）
 aurora cluster  クラスタ管理を開く（単体・分散比較）
 aurora cluster worker [IP] [--reset]  子機で計算を受け付ける（Ctrl+C で停止）
 aurora cluster pair IP | nodes | remove 番号 | compare  子機の登録、一覧、削除、分散比較
@@ -75,6 +76,7 @@ troubleshoot() {
   aurora help audio      音が出ない
   aurora help draw       画像生成の準備と保存先
   aurora help llm        ローカル AI の導入と会話
+  aurora help world      AI ワールドの遊び方
   aurora help cluster    クラスタ管理と GPU 測定
   aurora help dev        AI ツール、tmux、ログイン
   aurora help auto       仕事を登録、待機を開始・停止
@@ -229,6 +231,15 @@ Termux の ~/Pictures/Aurora に PNG を保存します。
 GPU での描画を確認できなければ比較を中止します。準備後はオフラインで使えます。
 TEXT
             ;;
+        world) cat <<'TEXT'
+Aurora World は既存の Qwen を共有する端末内ゲームです。
+  aurora world  AI ダンジョンと住人ミカを開く
+  aurora llm setup  モデルが未導入の場合のみ、オンラインで初回の準備
+モデルがなくても探索・保存・明示的な記憶機能を利用できます。
+画面の「常駐」は Aurora が開いている間に住人を手前に表示します。
+通常の Qwen を使う場合は「中止 / 解放」を押してください。
+TEXT
+            ;;
         llm) cat <<'TEXT'
 初回は 64 ビット版の Termux で aurora llm setup を実行してください。
 Python と llama.cpp を用意し、Qwen3.5-2B Q4_K_M（約1.28 GB）を
@@ -358,6 +369,15 @@ case ${1:-} in
     -h|--help) usage; exit 0 ;;
     help) (( $# <= 2 )) || die 'aurora help の後に症状を1つ指定します。'
           troubleshoot "${2:-}"; exit 0 ;;
+    world)
+        shift
+        case ${1:-} in
+            ''|--lite|--safe|--manual|--dpi|--hidpi)
+                lite=1
+                guest_options+=(AURORA_OPEN_WORLD=1) ;;
+            help|-h|--help) troubleshoot world; exit ;;
+            *) troubleshoot world >&2; exit 2 ;;
+        esac ;;
     draw)
         shift
         case ${1:-} in
@@ -898,6 +918,7 @@ command -v termux-x11 >/dev/null || die 'termux-x11 がありません。bash in
 [[ ! -L $display_lock && ( ! -e $display_lock || -f $display_lock ) ]] || die '画面のロックファイルを確認できません。'
 exec 8>>"$display_lock"
 if ! flock -n 8; then
+    [[ " ${guest_options[*]} " != *" AURORA_OPEN_WORLD=1 "* ]] || die '起動中の Aurora の左上の山から「AI ワールド」を選んでください。'
     [[ " ${guest_options[*]} " != *" AURORA_OPEN_CLUSTER=1 "* ]] || die '起動中の Aurora の左上の山から「クラスタ管理」を選んでください。'
     [[ $mode != dev ]] || die '起動中の Aurora の左上の山から「AI 開発」を選んでください。'
     (( ! youtube_compat )) || die '作業を保存して Aurora からログアウトし、もう一度互換モードを起動してください。'

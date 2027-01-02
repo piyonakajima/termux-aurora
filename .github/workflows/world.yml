@@ -1,0 +1,30 @@
+name: Aurora World offline checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/world*.py'
+      - 'desktop/icons/world.svg'
+      - 'compat/aurora_llm.py'
+      - 'tests/test_world.py'
+      - 'tests/world-gui.py'
+      - '.github/workflows/world.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends python3-tk xvfb xauth fonts-noto-cjk
+      - run: |
+          python3 -m unittest discover -s tests -p test_world.py
+          python3 -m unittest discover -s tests -p test_llm_bridge.py
+      - name: Actual Fold-width desktop controls with network-disabled Python
+        run: |
+          xvfb-run -a -s "-screen 0 1100x850x24" /usr/bin/python3 tests/world-gui.py
+          xvfb-run -a -s "-screen 0 420x860x24" /usr/bin/python3 tests/world-gui.py

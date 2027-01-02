@@ -520,6 +520,7 @@ class Desktop:
                 (BY_ICON["cluster"].name, partial(self.launch, BY_ICON["cluster"])),
                 (BY_ICON["qwen"].name, partial(self.launch, BY_ICON["qwen"])),
                 (BY_ICON["draw"].name, partial(self.launch, BY_ICON["draw"])),
+                (BY_ICON["world"].name, partial(self.launch, BY_ICON["world"])),
                 ("使い方", self.help), None, ("ログアウト…", self.logout)]
 
     def file_menu(self):
@@ -642,6 +643,8 @@ def activate(app):
         GLib.timeout_add(500, app.desktop.launch, BY_ICON["qwen"])
     elif os.environ.pop("AURORA_OPEN_DRAW", None) == "1":
         GLib.timeout_add(500, app.desktop.launch, BY_ICON["draw"])
+    elif os.environ.pop("AURORA_OPEN_WORLD", None) == "1":
+        GLib.timeout_add(500, app.desktop.launch, BY_ICON["world"])
 
 
 def ready():

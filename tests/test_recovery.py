@@ -9,7 +9,7 @@ from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 from browser import Browsers
-from model import APPS, CLUSTER, DRAW, QWEN, SEARCH_APPS, app_for, results
+from model import APPS, CLUSTER, DRAW, QWEN, WORLD, SEARCH_APPS, app_for, results
 from popover import Menu
 from recovery import Desktop
 
@@ -244,16 +244,23 @@ class TestRecovery(unittest.TestCase):
     def test_cluster_search_and_menu(self):
         self.assertEqual(app_for("AuroraCluster"), CLUSTER)
         self.assertEqual(CLUSTER.name, "クラスタ管理")
-        self.check_search_and_menu(CLUSTER, ("GPU", "cluster", "クラスタ管理", "クラスター"), 3)
+        self.check_search_and_menu(CLUSTER, ("GPU", "cluster", "クラスタ管理", "クラスター"), 4)
 
     def test_qwen_search_and_menu(self):
         self.assertEqual(app_for("AuroraQwen"), QWEN)
         self.assertEqual(QWEN.name, "ローカルAI（Qwen）")
-        self.check_search_and_menu(QWEN, ("Qwen", "LLM", "ローカルAI", "チャット"), 2)
+        self.check_search_and_menu(QWEN, ("Qwen", "LLM", "ローカルAI", "チャット"), 3)
 
     def test_draw_search_and_menu(self):
         self.assertEqual(app_for("AuroraDraw"), DRAW)
-        self.check_search_and_menu(DRAW, ("画像生成", "Hassaku", "draw", "イラスト"), 1)
+        self.check_search_and_menu(DRAW, ("画像生成", "Hassaku", "draw", "イラスト"), 2)
+
+    def test_world_search_and_menu(self):
+        self.assertEqual(app_for("AuroraWorld"), WORLD)
+        self.check_search_and_menu(WORLD, ("ダンジョン", "住人", "world", "ミカ"), 1)
+
+    def test_world_starts_once_and_raises_existing_window(self):
+        self.check_single_instance(WORLD, "WORLD", "AuroraWorld", "/opt/aurora/world.py")
 
     def test_draw_starts_once_and_raises_existing_window(self):
         self.check_single_instance(DRAW, "DRAW", "AuroraDraw", "/opt/aurora/draw.py")

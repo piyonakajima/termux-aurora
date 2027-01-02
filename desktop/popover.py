@@ -83,6 +83,7 @@ class Menu:
             ("cluster", BY_ICON["cluster"].name, launch("cluster")),
             ("qwen", BY_ICON["qwen"].name, launch("qwen")),
             ("draw", BY_ICON["draw"].name, launch("draw")),
+            ("world", BY_ICON["world"].name, launch("world")),
             (None, "ログアウト…", desktop.logout),
         ]
         if controls:

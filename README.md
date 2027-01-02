@@ -72,9 +72,10 @@ Save your work and choose **ログアウト** (Log out) from the mountain menu a
 | [`aurora cluster`](#local-gpu-benchmark) | GPU tests and [multi-phone comparisons](#compare-phones) |
 | [`aurora llm`](#local-qwen-chat) | Offline Qwen chat on this phone |
 | [`aurora draw`](#offline-image-generation) | Offline illustration with Aurora Draw |
+| [`aurora world`](docs/world.md#english) | Offline AI dungeon and desktop resident |
 
 <details>
-<summary>All 17 launch options, including Firefox recovery and TV mirroring</summary>
+<summary>All 18 launch options, including Firefox recovery and TV mirroring</summary>
 
 Run this in Termux and enter a number. Enter 0 to quit.
 
@@ -101,6 +102,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 15 | [GPU tests and cluster management](#local-gpu-benchmark) | `aurora cluster` |
 | 16 | [Local Qwen chat](#local-qwen-chat) | `aurora llm` |
 | 17 | [Aurora Draw (image generation)](#offline-image-generation) | `aurora draw` |
+| 18 | [AI World](docs/world.md#english) | `aurora world` |
 
 For 2, 3, 4, 11 and 12, switch to Termux:X11 yourself after `[4/4]`. See [Firefox recovery](#troubleshooting) before using 11 or 12.
 
@@ -224,6 +226,10 @@ aurora llm setup && aurora llm
 Next time, run `aurora llm` or choose option 16 (ローカルAI（Qwen）). Chat runs offline on one phone and saves no transcript. For terminal chat, use `aurora llm chat`, `/clear` to reset and `/exit` to quit. Without Debian, run `bash start.sh llm setup` then `bash start.sh llm chat` from the checkout.
 
 Use `aurora llm status` to verify the model’s SHA-256 and `aurora llm bench` to measure generation speed in tokens per second on the CPU (default). To try experimental GPU inference, run `pkg install llama-cpp-backend-vulkan`, then `aurora llm bench --gpu` or `aurora llm chat --gpu`.
+
+## Aurora World
+
+**[Aurora World](docs/world.md#english)** — explore an offline dungeon and meet Mika, a resident who remembers the adventures you explicitly share. Uses your existing Qwen model.
 
 ## Offline image generation
 

@@ -81,6 +81,17 @@ class SessionTests(Offline):
         self.assertEqual(session.history[-1][0], "続き")
         self.assertEqual(self.generate.call_count, 12)
 
+    def test_world_turn_is_stateless_and_shares_loaded_engine(self):
+        session = self.session()
+        self.ask(session, "private chat")
+        for prompt in ("dungeon", "resident"):
+            result = session.reply(prompt, lambda _: None, threading.Event(), action="world")
+            self.assertEqual(result["status"], "done")
+            self.assertEqual(self.last_turns(), [("system", host.PROMPT), ("user", prompt)])
+            self.assertEqual(self.generate.call_args.kwargs["limit"], 160)
+        self.assertEqual(session.history, [("private chat", "回答です。")])
+        self.engine.assert_called_once()
+
     def test_one_model_lock_and_failed_turns(self):
         first, second = self.session(), self.session()
         self.assertEqual(self.ask(first, "最初")["status"], "done")
@@ -232,6 +243,24 @@ class PipeTests(Offline):
         host.write_event(self.output, "other", dict(status="done"))
         host.write_event(self.output, self.client.session, dict(status="unknown"))
         self.assertEqual(self.statuses(), ["ready"])
+
+    def test_world_client_two_views_share_bridge(self):
+        from world import WorldClient
+        self.client.close()
+        self.client = WorldClient(str(self.home))
+        self.addCleanup(self.client.close)
+        self.command("status")
+        self.assertEqual(self.statuses(), ["ready"])
+        for prompt in ("dungeon", "resident"):
+            self.command("world", prompt)
+            self.finish()
+            self.assertEqual(self.statuses(), ["loading", "delta", "delta", "done"])
+            self.assertEqual(self.last_turns(), [("system", host.PROMPT), ("user", prompt)])
+            self.assertEqual(self.bridge.session.history, [])
+        self.engine.assert_called_once()
+        self.assertTrue(self.connect().busy)
+        self.command("close")
+        self.assertIsNone(self.bridge.session.lock)
 
     def test_paths_must_be_pipes(self):
         self.client.close()

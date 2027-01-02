@@ -43,6 +43,8 @@ def messages(history, text):
 
 
 class Session:
+    text_actions = ("ask", "world")
+
     def __init__(self, gpu=False):
         self.history = []
         self.gpu = gpu
@@ -73,7 +75,7 @@ class Session:
                 raise InferenceError("別の画面で Qwen を使用中です。その会話を閉じてから再試行してください。") from None
             self.engine = Engine(model.MODEL, gpu=self.gpu)
 
-    def reply(self, text, emit, cancel, limit=512):
+    def reply(self, text, emit, cancel, limit=512, action="ask"):
         info = status()
         if info["status"] != "ready":
             return info
@@ -85,7 +87,9 @@ class Session:
             if not cancel.is_set():
                 emit(event)
         try:
-            turns = messages(self.history, text)
+            turns = messages(self.history if action == "ask" else [], text)
+            if action == "world":
+                limit = min(limit, 160)
             self.load()
             stats = self.engine.generate(turns, forward, cancel, limit=limit)
             if cancel.is_set():
@@ -94,8 +98,9 @@ class Session:
             answer = "".join(parts)
             if not answer.strip():
                 raise InferenceError("回答を受け取れませんでした。もう一度お試しください。")
-            self.history.append((text, answer))
-            self.history = self.history[-8:]
+            if action == "ask":
+                self.history.append((text, answer))
+                self.history = self.history[-8:]
             self.last_use = monotonic()
             return dict(status="done", **stats)
         except (OSError, InferenceError, ValueError) as exc:

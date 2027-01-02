@@ -68,9 +68,10 @@ bash install.sh && aurora
 | [`aurora cluster`](#本机-gpu-测试) | 测试本机 GPU 性能，对比单机和多机耗时 |
 | [`aurora llm`](#本地-qwen-对话) | 在本机与 Qwen 离线对话 |
 | [`aurora draw`](#离线生成图片) | 用 Aurora Draw 离线绘制插画 |
+| [`aurora world`](world.md#简体中文) | 离线 AI 地牢和桌面住民 |
 
 <details>
-<summary>查看全部 17 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
+<summary>查看全部 18 个启动选项，包括 Firefox 兼容模式和电视投屏</summary>
 
 在 Termux 里运行这条命令，输入编号选择功能。输入 0 退出菜单。
 
@@ -97,6 +98,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 15 | [GPU 测试和集群管理](#本机-gpu-测试) | `aurora cluster` |
 | 16 | [本地 Qwen 对话](#本地-qwen-对话) | `aurora llm` |
 | 17 | [Aurora Draw（生成图片）](#离线生成图片) | `aurora draw` |
+| 18 | [AI 世界](world.md#简体中文) | `aurora world` |
 
 选择 2、3、4、11 或 12 时，等到出现 `[4/4]` 再手动切换到 Termux:X11。使用 11 或 12 前，先查看 [Firefox 故障排查](#常见问题)。
 
@@ -212,6 +214,10 @@ aurora llm setup && aurora llm
 以后运行 `aurora llm` 或选择启动菜单第 16 项「ローカルAI（Qwen）」即可。模型只在本机离线运行，不保存聊天记录。用 `aurora llm chat` 在终端对话，输入 `/clear` 重置对话，`/exit` 退出。未安装 Debian 时，可在仓库目录中依次运行 `bash start.sh llm setup` 和 `bash start.sh llm chat`。
 
 运行 `aurora llm status` 校验模型的 SHA-256，运行 `aurora llm bench` 测量默认 CPU 模式下的生成速度（token/秒）。如需试用实验性的 GPU 推理，先运行 `pkg install llama-cpp-backend-vulkan`，再运行 `aurora llm bench --gpu` 或 `aurora llm chat --gpu`。
+
+## Aurora World
+
+**[Aurora World](world.md#简体中文)** — 在本机探索地牢，并将冒险记忆交给桌面住民 Mika。共用现有 Qwen 模型。
 
 ## 离线生成图片
 

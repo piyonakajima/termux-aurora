@@ -39,3 +39,25 @@ print("Recovered verified GGUF without os.link, copying or downloading.")
 RECOVER
 "${llm[@]}" status
 printf '日本の首都の名前だけを教えて。\n/exit\n' | "${llm[@]}" chat
+# Reuse the installed local model for both independent World turns. No model
+# download is allowed; the engine already binds only to loopback.
+python3 -I -B - <<'WORLD'
+import sys, threading
+from pathlib import Path
+from unittest.mock import patch
+sys.path[:0] = [str(Path("compat").resolve()), str(Path("desktop").resolve())]
+import aurora_llm as host
+from world_state import dungeon_prompt, resident_prompt, fresh_game, fresh_memory
+session = host.Session()
+try:
+    with patch.object(host.model, "HTTPSConnection", side_effect=AssertionError("unexpected download")):
+        for prompt in (dungeon_prompt(fresh_game(42)), resident_prompt(fresh_memory(), "こんにちは")):
+            output = []
+            reply = session.reply(prompt, lambda event: output.append(event.get("text", "")),
+                                  threading.Event(), limit=72, action="world")
+            assert reply["status"] == "done" and "".join(output).strip(), reply
+            assert session.history == []
+            print("World local model response:", "".join(output)[:100])
+finally:
+    session.clear()
+WORLD

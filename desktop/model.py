@@ -40,7 +40,9 @@ QWEN = App("qwen", "ローカルAI（Qwen）", ("python3", "/opt/aurora/qwen.py"
            "aurora llm qwen チャット ローカルLLM オフライン")
 DRAW = App("draw", "Aurora Draw（画像生成）", ("python3", "/opt/aurora/draw.py"), ("auroradraw",),
            "aurora draw hassaku lcm stable diffusion イラスト 画像生成 オフライン")
-SEARCH_APPS = (*APPS, DEV, CAST, CLUSTER, QWEN, DRAW)
+WORLD = App("world", "AI ワールド（ダンジョン・住人）", ("python3", "/opt/aurora/world.py"),
+            ("auroraworld",), "aurora world AI ダンジョン デスクトップ住人 オフライン ミカ")
+SEARCH_APPS = (*APPS, DEV, CAST, CLUSTER, QWEN, DRAW, WORLD)
 BY_ICON = {a.icon: a for a in SEARCH_APPS}
 
 

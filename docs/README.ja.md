@@ -68,9 +68,10 @@ Termux を手前に出したまま `[4/4]` を待ちます。画面が切り替�
 | [`aurora cluster`](#クラスタ管理) | GPU の測定と複数台での分散比較 |
 | [`aurora llm`](#ローカルaiで会話する) | Qwen とのオフラインチャット |
 | [`aurora draw`](#オフラインで画像を生成する) | Aurora Draw でオフライン画像生成 |
+| [`aurora world`](world.md#日本語) | AI ダンジョンとデスクトップ住人 |
 
 <details>
-<summary>起動メニューの全17項目。Firefox の復旧、テレビへの画面共有など</summary>
+<summary>起動メニューの全18項目。Firefox の復旧、テレビへの画面共有など</summary>
 
 Termux で次を実行して番号を入力します。0 で終了します。
 
@@ -97,6 +98,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | 15 | [クラスタ管理](#クラスタ管理) | `aurora cluster` |
 | 16 | [ローカルAI（Qwen）](#ローカルaiで会話する) | `aurora llm` |
 | 17 | [Aurora Draw（画像生成）](#オフラインで画像を生成する) | `aurora draw` |
+| 18 | [AI ワールド](world.md#日本語) | `aurora world` |
 
 2、3、4、11、12 では `[4/4]` が出たら自分で Termux:X11 を開きます。11 と 12 は [Firefox の描画検査](#困ったとき) で問題が出た場合に使います。
 
@@ -220,6 +222,10 @@ aurora llm setup && aurora llm
 Termux で話すには `aurora llm chat` を使います。 `/clear` で会話をリセットし、 `/exit` で終了します。Debian を入れずに使う場合は、リポジトリ内で `bash start.sh llm setup` に続けて `bash start.sh llm chat` を実行します。
 
 `aurora llm status` でモデルの SHA-256 を検証し、`aurora llm bench` で生成速度（トークン/秒）を測れます。標準では CPU を使います。GPU 推論を試すには、 `pkg install llama-cpp-backend-vulkan` の後に `aurora llm bench --gpu` または `aurora llm chat --gpu` を実行します（試験対応）。
+
+## Aurora World
+
+**[Aurora World](world.md#日本語)** — 端末内でダンジョンを探索し、冒険の思い出を住人ミカに渡せます。既存の Qwen を共用します。
 
 ## オフラインで画像を生成する
 

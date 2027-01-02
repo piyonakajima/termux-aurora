@@ -24,6 +24,7 @@ Aurora
  15 クラスタ管理（GPU 測定）
  16 ローカルAI（Qwen）
  17 Aurora Draw（画像生成）
+ 18 AI ワールド（ダンジョン・住人）
   0 終了
 11 と 12 は ARM64 で標準の PRoot が 5.1.107.80 の場合に使えます。
 初回は Firefox 専用に 5.1.107.96 をビルドします。標準版は残ります。
@@ -48,8 +49,9 @@ MENU
             15) set -- cluster; break ;;
             16) set -- llm; break ;;
             17) set -- draw; break ;;
+            18) set -- world; break ;;
             0) exit 0 ;;
-            *) echo '0 から 17 までの数字を入力してください。' ;;
+            *) echo '0 から 18 までの数字を入力してください。' ;;
         esac
     done
 fi
@@ -59,7 +61,7 @@ fi
 checkout_guide() {
     printf '次のコマンドはリポジトリのフォルダーで実行してください。\n  cd %q\n' "$src"
     bash "$source_launcher" "$@" 2>&1 |
-        sed -E 's/aurora (help|doctor|cast|net|--|dev|auto|cluster|llm|draw|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
+        sed -E 's/aurora (help|doctor|cast|net|--|dev|auto|cluster|llm|draw|world|shell|root|youtube|chrome|\[--)/bash start.sh \1/g'
 }
 case ${1:-} in
     help|-h|--help)
@@ -85,7 +87,7 @@ case ${1:-} in
         exec bash "$src/firefox.sh" "$@" ;;
     net)
         exec bash "$source_launcher" "$@" ;;
-    cluster|llm|draw)
+    cluster|llm|draw|world)
         if [[ -n ${2:-} && $2 != --* ]]; then exec bash "$source_launcher" "$@"; fi ;;
     dev)
         if [[ ${2:-} == phone ]]; then exec bash "$source_launcher" "$@"; fi ;;
@@ -104,6 +106,10 @@ if [[ -L $launcher || ( -e $launcher && ( ! -f $launcher ||
     install_hint "$launcher は管理外です。使用中のコマンドか確認し、名前の重複を解消してください。"
 elif [[ -x $launcher ]] && matches_checkout; then
     exec "$launcher" "$@"
+elif [[ ${1:-} == world && -x $launcher ]]; then
+    echo 'Aurora と Debian シェルを終了してから、次のコマンドで AI ワールドを導入してください。' >&2
+    printf '  cd %q && bash install.sh --desktop-only && aurora world\n' "$src" >&2
+    exit 1
 elif [[ ${1:-} == draw && -x $launcher ]]; then
     echo 'Aurora と Debian シェルを終了してから、次のコマンドで画像生成を導入してください。' >&2
     printf '  cd %q && bash install.sh --desktop-only && aurora draw setup && aurora draw\n' "$src" >&2

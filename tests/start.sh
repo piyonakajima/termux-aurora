@@ -67,7 +67,7 @@ prefix = Path(os.environ["PREFIX"])
 log = prefix / "log"
 for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                                ["youtube"], ["shell"], ["doctor"], ["help"], ["cast"], ["net"],
-                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"], ["cluster"], ["llm"], ["draw"])):
+                               ["net", "--firefox"], ["--desktop"], [], ["dev", "phone"], ["auto"], ["cluster"], ["llm"], ["draw"], ["world"])):
     master, slave = pty.openpty()
     try:
         os.write(master, f"bad\n{choice}\n".encode())
@@ -82,7 +82,7 @@ for choice, args in enumerate((None, [], ["--safe", "--dpi", "144"], ["dev"],
                 assert Path(words[0]) == Path(sys.argv[1]).with_name("firefox.sh")
             if choice in (9, 10, 13):
                 assert Path(words[0]) == Path(sys.argv[1]).parent / "bin/aurora"
-            if choice in (14, 15, 16, 17):
+            if choice in (14, 15, 16, 17, 18):
                 assert Path(words[0]) == prefix / "bin/aurora"
             log.unlink()
     finally:
@@ -101,6 +101,7 @@ echo '# newer checkout' >>"$repo/bin/aurora"
 refused --lite
 refused auto
 grep -Fq 'bash install.sh --dev-only' "$t/output"
+refused world
 refused draw
 bash "$entry" draw setup
 expect_args "$repo/bin/aurora" draw setup

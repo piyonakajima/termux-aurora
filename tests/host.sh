@@ -21,7 +21,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser cast audio dev auto server cluster llm draw; do
+for topic in "" black install fold browser cast audio dev auto server cluster llm draw world; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -922,6 +922,11 @@ MOCK
     expect_failure aurora llm chat --host
     expect_failure aurora llm status
     grep -Fq 'aurora llm setup' "$tmp/output"
+    expect_failure aurora world _serve "$tmp"
+    MOCK_QWEN=yes aurora world --manual
+    logged 'qwen received'
+    grep -q 'AURORA_OPEN_WORLD=1' "$PREFIX/log"
+    [[ -z $(find "$PREFIX/tmp/.X11-unix" -name qwen-in -o -name qwen-out) ]]
     MOCK_QWEN=yes aurora llm --manual
     logged 'qwen received'
     grep -q 'AURORA_OPEN_QWEN=1' "$PREFIX/log"
