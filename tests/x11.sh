@@ -876,8 +876,11 @@ geometry_check 420 "$bar"
 geometry_check 420 "$desktop"
 sleep .6
 if xdotool search --onlyvisible --name '^Aurora Stage$'; then exit 1; fi
-# Work height is 860 - 42 - (33 + 20 + 18) = 747. The top gets 373.
-check_tile 0 42 420 373
+# The Dock scales to fit its launchers. Check the top half of the space
+# between the 42px cover bar and the actual Dock plus its 18px clearance.
+cover_dock=$(xdotool getwindowgeometry --shell "$(wait_window '^Aurora dock$')" | sed -n 's/^HEIGHT=//p')
+(( cover_dock >= 44 && cover_dock <= 60 ))
+check_tile 0 42 420 "$(((860 - 42 - cover_dock - 18) / 2))"
 wait_window '^Aurora Search$'
 scrot -o .screens/cover-search.png
 xdotool key Escape
