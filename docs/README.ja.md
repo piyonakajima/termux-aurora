@@ -138,6 +138,8 @@ Super を使うショートカットは通常モード用です。Android がキ
 
 ## Piyo Band Player
 
+<a href="piyo-player.png"><img src="piyo-player.png" width="720" alt="Aurora で MIDI を再生中。YouTube の右に黄色い波形のアイコンが並びます"></a>
+
 Dock の YouTube の右にある黄色い波形を押します。ファイルマネージャーから `.mid` や `.midi` をプレイヤーにドロップすると再生が始まります。画面の **Open MIDI** からも曲を選べます。画面幅が狭いときは下の **Open** が便利です。
 
 Android の「ダウンロード」にある曲を聴くには、Termux の別タブで `aurora midi` を実行し、曲の番号を入力します。共有ストレージの許可がまだなら、先に `termux-setup-storage` を実行してください。選んだ曲だけを Aurora 内の「ミュージック」にコピーします。同名のファイルがあるときは連番を付けます。

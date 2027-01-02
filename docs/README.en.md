@@ -57,6 +57,8 @@ When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora
 
 ## Piyo Band Player
 
+<a href="piyo-player.png"><img src="piyo-player.png" width="720" alt="Piyo Band Player on the Aurora desktop, with the selected key in blue"></a>
+
 Tap the yellow waveform beside YouTube and open a MIDI file, or drag one from Thunar. To bring in a song from Android Downloads, run `aurora midi` in another Termux tab. Choose the track by number, then open the copy in `~/ミュージック`. See [installation and offline playback](../README.md#piyo-band-player).
 
 ## Local Qwen chat

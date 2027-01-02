@@ -138,6 +138,8 @@ cd "$HOME/termux-aurora" && bash start.sh
 
 ## Piyo Band Player
 
+<a href="piyo-player.png"><img src="piyo-player.png" width="720" alt="在 Aurora 桌面播放 MIDI，Dock 中 YouTube 右侧为播放器图标"></a>
+
 点击 Dock 上 YouTube 右侧的黄色波形图标。把 `.mid` 或 `.midi` 文件拖到播放器，或点 **Open MIDI** 选择文件，即可开始播放。窄屏下也可以点底部的 **Open**。
 
 要从 Android 导入歌曲，在另一个 Termux 标签页运行 `aurora midi`，输入下载目录中歌曲的编号，然后在播放器里打开 `~/ミュージック` 中的副本。首次访问共享存储时请先运行 `termux-setup-storage`。

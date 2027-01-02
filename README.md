@@ -146,6 +146,8 @@ The top bar shows download ↓ and upload ↑ rates across all of Termux. Tap th
 
 ## Piyo Band Player
 
+<a href="docs/piyo-player.png"><img src="docs/piyo-player.png" width="720" alt="Piyo Band Player playing a test note on the Aurora desktop"></a>
+
 Tap the yellow waveform next to YouTube. Drop a `.mid` or `.midi` file from Thunar onto the player or choose **Open MIDI**. The player starts playback using Piyo Band VST3 0.3.0. Use the larger **Open** button on narrow screens.
 
 To copy a song from Android, run `aurora midi` in another Termux tab and select its number in Downloads. Run `termux-setup-storage` first if Termux needs permission. Find the copy in `~/ミュージック` inside Aurora. Existing files are preserved.
