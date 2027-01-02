@@ -94,7 +94,9 @@ class Menu:
                 ("cast", "テレビに映す…", launch("cast")),
             ]
         elif getattr(desktop, "android_available", False):
-            actions[-5:-5] = [
+            # Keep the Android shortcuts before Cast even when new apps are added.
+            cast_index = next(i for i, (key, _, _) in enumerate(actions) if key == "cast")
+            actions[cast_index:cast_index] = [
                 ("chrome", "Chrome（Android）", partial(desktop.open_android, "chrome")),
                 ("youtube", "YouTube（Android）", partial(desktop.open_android, "youtube")),
             ]
