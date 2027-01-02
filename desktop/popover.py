@@ -119,11 +119,8 @@ class Menu:
         # rows. Allow scrolling instead of clipping the last actions.
         # At 320px high the 15 main actions still fit with 17px rows.
         minimum = 22 if controls else 17
-        # The new World entry must not shrink or shift the existing touch targets.
-        # Allow the final row to scroll on shorter displays instead.
-        layout_count = len(actions) if controls else len(actions) - 1
         row = self.row = max(minimum, min(round((56 if controls else 44) * scale),
-                                         (available - header - inset) // layout_count))
+                                         (available - header - inset) // len(actions)))
         content = self.content = header + row * len(actions) + inset
         height = self.height = min(available, content)
         win.geometry(f"{width}x{height}+{left}+{top}")
