@@ -5,13 +5,15 @@ set -euo pipefail
 cp -R /src/desktop/. /mnt/
 echo aurora-termux-v1 >/etc/aurora-termux-v1
 bash /mnt/provision.sh
+test -s "/opt/aurora/PiyoBand-Player-0.1.0-Linux-$(uname -m).zip"
+runuser -u aurora -- /opt/aurora/piyo-band-player --check
 rm -f /opt/aurora/auto*.py
 bash /mnt/provision.sh --dev-only | grep -Fx aurora-dev-ready
 for file in auto.py auto_codex.py auto_hermes.py auto_telegram.py; do cmp "/mnt/$file" "/opt/aurora/$file"; done
 runuser -u aurora -- /usr/bin/python3 -I /opt/aurora/auto.py status | grep -F 停止中
-rm -f /opt/aurora/{cluster_client.py,cluster_compare.py,cluster.py,icons/cluster.svg,qwen.py,qwen_client.py,icons/qwen.svg,prompt_client.py,draw_client.py,draw.py,icons/draw.svg,world.py,world_state.py,icons/world.svg}
+rm -f /opt/aurora/{cluster_client.py,cluster_compare.py,cluster.py,icons/cluster.svg,qwen.py,qwen_client.py,icons/qwen.svg,prompt_client.py,draw_client.py,draw.py,icons/draw.svg,world.py,world_state.py,icons/world.svg,piyo-band-player,icons/piyoband.svg}
 bash /mnt/provision.sh --desktop-only | grep -Fx aurora-desktop-ready
-for file in traffic.py browser.py cluster_client.py cluster_compare.py cluster.py icons/cluster.svg qwen_client.py qwen.py icons/qwen.svg prompt_client.py draw_client.py draw.py icons/draw.svg world.py world_state.py icons/world.svg model.py popover.py recovery.py shell.py; do
+for file in traffic.py browser.py cluster_client.py cluster_compare.py cluster.py icons/cluster.svg qwen_client.py qwen.py icons/qwen.svg prompt_client.py draw_client.py draw.py icons/draw.svg world.py world_state.py icons/world.svg piyo-band-player icons/piyoband.svg model.py popover.py recovery.py shell.py; do
     cmp "/mnt/$file" "/opt/aurora/$file"
 done
 apt-get install -y --no-install-recommends xvfb xdotool scrot x11-xserver-utils ffmpeg pulseaudio libegl1 libgles2 libgl1-mesa-dri openssl

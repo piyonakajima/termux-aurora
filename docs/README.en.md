@@ -55,6 +55,10 @@ Open a second Termux tab and run `aurora doctor` to see the current screen size,
 
 When unfolding the phone or hiding the keyboard expands the X11 viewport, Aurora restores floating windows it had moved or shrunk. Moving or resizing a window yourself cancels its restoration.
 
+## Piyo Band Player
+
+Tap the yellow waveform beside YouTube and open a MIDI file, or drag one from Thunar. To bring in a song from Android Downloads, run `aurora midi` in another Termux tab. Choose the track by number, then open the copy in `~/ミュージック`. See [installation and offline playback](../README.md#piyo-band-player).
+
 ## Local Qwen chat
 
 Log out of Aurora, close Debian shells and run this in 64-bit Termux. After the desktop update, `aurora llm setup` installs `python` and `llama-cpp` if needed, downloads and verifies [Qwen3.5-2B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/blob/802854bfd388ed92748de119df31327962811548/Qwen3.5-2B-Q4_K_M.gguf) (1.28 GB) and tests a reply before the chat window opens.

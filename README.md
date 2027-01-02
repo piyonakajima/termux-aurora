@@ -125,6 +125,7 @@ In Termux:X11, set **Preferences → Output → Display resolution mode** to `na
 | <img src="desktop/icons/files.svg" width="28" alt="Files"> | Browse your Debian home in Thunar | <kbd>Super</kbd> + <kbd>E</kbd> |
 | <img src="desktop/icons/terminal.svg" width="28" alt="Terminal"> | Open a terminal in a window | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 | <img src="desktop/icons/youtube.svg" width="28" alt="YouTube"> | Open YouTube in a separate Firefox profile | Search for `youtube` |
+| <img src="desktop/icons/piyoband.svg" width="28" alt="Piyo Band Player"> | Play MIDI files with [Piyo Band Player](#piyo-band-player) | Search for `midi` |
 
 Super shortcuts use the regular desktop. If Android intercepts Super, try <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> for search. Use Android’s Back gesture in Termux:X11 to toggle the on-screen keyboard.
 
@@ -142,6 +143,14 @@ The top bar shows download ↓ and upload ↑ rates across all of Termux. Tap th
 </details>
 
 <a name="自宅サーバー"></a>
+
+## Piyo Band Player
+
+Tap the yellow waveform next to YouTube. Drop a `.mid` or `.midi` file from Thunar onto the player or choose **Open MIDI**. The player starts playback using Piyo Band VST3 0.3.0. Use the larger **Open** button on narrow screens.
+
+To copy a song from Android, run `aurora midi` in another Termux tab and select its number in Downloads. Run `termux-setup-storage` first if Termux needs permission. Find the copy in `~/ミュージック` inside Aurora. Existing files are preserved.
+
+The installer and `bash install.sh --desktop-only` fetch the matching player and instrument from [Piyo Band](https://github.com/piyonakajima/piyoguitar/tree/2c23202d6cc84f3d59c9394f460ae12c8fc7ec92/downloads) on ARM64 and x86_64. Aurora checks the SHA-256 digest before use. Once downloaded, playback is offline. Run `aurora midi check` to retry a failed download and test the plug-in and display.
 
 ## Local web server
 

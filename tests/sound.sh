@@ -27,4 +27,5 @@ start_audio
 link=/tmp/.X11-unix/${audio_dir##*/}
 ln -s "$audio_dir" "$link"
 trap 'rm -f -- "$link"; stop_audio; rm -rf -- "$PREFIX"' EXIT
+env "${guest_options[@]}" bash /src/tests/piyo-gui.sh
 env "${guest_options[@]}" bash /src/tests/x11.sh youtube

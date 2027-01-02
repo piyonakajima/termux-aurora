@@ -119,6 +119,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | <img src="../desktop/icons/files.svg" width="28" alt="文件"> | 用 Thunar 浏览 Debian 主目录 | <kbd>Super</kbd> + <kbd>E</kbd> |
 | <img src="../desktop/icons/terminal.svg" width="28" alt="终端"> | 打开终端窗口 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 | <img src="../desktop/icons/youtube.svg" width="28" alt="YouTube"> | 用独立的 Firefox 配置打开 YouTube | 搜索 `youtube` |
+| <img src="../desktop/icons/piyoband.svg" width="28" alt="Piyo Band Player"> | 用 [Piyo Band Player](#piyo-band-player) 播放 MIDI 文件 | 搜索 `midi` |
 
 含 Super 键的快捷键适用于普通桌面。如果 Android 拦截了 Super 键，可以按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> 打开搜索。在 Termux:X11 里，用 Android 的返回手势调出或收起屏幕键盘。
 
@@ -134,6 +135,14 @@ cd "$HOME/termux-aurora" && bash start.sh
 [Firefox 设置（英文）](README.en.md#firefox-performance-and-network-activity) · [YouTube 兼容模式（英文）](README.en.md#watch-youtube-inside-aurora) · [电视投屏（英文）](README.en.md#mirror-the-entire-screen)
 
 </details>
+
+## Piyo Band Player
+
+点击 Dock 上 YouTube 右侧的黄色波形图标。把 `.mid` 或 `.midi` 文件拖到播放器，或点 **Open MIDI** 选择文件，即可开始播放。窄屏下也可以点底部的 **Open**。
+
+要从 Android 导入歌曲，在另一个 Termux 标签页运行 `aurora midi`，输入下载目录中歌曲的编号，然后在播放器里打开 `~/ミュージック` 中的副本。首次访问共享存储时请先运行 `termux-setup-storage`。
+
+安装 Aurora 或运行 `bash install.sh --desktop-only` 更新时，会从 [Piyo Band](https://github.com/piyonakajima/piyoguitar/tree/2c23202d6cc84f3d59c9394f460ae12c8fc7ec92/downloads) 下载对应 ARM64 或 x86_64 的播放器和 VST3 音源 0.3.0。校验 SHA-256 后即可离线播放。运行 `aurora midi check` 可重试下载并检查音源和界面。
 
 ## 本地网页服务器
 

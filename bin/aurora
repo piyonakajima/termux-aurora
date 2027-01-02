@@ -27,6 +27,8 @@ aurora llm setup  ローカル AI を導入してテスト（Qwen、初回約1.2
 aurora llm  デスクトップで Qwen と会話
 aurora llm chat|bench [--gpu]  Termux で会話、または速度測定
 aurora llm status  モデルの検証
+aurora midi [ファイル]  Android のダウンロードから MIDI を選ぶ、または指定した1曲を取り込む
+aurora midi check  Piyo Band の取得・音源と画面の検査
 aurora world  AI ダンジョン・デスクトップ住人（オフライン）
 aurora cluster  クラスタ管理を開く（単体・分散比較）
 aurora cluster worker [IP] [--reset]  子機で計算を受け付ける（Ctrl+C で停止）
@@ -76,6 +78,7 @@ troubleshoot() {
   aurora help audio      音が出ない
   aurora help draw       画像生成の準備と保存先
   aurora help llm        ローカル AI の導入と会話
+  aurora help midi       MIDI の取り込みと再生
   aurora help world      AI ワールドの遊び方
   aurora help cluster    クラスタ管理と GPU 測定
   aurora help dev        AI ツール、tmux、ログイン
@@ -231,6 +234,14 @@ Termux の ~/Pictures/Aurora に PNG を保存します。
 GPU での描画を確認できなければ比較を中止します。準備後はオフラインで使えます。
 TEXT
             ;;
+        midi) cat <<'TEXT'
+Dock の YouTube の右にある黄色い波形を押すと Piyo Band Player が開きます。
+Android のファイルを取り込むには別の Termux タブで aurora midi を実行します。
+ダウンロードから1曲選ぶか、aurora midi "$HOME/storage/downloads/example.mid" のように指定します。
+Aurora 内の「ミュージック」にコピーされます。Open MIDI からその曲を開いてください。
+取得に失敗したら aurora midi check で再試行します。音が出ない場合は aurora doctor で確認します。
+TEXT
+            ;;
         world) cat <<'TEXT'
 Aurora World は既存の Qwen を共有する端末内ゲームです。
   aurora world  AI ダンジョンと住人ミカを開く
@@ -369,6 +380,15 @@ case ${1:-} in
     -h|--help) usage; exit 0 ;;
     help) (( $# <= 2 )) || die 'aurora help の後に症状を1つ指定します。'
           troubleshoot "${2:-}"; exit 0 ;;
+    midi)
+        shift
+        case ${1:-} in
+            help|-h|--help) troubleshoot midi; exit ;;
+            check) mode=midicheck ;;
+            *) mode=midi; midi_path=${1:-} ;;
+        esac
+        (( $# <= 1 )) || { troubleshoot midi >&2; exit 2; }
+        set -- ;;
     world)
         shift
         case ${1:-} in
@@ -806,6 +826,25 @@ if (( no_sysvipc )); then
     echo 'このセッションでは PRoot の共有メモリ補助機能を使いません。'
 fi
 case $mode in
+    midicheck)
+        "${login[@]}" -- /opt/aurora/piyo-band-player --check 9>&-
+        exit ;;
+    midi)
+        if [[ -z $midi_path ]]; then
+            dir=$HOME/storage/downloads
+            [[ -d $dir && -r $dir ]] || die 'Termux で termux-setup-storage を実行し、共有ストレージへのアクセスを許可してから aurora midi を再実行してください。'
+            shopt -s nullglob nocaseglob
+            songs=("$dir"/*.mid "$dir"/*.midi)
+            (( ${#songs[@]} )) || die 'ダウンロードに .mid または .midi が見つかりません。'
+            for i in "${!songs[@]}"; do printf '%3d  %q\n' "$((i+1))" "${songs[i]##*/}"; done
+            read -r -p '取り込む番号（0 で中止） > ' choice
+            [[ $choice != 0 ]] || exit 0
+            [[ $choice =~ ^[1-9][0-9]{0,6}$ ]] && (( choice <= ${#songs[@]} )) || die '一覧の番号を選んでください。'
+            midi_path=${songs[choice-1]}
+        fi
+        [[ -f $midi_path && -r $midi_path && ${midi_path,,} =~ \.midi?$ ]] || die '読み取れる .mid または .midi ファイルを指定してください。'
+        "${login[@]}" -- /opt/aurora/piyo-band-player --import "${midi_path##*/}" <"$midi_path" 9>&-
+        exit ;;
     devcli)
         if [[ ${dev_args[0]} == install ]]; then
             proot-distro login aurora --isolated --user root -- /bin/bash /opt/aurora/dev-deps.sh 9>&-

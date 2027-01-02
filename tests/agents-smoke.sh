@@ -30,7 +30,10 @@ getconf PAGESIZE
 run_guest 15s /bin/bash -ec 'echo "PRoot ready ($(uname -m))"; test "$EUID" != 0; test -w "$HOME"'
 apt-get -y -qq --no-install-recommends install xvfb xauth xdotool openbox \
     dbus-daemon firefox-esr fontconfig fonts-dejavu-core fonts-noto-cjk libavcodec61 scrot \
-    python3-gi gir1.2-gdkpixbuf-2.0
+    python3-gi gir1.2-gdkpixbuf-2.0 gir1.2-gtk-3.0 libpulse0
+install -m 755 /src/desktop/piyo-band-player /opt/aurora/piyo-band-player
+/opt/aurora/piyo-band-player --provision
+run_guest 35s /opt/aurora/piyo-band-player --check
 bash /src/tests/firefox.sh
 bash /src/tests/play-loader.sh
 bash /src/tests/termux-firefox.sh

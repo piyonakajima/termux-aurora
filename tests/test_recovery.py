@@ -162,6 +162,25 @@ class TestRecovery(unittest.TestCase):
         self.assertEqual(d.browsers.open.call_args_list, [call(Browsers.YOUTUBE)] * 4)
         d.open_android.assert_not_called()
 
+    def test_piyo_dock_launch_and_focus(self):
+        d = self.desktop
+        d.dock.find_withtag.return_value = ()
+        with patch("recovery.subprocess.Popen") as start, patch.object(d, "focus_existing") as focus:
+            focus.return_value = False
+            for dims in [(320, 640), (1080, 2400), (2208, 1768)]:
+                d.dimensions = dims
+                d.layout()
+                _, x, _, _, size, _ = next(
+                    item for item in d.icons if item[0] == d.dock and item[3] == "piyoband")
+                self.assertGreaterEqual(size, 24)
+                self.assertLessEqual(x + size // 2, d.regions[-1][3])
+                d.dock_click(Mock(x=x, num=1))
+                focus.assert_called_with(app_for("PiyoBandPlayer"))
+                start.assert_called_once()
+                self.assertEqual(start.call_args.args[0],
+                                 ("dbus-run-session", "--", "/opt/aurora/piyo-band-player"))
+                focus.return_value = True
+
     def test_picker_survives_keyboard_resize(self):
         d = self.desktop
         d.screen = Mock()

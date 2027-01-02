@@ -21,7 +21,7 @@ if ! python3 -c 'import socket; socket.socket(socket.AF_UNIX).close()' 2>/dev/nu
         -e 's|-S \$audio_dir/native|-p $audio_dir/native|g' "$repo/bin/aurora"
 fi
 # Help remains available before installation and cannot launch system commands.
-for topic in "" black install fold browser cast audio dev auto server cluster llm draw world; do
+for topic in "" black install fold browser cast audio dev auto server cluster llm draw world midi; do
     env -u PREFIX bash "$repo/bin/aurora" help "$topic" | grep -F 'aurora' >/dev/null
 done
 if bash "$repo/bin/aurora" help unknown >/dev/null 2>&1; then exit 1; fi
@@ -119,6 +119,14 @@ case "$1 ${2:-}" in
     # Older releases may print usage and succeed for unrecognized commands.
     'kill '*|'ps '*) echo 'Usage: proot-distro ...' ;;
     'login aurora')
+        if [[ ${7:-} == /opt/aurora/piyo-band-player ]]; then
+            [[ $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- ]]
+            if [[ $8 == --check && $# == 8 ]]; then exit 0; fi
+            [[ $8 == --import && $# == 9 && $9 != */* ]]
+            echo "$9" >"$PREFIX/import-name"
+            cat >"$PREFIX/import-midi"
+            exit 0
+        fi
         if [[ ${9:-} == /opt/aurora/auto.py ]]; then
             [[ $3 == --isolated && $4 == --user && $5 == aurora && $6 == -- &&
                $7 == /usr/bin/python3 && $8 == -I && ! -e /proc/$$/fd/9 ]]
@@ -440,6 +448,20 @@ bash install.sh --desktop-only
 [[ $(stat -c %a "$PREFIX/libexec/aurora-traffic.dex") == 400 ]]
 base64 -d <compat/traffic.dex.b64 | cmp - "$PREFIX/libexec/aurora-traffic.dex"
 [[ $(grep -c '^pkg ' "$PREFIX/log") == "$packages" ]]
+aurora midi check
+mkdir -p "$HOME/storage/downloads"
+track="$HOME/storage/downloads/テスト 1.MiDi"
+printf 'MThd\000\000\000\006\000\000\000\001\001\340MTrk\000\000\000\004\000\377\057\000' >"$track"
+expect_failure aurora midi "$PREFIX/owner"
+expect_failure aurora midi "$track" "$track"
+expect_failure aurora midi <<<2
+aurora midi <<<0
+[[ ! -e $PREFIX/import-midi ]]
+aurora midi <<<1
+cmp "$track" "$PREFIX/import-midi"
+[[ $(<"$PREFIX/import-name") == "テスト 1.MiDi" ]]
+aurora midi "$track"
+cmp "$track" "$PREFIX/import-midi"
 aurora root
 aurora shell
 aurora doctor >"$tmp/inactive.log"

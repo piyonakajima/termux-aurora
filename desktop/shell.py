@@ -514,6 +514,7 @@ class Desktop:
                 ("画面に合わせる", self.fit_screen),
                 ("テレビに映す…", partial(self.launch, BY_ICON["cast"])),
                 ("YouTube", partial(self.launch, BY_ICON["youtube"])),
+                (BY_ICON["piyoband"].name, partial(self.launch, BY_ICON["piyoband"])),
                 ("AI 開発", partial(self.launch, BY_ICON["dev"])),
                 ("タスクマネージャー…", partial(spawn, "xfce4-taskmanager")),
                 ("ターミナル", partial(self.launch, BY_ICON["terminal"])),

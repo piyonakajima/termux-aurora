@@ -483,7 +483,7 @@ class Desktop:
         if app.icon == "calendar":
             now = datetime.now()
             return messagebox.showinfo("カレンダー", calendar.month(now.year, now.month), parent=self.bar.master)
-        if app.icon in ("cluster", "qwen", "draw", "world") and self.focus_existing(app):
+        if app.icon in ("cluster", "qwen", "draw", "world", "piyoband") and self.focus_existing(app):
             return
         argv = XTERM if app.icon == "terminal" else ("dbus-run-session", "--", *app.command)
         try:

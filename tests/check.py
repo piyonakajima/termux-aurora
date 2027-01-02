@@ -46,6 +46,12 @@ class TestDesktop(unittest.TestCase):
         self.assertEqual(results(entries, "ブラウザ WEB")[0][0], "Firefox")
         self.assertEqual(app_for("Thunar").icon, "files")
         self.assertIsNone(app_for(None))
+        player = app_for("PiyoBandPlayer")
+        self.assertIn(player, APPS)
+        self.assertEqual(player.command, ("/opt/aurora/piyo-band-player",))
+        self.assertEqual(icon(player.icon, 24).get_width(), 24)
+        for query in ("MIDI", "Piyo Band", "ミディ", "ピヨバンド"):
+            self.assertEqual(results(entries, query)[0][0], "Piyo Band Player")
 
     @patch("browser.subprocess.Popen")
     def test_browser_fallback(self, popen):

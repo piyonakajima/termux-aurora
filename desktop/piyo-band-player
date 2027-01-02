@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""Install the pinned Piyo Band bundle and start it in Aurora's audio session."""
+import hashlib
+import io
+import os
+from pathlib import Path
+import platform
+import runpy
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+REVISION = "2c23202d6cc84f3d59c9394f460ae12c8fc7ec92"
+HASHES = {
+    "aarch64": "f28c0682654e0d84f7c33ebb143dfe3e6dd817709ead38b463d969b85ffdb3f8",
+    "x86_64": "e8e1471cb8d0be1b58b4aab7246b05332a46ad9ca6987b938f1829508feb7437",
+}
+ARCH = platform.machine()
+BASE = Path(__file__).resolve().parent
+NAME = f"PiyoBand-Player-0.1.0-Linux-{ARCH}.zip"
+URL = f"https://raw.githubusercontent.com/piyonakajima/piyoguitar/{REVISION}/downloads/{NAME}"
+PLUGIN = f"Piyo Band.vst3/Contents/{ARCH}-linux/Piyo Band.so"
+FILES = ("Linux.py", "Piyo.svg", "libpiyoplayer.so", PLUGIN, "STEINBERG-LICENSE.txt")
+MAX_BYTES = 1024 * 1024
+
+
+def read_bundle(path):
+    if not path.is_file() or path.is_symlink():
+        return None
+    with path.open("rb") as f:
+        data = f.read(MAX_BYTES + 1)
+    return data if hashlib.sha256(data).hexdigest() == HASHES[ARCH] else None
+
+
+def acquire(provision=False):
+    if ARCH not in HASHES:
+        raise ValueError(f"Piyo Band Player は ARM64 と x86_64 に対応しています（この端末は {ARCH}）。")
+    # Reuse the verified archive when updating offline. Never load a library
+    # during root provisioning. The desktop user opens the plug-in later.
+    installed = BASE / NAME
+    cached = Path.home() / ".cache" / "aurora" / NAME
+    target = installed if provision else cached
+    for path in (installed, Path("/opt/aurora") / NAME if provision else cached):
+        data = read_bundle(path)
+        if data is not None:
+            if not provision or path == target:
+                return data
+            break
+    else:
+        print("Piyo Band Player と音源 0.3.0 を取得します。", file=sys.stderr)
+        with urllib.request.urlopen(URL, timeout=15) as stream:
+            data = stream.read(MAX_BYTES + 1)
+        if hashlib.sha256(data).hexdigest() != HASHES[ARCH]:
+            raise ValueError("配布 ZIP の SHA-256 が一致しません。")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as file:
+        tmp = Path(file.name)
+        try:
+            file.write(data)
+            file.flush()
+            if provision:
+                tmp.chmod(0o644)
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return data
+
+
+def unpack(data, dest):
+    # Unpack only expected files into a fresh private directory. The ARM and
+    # desktop archives have the same layout except for the VST3 platform tag.
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for name in FILES:
+            p = dest / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(z.read("PiyoBandPlayer/" + name))
+
+
+def verify(dest):
+    app = runpy.run_path(str(dest / "Linux.py"))
+    lib = app["library"]()
+    err = lib.pb_start(os.fsencode(dest / PLUGIN))
+    if err:
+        raise RuntimeError(err.decode())
+    try:
+        frame = app["Frame"](940, 668)
+        frame.draw(lib)
+        if frame.pixbuf.get_pixels().count(bytes.fromhex("ffce61ff")) < 1000:
+            raise RuntimeError("画面を描画できません。")
+    finally:
+        lib.pb_shutdown()
+    print(f"Piyo Band Player 0.1.0 ({ARCH}) / Piyo Band VST3 0.3.0 読み込み・描画 OK")
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "--import":
+        return receive(args[1])
+    if args == ["--provision"]:
+        acquire(True)
+        print(f"Piyo Band Player 0.1.0 + Piyo Band 0.3.0 ({ARCH}) 検証済み", file=sys.stderr)
+        return
+    data = acquire()
+    with tempfile.TemporaryDirectory(prefix="aurora-piyo-") as folder:
+        dest = Path(folder)
+        unpack(data, dest)
+        if args == ["--check"]:
+            return verify(dest)
+        music = Path.home() / "ミュージック"
+        music.mkdir(exist_ok=True)
+        os.environ.setdefault("AURORA_MIDI_DIR", str(music))
+        runpy.run_path(str(dest / "Linux.py"), run_name="__main__")
+
+
+def receive(name):
+    # The host streams one selected file on stdin without mounting Android storage.
+    if Path(name).name != name or Path(name).suffix.lower() not in (".mid", ".midi"):
+        raise ValueError("MIDI ファイル名を確認してください。")
+    data = sys.stdin.buffer.read(32 * 1024 * 1024 + 1)
+    if len(data) > 32 * 1024 * 1024 or len(data) < 14 or data[:4] != b"MThd":
+        raise ValueError("32 MiB 以内の標準 MIDI ファイルを指定してください。")
+    folder = Path.home() / "ミュージック"
+    folder.mkdir(exist_ok=True)
+    base = Path(name)
+    for index in range(1000):
+        dst = folder / (name if index == 0 else f"{base.stem} ({index}){base.suffix}")
+        try:
+            with dst.open("xb") as stream:
+                stream.write(data)
+        except FileExistsError:
+            continue
+        print(f"ミュージックに {dst.name} を保存しました。Dock の Piyo Band Player で Open MIDI を選んでください。")
+        return
+    raise ValueError("同名のファイルが多すぎます。")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, ImportError, zipfile.BadZipFile) as exc:
+        message = f"Piyo Band Player を準備できません。\n{exc}"
+        print(message, file=sys.stderr)
+        if os.environ.get("DISPLAY") and sys.argv[1:2] not in (["--check"], ["--provision"], ["--import"]):
+            import tkinter.messagebox
+            tkinter.messagebox.showerror("Piyo Band Player", message + "\nTermux で aurora midi check を実行してください。")
+        sys.exit(1)

@@ -42,6 +42,7 @@ for style in ("shell.css", share / "themes/Aurora/gtk-3.0/gtk.css"):
     Gtk.CssProvider().load_from_data(b"\n".join(line for line in Path(style).read_bytes().splitlines() if not line.startswith(b"@import")))
 for path in ("start.html", "links.html", "cast.py", "cluster.py", "cluster_client.py", "cluster_compare.py",
              "prompt_client.py", "qwen.py", "qwen_client.py", "draw.py", "draw_client.py", "world.py", "world_state.py", "icons/world.svg", "netcheck.py",
+             "piyo-band-player", "icons/piyoband.svg",
              "firefox_probe.py", share / "themes/Aurora/openbox-3/themerc",
              share / "themes/Aurora/xfwm4/themerc", share / "icons/Aurora/index.theme"):
     if not Path(path).is_file():

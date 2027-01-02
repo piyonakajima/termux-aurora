@@ -119,6 +119,7 @@ cd "$HOME/termux-aurora" && bash start.sh
 | <img src="../desktop/icons/files.svg" width="28" alt="ファイル"> | 青い顔を押して Debian のホームを開く | <kbd>Super</kbd> + <kbd>E</kbd> |
 | <img src="../desktop/icons/terminal.svg" width="28" alt="ターミナル"> | 黒いアイコンでターミナルを開く | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> |
 | <img src="../desktop/icons/youtube.svg" width="28" alt="YouTube"> | 赤い再生ボタンで YouTube 専用の Firefox を開く | `youtube` を検索 |
+| <img src="../desktop/icons/piyoband.svg" width="28" alt="Piyo Band Player"> | [Piyo Band Player](#piyo-band-player) で MIDI ファイルを再生する | `midi` を検索 |
 
 Super を使うショートカットは通常モード用です。Android がキー操作を受け取ってしまうときは <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> でも検索できます。画面キーボードの表示と非表示は Termux:X11 で Android の「戻る」を使います。[日本語入力の設定](guide.md#日本語入力) · [ウインドウを並べる](guide.md#ステージと二分割)
 
@@ -134,6 +135,20 @@ Super を使うショートカットは通常モード用です。Android がキ
 [Firefox の速度と通信量](guide.md#firefox-の速度と通信量) · [YouTube の互換設定](guide.md#youtube-のタブが落ちるとき) · [テレビに映す](guide.md#テレビに画面全体を映す)
 
 </details>
+
+## Piyo Band Player
+
+Dock の YouTube の右にある黄色い波形を押します。ファイルマネージャーから `.mid` や `.midi` をプレイヤーにドロップすると再生が始まります。画面の **Open MIDI** からも曲を選べます。画面幅が狭いときは下の **Open** が便利です。
+
+Android の「ダウンロード」にある曲を聴くには、Termux の別タブで `aurora midi` を実行し、曲の番号を入力します。共有ストレージの許可がまだなら、先に `termux-setup-storage` を実行してください。選んだ曲だけを Aurora 内の「ミュージック」にコピーします。同名のファイルがあるときは連番を付けます。
+
+既存の Aurora には、ログアウトして Debian シェルを閉じてから Termux で次を実行してください。
+
+```bash
+cd "$HOME/termux-aurora" && git pull --ff-only && bash install.sh --desktop-only && aurora
+```
+
+新規インストールでも上の更新でも、[Piyo Band の配布元](https://github.com/piyonakajima/piyoguitar/tree/2c23202d6cc84f3d59c9394f460ae12c8fc7ec92/downloads) から ARM64 または x86_64 用のプレイヤーと VST3 音源 0.3.0 をまとめて取得し、SHA-256 を照合します。取得後はオフラインで再生できます。途中で通信が切れたら、Dock から開き直すか `aurora midi check` で再取得と音源の読み込み、画面描画を確認してください。音が出ないときは Aurora を起動したまま別タブで `aurora doctor` を実行します。
 
 ## 自宅サーバー
 

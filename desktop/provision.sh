@@ -4,6 +4,14 @@ set -euo pipefail
 [[ $(id -u) == 0 && -f /mnt/shell.py && -f /etc/aurora-termux-v1 ]] ||
     { echo 'Termux で bash install.sh を実行してください。' >&2; exit 1; }
 grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || { echo 'Debian 13 が必要です。'; exit 1; }
+# Keep the desktop usable if an optional package server is unavailable.
+# A later click on the Dock retries in the unprivileged user's own cache.
+install_player() {
+    install -m 755 /mnt/piyo-band-player "$1/piyo-band-player"
+    if ! /usr/bin/python3 -I "$1/piyo-band-player" --provision; then
+        echo 'Piyo Band の取得は保留中です。接続を確認して Dock から再試行してください。' >&2
+    fi
+}
 # Update the launcher modules without apt/npm or changing Firefox profiles.
 if [[ ${1:-} == --dev-only || ${1:-} == --desktop-only ]]; then
     cd /opt/aurora
@@ -20,6 +28,8 @@ if [[ ${1:-} == --dev-only || ${1:-} == --desktop-only ]]; then
         install -m 644 /mnt/icons/qwen.svg "$stage/qwen.svg"
         install -m 644 /mnt/icons/draw.svg "$stage/draw.svg"
         install -m 644 /mnt/icons/world.svg "$stage/world.svg"
+        install -m 644 /mnt/icons/piyoband.svg "$stage/piyoband.svg"
+        install_player "$stage"
         marker=aurora-desktop-ready
     else
         files=(team.py browser.py codex_login.py dev.sh agents.py project_files.py codex_files.py auto_codex.py auto_hermes.py auto_telegram.py auto.py)
@@ -38,6 +48,13 @@ for src in Path(sys.argv[1]).glob("*.py"):
     compile(src.read_bytes(), src.name, "exec")
 PYDEV
     # Publish dependencies first. Each rename stays on this filesystem.
+    if [[ -f $stage/piyoband.svg ]]; then
+        for archive in "$stage"/PiyoBand-Player-*.zip; do
+            if [[ -f $archive ]]; then mv -fT -- "$archive" "${archive##*/}"; fi
+        done
+        mv -fT -- "$stage/piyoband.svg" icons/piyoband.svg
+        mv -fT -- "$stage/piyo-band-player" piyo-band-player
+    fi
     if [[ -f $stage/world.svg ]]; then mv -fT -- "$stage/world.svg" icons/world.svg; fi
     if [[ -f $stage/draw.svg ]]; then mv -fT -- "$stage/draw.svg" icons/draw.svg; fi
     if [[ -f $stage/qwen.svg ]]; then mv -fT -- "$stage/qwen.svg" icons/qwen.svg; fi
@@ -104,6 +121,7 @@ for folder in icons theme folders; do
 done
 install -m 644 -t "$next" ./*.py ./*.css ./*.svg openbox.xml start.html links.html
 install -m 755 -t "$next" start.sh session.sh doctor.sh dev.sh dev-deps.sh
+install_player "$next"
 cd "$next"
 python3 theme/build.py "$stage/share/themes/Aurora"
 python3 theme/openbox.py "$stage/share/themes/Aurora/openbox-3"

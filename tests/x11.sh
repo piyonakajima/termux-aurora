@@ -225,12 +225,13 @@ geometry_check() {
 }
 wait_window '^Aurora bar$'
 wait_window '^Aurora dock$'
+dock_count=$(PYTHONPATH=/opt/aurora python3 -B -c 'from model import APPS; print(len(APPS))')
 dock_click() {
     local dock WIDTH HEIGHT
     dock=$(wait_window '^Aurora dock$')
     eval "$(xdotool getwindowgeometry --shell "$dock")"
-    # One-based position among the ten desktop apps, before the Trash separator.
-    xdotool mousemove --window "$dock" "$((10 + (2 * $1 - 1) * (WIDTH - 32) / 20))" "$((HEIGHT / 2))" click 1
+    # One-based position among the Dock apps, before the Trash separator.
+    xdotool mousemove --window "$dock" "$((10 + (2 * $1 - 1) * (WIDTH - 32) / (2 * dock_count)))" "$((HEIGHT / 2))" click 1
 }
 sleep .8
 bash /opt/aurora/doctor.sh
